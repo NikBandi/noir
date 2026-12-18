@@ -13,7 +13,8 @@
  *   `origin: "local"`; a sync engine writes with `origin: "sync"` so it can ignore its own echoes and
  *   queue only local changes for upload.
  * - `listEventsChangedSince` (including soft-deleted rows) and `findEventByRemoteId` /
- *   `upsertRemoteEvent` are the entry points a sync engine needs.
+ *   `upsertRemoteEvent` are the entry points a sync engine needs (see ./sync/engine.ts).
+ * - Events in a calendar the user hid (`calendars.visible = 0`) are left out of `listEvents`.
  */
 import { addDays, parseISO } from "date-fns";
 import { bool, db, newId, now } from "../../lib/db";
@@ -82,7 +83,30 @@ export function onEventsChanged(fn: (c: EventsChange) => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
-function emit(c: EventsChange) { listeners.forEach((fn) => fn(c)); }
+let syncBatch: Set<string> | null = null;
+function emit(c: EventsChange) {
+  if (c.origin === "sync" && syncBatch) { c.ids.forEach((id) => syncBatch!.add(id)); return; }
+  listeners.forEach((fn) => fn(c));
+}
+
+/**
+ * Sync: run `fn` with origin-"sync" notifications collapsed into one `update` at the end, so a pull
+ * of hundreds of events re-renders once. Local edits made meanwhile still notify immediately.
+ */
+export async function batchSyncChanges<T>(fn: () => Promise<T>): Promise<T> {
+  if (syncBatch) return fn();
+  const ids = new Set<string>();
+  syncBatch = ids;
+  try {
+    return await fn();
+  } finally {
+    syncBatch = null;
+    if (ids.size) emit({ kind: "update", ids: [...ids], origin: "sync" });
+  }
+}
+
+/** Ask every view to reload (e.g. a calendar was shown or hidden). */
+export function notifyEventsChanged(): void { emit({ kind: "update", ids: [], origin: "sync" }); }
 
 // ---- queries ---------------------------------------------------------------------------------------
 
@@ -91,6 +115,7 @@ export async function listEvents(fromMs: number, toMs: number): Promise<CalEvent
   const rows = await (await db()).select<EventRow[]>(
     `SELECT ${COLS} FROM events
      WHERE deleted_at IS NULL AND start_at < $2 AND (end_at > $1 OR start_at >= $1)
+       AND (calendar_id IS NULL OR calendar_id NOT IN (SELECT id FROM calendars WHERE visible = 0))
      ORDER BY all_day DESC, start_at, end_at DESC`,
     [fromMs, toMs]);
   return rows.map(toEvent);
@@ -122,11 +147,23 @@ export async function listEventsChangedSince(sinceMs: number, source?: EventSour
   return rows.map(toEvent);
 }
 
-/** Sync: the local row mirroring a provider event, deleted or not. */
-export async function findEventByRemoteId(source: EventSource, remoteId: string): Promise<CalEvent | null> {
+/**
+ * Sync: the local row mirroring a provider event, deleted or not. Pass `calendarId` to scope the
+ * match: Google reuses one event id across calendars that share the event.
+ */
+export async function findEventByRemoteId(source: EventSource, remoteId: string, calendarId?: string | null): Promise<CalEvent | null> {
   const rows = await (await db()).select<EventRow[]>(
-    `SELECT ${COLS} FROM events WHERE source = $1 AND remote_id = $2 LIMIT 1`, [source, remoteId]);
+    calendarId
+      ? `SELECT ${COLS} FROM events WHERE source = $1 AND remote_id = $2 AND calendar_id = $3 LIMIT 1`
+      : `SELECT ${COLS} FROM events WHERE source = $1 AND remote_id = $2 LIMIT 1`,
+    calendarId ? [source, remoteId, calendarId] : [source, remoteId]);
   return rows[0] ? toEvent(rows[0]) : null;
+}
+
+/** Sync: every row (deleted included) of one remote calendar, for diffing a pull. */
+export async function listCalendarEvents(calendarId: string): Promise<CalEvent[]> {
+  const rows = await (await db()).select<EventRow[]>(`SELECT ${COLS} FROM events WHERE calendar_id = $1`, [calendarId]);
+  return rows.map(toEvent);
 }
 
 // ---- mutations -------------------------------------------------------------------------------------
@@ -198,7 +235,7 @@ export async function upsertRemoteEvent(
   fields: Omit<EventInput, "source" | "remote_id">,
   deleted = false,
 ): Promise<CalEvent | null> {
-  const existing = await findEventByRemoteId(source, remoteId);
+  const existing = await findEventByRemoteId(source, remoteId, fields.calendar_id);
   if (!existing) {
     if (deleted) return null;
     return createEvent({ ...fields, source, remote_id: remoteId }, "sync");
@@ -208,4 +245,14 @@ export async function upsertRemoteEvent(
   if (deleted && !existing.deleted_at) await deleteEvent(existing.id, "sync");
   if (!deleted && existing.deleted_at) await restoreEvent(existing.id, "sync");
   return getEvent(existing.id);
+}
+
+/** Sync: hard-delete the mirrors of remote calendars (account disconnected, calendar removed). */
+export async function purgeCalendarEvents(calendarIds: string[]): Promise<void> {
+  if (!calendarIds.length) return;
+  const d = await db();
+  const ph = calendarIds.map((_, i) => `$${i + 1}`).join(", ");
+  const rows = await d.select<{ id: string }[]>(`SELECT id FROM events WHERE calendar_id IN (${ph})`, calendarIds);
+  await d.execute(`DELETE FROM events WHERE calendar_id IN (${ph})`, calendarIds);
+  emit({ kind: "delete", ids: rows.map((r) => r.id), origin: "sync" });
 }

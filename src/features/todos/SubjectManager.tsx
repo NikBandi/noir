@@ -1,11 +1,10 @@
-/** Modal to create, rename, recolor, reorder (drag) and delete (hold) subjects. */
+/** Modal to create, rename, recolor, reorder (drag) and delete (inline confirm) subjects. */
 import { useEffect, useState } from "react";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
-import { Button, ColorDot, cx, Input, Modal } from "../../components/ui";
-import { HoldButton } from "../../components/reactbits";
+import { Button, ColorDot, cx, IconButton, Input, Modal } from "../../components/ui";
 import { COLOR_NAMES, type ColorName } from "../../lib/palette";
 import { createSubject, deleteSubject, updateSubject, type Subject } from "./subjects";
 import s from "./SubjectManager.module.css";
@@ -75,6 +74,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: subject.id });
   const [name, setName] = useState(subject.name);
   const [picking, setPicking] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => setName(subject.name), [subject.name]);
 
   const saveName = () => {
@@ -98,11 +98,18 @@ function SubjectRow({ subject }: { subject: Subject }) {
             if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setName(subject.name); }
           }} />
-        <HoldButton variant="ghost" size="sm" label={`Delete ${subject.name}`} hint="Hold to delete; its tasks keep going without a subject"
-          onComplete={() => void deleteSubject(subject.id)} className={s.del}>
+        <IconButton label={`Delete ${subject.name}`} aria-expanded={confirming} className={s.del}
+          onClick={() => setConfirming((c) => !c)}>
           <Trash2 size={14} />
-        </HoldButton>
+        </IconButton>
       </div>
+      {confirming && (
+        <div className={s.confirm} role="alert">
+          <span className={s.confirmText}>Delete {subject.name}? Its tasks keep going without a subject.</span>
+          <Button size="sm" variant="primary" autoFocus onClick={() => void deleteSubject(subject.id)}>Delete</Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+        </div>
+      )}
       {picking && (
         <div className={s.pickRow}>
           <Swatches value={subject.color} label={`${subject.name} color`}

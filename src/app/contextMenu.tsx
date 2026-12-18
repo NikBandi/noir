@@ -8,6 +8,8 @@
  *   useContextActions(ref, () => [...])            // same, for a ref'd element
  *   openContextMenu({ x, y } | element, items)     // e.g. from a "more" button
  *   toast("Deleted “x”", { undo: () => restore() }) // 5 s toast with Undo
+ *   useContextMenuProvider(ref, (e) => [...])     // items computed from the click itself (may be async),
+ *                                                  // shown first, e.g. spelling suggestions for the word under the pointer
  *
  * Elements whose own contextmenu handler calls preventDefault() (e.g. the sidebar's Hide menu) are left alone.
  */
@@ -72,6 +74,46 @@ export function useContextActions(ref: RefObject<HTMLElement | null>, items: Men
 }
 
 const resolve = (items: MenuItems): MenuItem[] => (typeof items === "function" ? items() : items);
+
+// ---- providers: items computed from the click (position, target), shown above everything else ---------
+
+/** Return [] when there's nothing to add for this click; a promise delays the menu (at most PROVIDER_WAIT ms). */
+export type MenuProvider = (e: MouseEvent) => MenuItem[] | Promise<MenuItem[]>;
+interface ProviderEntry { el: Element; fn: MenuProvider }
+const providers = new WeakMap<Event, ProviderEntry[]>();
+const PROVIDER_WAIT = 400;
+
+/** Register a click-aware provider on a ref'd element; the nearest one to the click is used. */
+export function useContextMenuProvider(ref: RefObject<HTMLElement | null>, provider: MenuProvider): void {
+  const latest = useRef(provider);
+  latest.current = provider;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const on = (e: Event) => {
+      const entry: ProviderEntry = { el, fn: (ev) => latest.current(ev) };
+      const list = providers.get(e);
+      if (list) list.push(entry); else providers.set(e, [entry]);
+    };
+    el.addEventListener("contextmenu", on);
+    return () => el.removeEventListener("contextmenu", on);
+  }, [ref]);
+}
+
+function providerItems(e: MouseEvent): MenuItem[] | Promise<MenuItem[]> {
+  const list = providers.get(e);
+  if (!list?.length) return [];
+  const best = list.reduce((a, b) => (a.el.contains(b.el) ? b : a));
+  try {
+    const r = best.fn(e);
+    if (Array.isArray(r)) return r;
+    const timeout = new Promise<MenuItem[]>((ok) => window.setTimeout(() => ok([]), PROVIDER_WAIT));
+    return Promise.race([r.catch((err) => { console.error(err); return []; }), timeout]);
+  } catch (err) {
+    console.error(err);
+    return [];
+  }
+}
 
 /** Nearest registered ancestor of the event target. */
 function nearest(list: Entry[] | undefined): Entry | null {
@@ -281,6 +323,7 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
   const subRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const lastKeyMenu = useRef(0);
+  const clickSeq = useRef(0);
 
   const st = useRef({ menu, active, sub });
   st.current = { menu, active, sub };
@@ -319,7 +362,8 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
       const entry = nearest(registry.get(e));
       const text = textContext(e.target);
       const app = entry ? resolve(entry.items) : [];
-      const items = [...app, ...(app.length && text ? [separator] : []), ...(text ? textItems(text) : [])];
+      const base = [...app, ...(app.length && text ? [separator] : []), ...(text ? textItems(text) : [])];
+      const extra = providerItems(e);
       const keyboard = Date.now() - lastKeyMenu.current < 600 || (e.clientX === 0 && e.clientY === 0);
       let { clientX: x, clientY: y } = e;
       if (keyboard) {
@@ -328,7 +372,10 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
         const r = anchor && (anchor.width || anchor.height) ? anchor : target?.getBoundingClientRect();
         if (r) { x = r.left + 8; y = r.height > 160 ? r.top + 24 : r.bottom + 2; }
       }
-      show(x, y, items, text?.kind === "static" ? null : text, keyboard);
+      const open = (pre: MenuItem[]) => show(x, y, [...pre, ...(pre.length ? [separator] : []), ...base], text?.kind === "static" ? null : text, keyboard);
+      const id = ++clickSeq.current; // a newer right-click wins over a provider still resolving
+      if (Array.isArray(extra)) { open(extra); return; }
+      extra.then((pre) => { if (id === clickSeq.current) open(pre); }).catch(console.error);
     };
     openListener = (r) => show(r.x, r.y, r.items, null, !!r.keyboard);
     document.addEventListener("keydown", onKey, true);

@@ -1,6 +1,8 @@
 mod alarms;
 mod audio;
 mod db;
+mod oauth;
+mod spell;
 mod titlebar;
 
 use tauri::{
@@ -52,6 +54,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             build_tray(app.handle())?;
             if let Some(w) = app.get_webview_window("main") {
@@ -77,6 +80,18 @@ pub fn run() {
             alarms::sound_play,
             alarms::sound_stop,
             alarms::sound_import,
+            spell::spell_check,
+            spell::spell_suggest,
+            spell::spell_add_word,
+            oauth::oauth_connect,
+            oauth::oauth_cancel,
+            oauth::oauth_disconnect,
+            oauth::oauth_adopt,
+            oauth::oauth_has_account,
+            oauth::oauth_has_client_secret,
+            oauth::oauth_clear_client_secret,
+            oauth::oauth_open_link,
+            oauth::cal_api,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Noir");

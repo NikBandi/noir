@@ -8,6 +8,8 @@ export interface Note {
   content: string;
   plain_text: string;
   subject_id: string | null;
+  /** Folder in the notebook tree; null (or a deleted folder) = the tree root. */
+  folder_id: string | null;
   pinned: boolean;
   todo_id: string | null;
   event_id: string | null;
@@ -22,15 +24,17 @@ export type NoteFilter =
   | { kind: "all" }
   | { kind: "pinned" }
   | { kind: "unfiled" }
-  | { kind: "subject"; id: string };
+  | { kind: "subject"; id: string }
+  /** A folder and everything nested under it. */
+  | { kind: "folder"; id: string };
 
-export type NotePatch = Partial<Pick<Note, "title" | "content" | "plain_text" | "subject_id" | "pinned" | "todo_id" | "event_id">>;
+export type NotePatch = Partial<Pick<Note, "title" | "content" | "plain_text" | "subject_id" | "folder_id" | "pinned" | "todo_id" | "event_id">>;
 
 export interface NoteCounts { all: number; pinned: number; unfiled: number; bySubject: Record<string, number> }
 
 interface NoteRow extends Omit<Note, "pinned"> { pinned: number }
 
-const SUMMARY_COLS = "id, title, plain_text, subject_id, pinned, todo_id, event_id, created_at, updated_at";
+const SUMMARY_COLS = "id, title, plain_text, subject_id, folder_id, pinned, todo_id, event_id, created_at, updated_at";
 const ALL_COLS = `${SUMMARY_COLS}, content`;
 const LIVE_SUBJECTS = "SELECT id FROM subjects WHERE deleted_at IS NULL";
 
@@ -65,6 +69,12 @@ export function listNotes(filter: NoteFilter = { kind: "all" }, search = ""): Pr
   return serial(async () => {
     const where = ["deleted_at IS NULL"];
     const args: unknown[] = [];
+    let cte = "";
+    if (filter.kind === "folder") {
+      args.push(filter.id);
+      cte = `WITH RECURSIVE sub(id) AS (SELECT $1 UNION SELECT f.id FROM note_folders f JOIN sub ON f.parent_id = sub.id WHERE f.deleted_at IS NULL) `;
+      where.push("folder_id IN (SELECT id FROM sub)");
+    }
     if (filter.kind === "pinned") where.push("pinned = 1");
     else if (filter.kind === "unfiled") where.push(`(subject_id IS NULL OR subject_id NOT IN (${LIVE_SUBJECTS}))`);
     else if (filter.kind === "subject") { args.push(filter.id); where.push(`subject_id = $${args.length}`); }
@@ -74,7 +84,7 @@ export function listNotes(filter: NoteFilter = { kind: "all" }, search = ""): Pr
       where.push(`(title LIKE $${args.length} ESCAPE '\\' OR plain_text LIKE $${args.length} ESCAPE '\\')`);
     }
     const rows = await (await db()).select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
-      `SELECT ${SUMMARY_COLS} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
+      `${cte}SELECT ${SUMMARY_COLS} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
     return rows.map(toNote);
   });
 }
@@ -114,19 +124,19 @@ export function listNotesForEvent(eventId: string): Promise<NoteSummary[]> {
 
 // ---- mutations ---------------------------------------------------------------------------------------
 
-export interface NoteInput { subjectId?: string | null; todoId?: string | null; eventId?: string | null; title?: string }
+export interface NoteInput { subjectId?: string | null; folderId?: string | null; todoId?: string | null; eventId?: string | null; title?: string }
 
 export async function createNote(input: NoteInput = {}): Promise<Note> {
   const t = now();
   const note: Note = {
     id: newId(), title: input.title ?? "", content: "", plain_text: "",
-    subject_id: input.subjectId ?? null, pinned: false, todo_id: input.todoId ?? null, event_id: input.eventId ?? null,
+    subject_id: input.subjectId ?? null, folder_id: input.folderId ?? null, pinned: false, todo_id: input.todoId ?? null, event_id: input.eventId ?? null,
     created_at: t, updated_at: t,
   };
   await serial(async () => (await db()).execute(
-    `INSERT INTO notes (id, title, content, plain_text, subject_id, pinned, todo_id, event_id, created_at, updated_at)
-     VALUES ($1, $2, '', '', $3, 0, $4, $5, $6, $6)`,
-    [note.id, note.title, note.subject_id, note.todo_id, note.event_id, t]));
+    `INSERT INTO notes (id, title, content, plain_text, subject_id, folder_id, pinned, todo_id, event_id, created_at, updated_at)
+     VALUES ($1, $2, '', '', $3, $4, 0, $5, $6, $7, $7)`,
+    [note.id, note.title, note.subject_id, note.folder_id, note.todo_id, note.event_id, t]));
   emitNotesChanged();
   return note;
 }
@@ -159,5 +169,145 @@ export async function deleteNote(id: string): Promise<void> {
 
 export async function restoreNote(id: string): Promise<void> {
   await serial(async () => (await db()).execute("UPDATE notes SET deleted_at = NULL WHERE id = $1", [id]));
+  emitNotesChanged();
+}
+
+/** Put a note in a folder (null = tree root). Doesn't bump `updated_at`, so moving never reshuffles "recent". */
+export async function moveNote(noteId: string, folderId: string | null): Promise<void> {
+  await serial(async () => (await db()).execute("UPDATE notes SET folder_id = $1 WHERE id = $2", [folderId, noteId]));
+  emitNotesChanged();
+}
+
+/** Every live note's id, title and folder: feeds the notebook tree and the editor breadcrumb. */
+export type NoteStub = Pick<NoteSummary, "id" | "title" | "folder_id" | "pinned" | "updated_at">;
+export function listNoteStubs(): Promise<NoteStub[]> {
+  return serial(async () => (await (await db()).select<(Omit<NoteStub, "pinned"> & { pinned: number })[]>(
+    "SELECT id, title, folder_id, pinned, updated_at FROM notes WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE, created_at")).map(toNote));
+}
+
+// ---- folders -----------------------------------------------------------------------------------------
+
+export interface Folder {
+  id: string;
+  name: string;
+  /** null = top level (or the parent was deleted elsewhere: treat as top level). */
+  parent_id: string | null;
+  sort_order: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export function listFolders(): Promise<Folder[]> {
+  return serial(async () => (await db()).select<Folder[]>(
+    "SELECT id, name, parent_id, sort_order, created_at, updated_at FROM note_folders WHERE deleted_at IS NULL ORDER BY sort_order, name COLLATE NOCASE"));
+}
+
+/** Notes directly in each live folder (not counting subfolders). */
+export function folderNoteCounts(): Promise<Record<string, number>> {
+  return serial(async () => {
+    const rows = await (await db()).select<{ folder_id: string; n: number }[]>(
+      `SELECT folder_id, COUNT(*) AS n FROM notes WHERE deleted_at IS NULL AND folder_id IN
+       (SELECT id FROM note_folders WHERE deleted_at IS NULL) GROUP BY folder_id`);
+    return Object.fromEntries(rows.map((r) => [r.folder_id, r.n]));
+  });
+}
+
+async function siblingsOf(parentId: string | null): Promise<Folder[]> {
+  return (await db()).select<Folder[]>(
+    `SELECT id, name, parent_id, sort_order, created_at, updated_at FROM note_folders
+     WHERE deleted_at IS NULL AND parent_id IS $1 ORDER BY sort_order, name COLLATE NOCASE`, [parentId]);
+}
+
+export async function createFolder(name: string, parentId: string | null = null): Promise<Folder> {
+  const folder = await serial(async () => {
+    const sibs = await siblingsOf(parentId);
+    const t = now();
+    const f: Folder = {
+      id: newId(), name: name.trim() || "Untitled folder", parent_id: parentId,
+      sort_order: (sibs[sibs.length - 1]?.sort_order ?? 0) + 1, created_at: t, updated_at: t,
+    };
+    await (await db()).execute(
+      "INSERT INTO note_folders (id, name, parent_id, sort_order, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)",
+      [f.id, f.name, f.parent_id, f.sort_order, t]);
+    return f;
+  });
+  emitNotesChanged();
+  return folder;
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  const n = name.trim();
+  if (!n) return;
+  await serial(async () => (await db()).execute("UPDATE note_folders SET name = $1, updated_at = $2 WHERE id = $3", [n, now(), id]));
+  emitNotesChanged();
+}
+
+/** True when `id` is `ancestorId` or nested anywhere under it. */
+async function isWithin(id: string | null, ancestorId: string): Promise<boolean> {
+  const d = await db();
+  for (let cur = id, guard = 0; cur && guard < 256; guard++) {
+    if (cur === ancestorId) return true;
+    const rows = await d.select<{ parent_id: string | null }[]>("SELECT parent_id FROM note_folders WHERE id = $1", [cur]);
+    cur = rows[0]?.parent_id ?? null;
+  }
+  return false;
+}
+
+/**
+ * Reparent and/or reorder a folder. With `beforeId` it lands just before that sibling, otherwise last.
+ * Moving a folder into itself or one of its descendants is refused (returns false).
+ */
+export async function moveFolder(id: string, parentId: string | null, beforeId: string | null = null): Promise<boolean> {
+  const ok = await serial(async () => {
+    if (parentId && await isWithin(parentId, id)) return false;
+    const sibs = (await siblingsOf(parentId)).filter((f) => f.id !== id);
+    const at = beforeId ? sibs.findIndex((f) => f.id === beforeId) : -1;
+    const order = [...sibs];
+    order.splice(at < 0 ? order.length : at, 0, { id } as Folder);
+    const d = await db();
+    const t = now();
+    // Renumber the whole sibling list: a handful of rows, and it never runs out of gaps.
+    for (let i = 0; i < order.length; i++) {
+      if (order[i].id === id) {
+        await d.execute("UPDATE note_folders SET parent_id = $1, sort_order = $2, updated_at = $3 WHERE id = $4", [parentId, i + 1, t, id]);
+      } else if (order[i].sort_order !== i + 1) {
+        await d.execute("UPDATE note_folders SET sort_order = $1 WHERE id = $2", [i + 1, order[i].id]);
+      }
+    }
+    return true;
+  });
+  if (ok) emitNotesChanged();
+  return ok;
+}
+
+/** What `deleteFolder` changed, so `restoreFolder` can put it back exactly. */
+export interface DeletedFolder { id: string; noteIds: string[]; folderIds: string[] }
+
+/** Soft delete a folder; its notes and subfolders move up to its parent. Undo with `restoreFolder`. */
+export async function deleteFolder(id: string): Promise<DeletedFolder> {
+  const out = await serial(async () => {
+    const d = await db();
+    const rows = await d.select<{ parent_id: string | null }[]>("SELECT parent_id FROM note_folders WHERE id = $1", [id]);
+    const parent = rows[0]?.parent_id ?? null;
+    const noteIds = (await d.select<{ id: string }[]>("SELECT id FROM notes WHERE folder_id = $1 AND deleted_at IS NULL", [id])).map((r) => r.id);
+    const folderIds = (await d.select<{ id: string }[]>("SELECT id FROM note_folders WHERE parent_id = $1 AND deleted_at IS NULL", [id])).map((r) => r.id);
+    const t = now();
+    await d.execute("UPDATE notes SET folder_id = $1 WHERE folder_id = $2 AND deleted_at IS NULL", [parent, id]);
+    await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE parent_id = $3 AND deleted_at IS NULL", [parent, t, id]);
+    await d.execute("UPDATE note_folders SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
+    return { id, noteIds, folderIds };
+  });
+  emitNotesChanged();
+  return out;
+}
+
+export async function restoreFolder(del: DeletedFolder): Promise<void> {
+  await serial(async () => {
+    const d = await db();
+    const t = now();
+    await d.execute("UPDATE note_folders SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, del.id]);
+    for (const n of del.noteIds) await d.execute("UPDATE notes SET folder_id = $1 WHERE id = $2", [del.id, n]);
+    for (const f of del.folderIds) await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE id = $3", [del.id, t, f]);
+  });
   emitNotesChanged();
 }

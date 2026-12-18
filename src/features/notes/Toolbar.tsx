@@ -6,11 +6,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
-  Bold, Code, Code2, Heading1, Heading2, Italic, Link2, List, ListChecks, ListOrdered, Quote, Strikethrough,
+  Bold, Check, Code, Code2, Heading1, Heading2, Italic, Link2, List, ListChecks, ListOrdered, Quote, Strikethrough,
 } from "lucide-react";
 import { cx } from "../../components/ui";
 import { WarmTooltip, WarmTooltipGroup } from "../../components/reactbits";
 import { Popover } from "./Popover";
+import { loadSpellSettings, onSpellSettings, setSpellSetting, spellSettings, type SpellSettings } from "./spell";
 import s from "./editor.module.css";
 
 export const ICON = 16;
@@ -132,5 +133,58 @@ export function LinkForm({ editor, onDone, className }: { editor: Editor; onDone
       />
       <button type="submit" className={s.linkBtn}>{url.trim() ? "Apply" : current ? "Remove" : "Apply"}</button>
     </form>
+  );
+}
+
+/** "Aa ✓": spellcheck and autocorrect switches (settings notes.spellcheck / notes.autocorrect). */
+export function SpellMenu() {
+  const [open, setOpen] = useState(false);
+  const [cfg, setCfg] = useState<SpellSettings>(spellSettings);
+  useEffect(() => {
+    const off = onSpellSettings(setCfg);
+    loadSpellSettings().then(() => setCfg(spellSettings())).catch(console.error);
+    return off;
+  }, []);
+  const on = cfg.spellcheck || cfg.autocorrect;
+  const row = (key: keyof SpellSettings, label: string, hint: string) => (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={cfg[key]}
+      className={s.spellItem}
+      onClick={() => setSpellSetting(key, !cfg[key])}
+    >
+      <span className={cx(s.spellBox, cfg[key] && s.spellBoxOn)} aria-hidden>{cfg[key] && <Check size={11} strokeWidth={3} />}</span>
+      <span className={s.spellText}>
+        <span>{label}</span>
+        <span className={s.spellHint}>{hint}</span>
+      </span>
+    </button>
+  );
+  return (
+    <Popover
+      open={open}
+      onClose={() => setOpen(false)}
+      align="right"
+      trigger={
+        <WarmTooltip content="Spelling" side="bottom" size="sm">
+          <button
+            type="button"
+            className={cx(s.tool, s.spellTool, open && s.toolOn, !on && s.spellOff)}
+            aria-label="Spelling options"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span className={s.spellAa}>Aa</span>
+            <Check size={10} strokeWidth={3} />
+          </button>
+        </WarmTooltip>
+      }
+    >
+      {row("spellcheck", "Check spelling", "Underline unknown words")}
+      {row("autocorrect", "Autocorrect", "Fix typos as you type")}
+    </Popover>
   );
 }

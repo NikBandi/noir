@@ -5,7 +5,7 @@ import { cx } from "../../components/ui";
 import { chipStyle } from "../../lib/palette";
 import { toDateKey } from "../../lib/dates";
 import { DAY_MS, fmtTime, isAllDayish, onDay } from "./calUtils";
-import { AllDayEventChip, TaskChip, type CalViewProps } from "./shared";
+import { AllDayEventChip, TaskChip, eventColor, type CalViewProps } from "./shared";
 import { eventContextActions } from "./TimeGrid";
 import s from "./Calendar.module.css";
 
@@ -13,7 +13,7 @@ const ITEM_H = 22; // pill height + gap
 const HEAD_H = 28; // date number row
 
 export function MonthGrid(props: CalViewProps & { month: Date }) {
-  const { days, month, events, tasks, subjectById, selectedId, draft, dropDateKey, onSelect, onOpen, onDraft, onToggleTask, onPickDay } = props;
+  const { days, month, events, tasks, subjectById, calendarById, selectedId, draft, dropDateKey, onSelect, onOpen, onDraft, onToggleTask, onPickDay } = props;
   const gridRef = useRef<HTMLDivElement>(null);
   const [rowH, setRowH] = useState(110);
   const clickTimer = useRef<number | undefined>(undefined);
@@ -48,7 +48,7 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
           const items: ReactNode[] = [
             ...allDay.map((ev) => (
               <span key={ev.id} style={{ display: "contents" }} {...eventContextActions(ev, props)}>
-                <AllDayEventChip compact ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
+                <AllDayEventChip compact ev={ev} color={eventColor(ev, subjectById, calendarById)} selected={selectedId === ev.id}
                   onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
               </span>
             )),
@@ -56,9 +56,9 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
               <TaskChip key={t.id} compact todo={t} color={subjectById[t.subject_id ?? ""]?.color} onToggle={() => onToggleTask(t)} />
             )),
             ...timed.map((ev) => {
-              const color = subjectById[ev.subject_id ?? ""]?.color;
+              const color = eventColor(ev, subjectById, calendarById);
               return (
-                <button key={ev.id} type="button" className={cx(s.monthTimed, selectedId === ev.id && s.selected)}
+                <button key={ev.id} type="button" className={cx(s.monthTimed, selectedId === ev.id && s.selected)} data-source={ev.source}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); if (selectedId === ev.id) onOpen(ev); else { onDraft(null); onSelect(ev.id); } }}
                   onDoubleClick={(e) => { e.stopPropagation(); onOpen(ev); }}

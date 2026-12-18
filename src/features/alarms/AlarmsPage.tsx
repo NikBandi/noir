@@ -3,15 +3,21 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
 import { Button, EmptyState, Page, cx } from "../../components/ui";
-import { BellToggle } from "../../components/reactbits";
+import { BellToggle, RubberSegment } from "../../components/reactbits";
+import { getSetting, setSetting } from "../../lib/settings";
 import {
   ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime, repeatSummary,
-  ringsIn, saveAlarm, soundName, todoTitles, type Alarm, type AlarmInput, type SoundOption,
+  restoreAlarm, ringsIn, saveAlarm, soundName, todoTitles, type Alarm, type AlarmInput, type SoundOption,
 } from "./api";
 import { AlarmEditor } from "./AlarmEditor";
+import { AlarmsMinimal } from "./AlarmsMinimal";
 import s from "./alarms.module.css";
 
+type AlarmView = "cards" | "minimal";
+const VIEWS: { value: AlarmView; label: string }[] = [{ value: "cards", label: "Cards" }, { value: "minimal", label: "Minimal" }];
+
 export function AlarmsPage() {
+  const [view, setViewState] = useState<AlarmView | null>(null);
   const [alarms, setAlarms] = useState<Alarm[] | null>(null);
   const [sounds, setSounds] = useState<SoundOption[]>([]);
   const [todos, setTodos] = useState<Record<string, string>>({});
@@ -33,6 +39,13 @@ export function AlarmsPage() {
       setAlarms((cur) => cur ?? []);
     }
   }, []);
+
+  useEffect(() => {
+    void getSetting<AlarmView>("alarms.view", "minimal")
+      .then((v) => setViewState(VIEWS.some((x) => x.value === v) ? v : "minimal"))
+      .catch(() => setViewState("minimal"));
+  }, []);
+  const setView = (v: AlarmView) => { setViewState(v); void setSetting("alarms.view", v); };
 
   useEffect(() => {
     void load();
@@ -71,8 +84,10 @@ export function AlarmsPage() {
   };
 
   const onDelete = async (id: string) => {
-    await deleteAlarm(id);
     setEditorOpen(false);
+    const a = alarms?.find((x) => x.id === id);
+    if (a) await remove(a);
+    else await deleteAlarm(id);
   };
 
   const toggle = async (a: Alarm, enabled: boolean) => {
@@ -90,9 +105,8 @@ export function AlarmsPage() {
     setAlarms((cur) => cur?.filter((x) => x.id !== a.id) ?? cur);
     await deleteAlarm(a.id);
     const t = displayTime(a.time);
-    // Undo re-creates it with the same settings (deleted rows keep their id).
-    const { id: _id, ...rest } = a;
-    undoToast(`Deleted ${a.label || "alarm"} · ${t.clock} ${t.meridiem}`, { undo: () => { void saveAlarm(rest).then(() => load()); } });
+    // Deletes are soft, so undo just brings the row back (same id, same settings).
+    undoToast(`Deleted ${a.label || "alarm"} · ${t.clock} ${t.meridiem}`, { undo: () => { void restoreAlarm(a.id); } });
   };
 
   const alarmMenu = (a: Alarm): MenuItem[] => [
@@ -114,9 +128,19 @@ export function AlarmsPage() {
     <Page
       title="Alarms"
       subtitle={subtitle}
-      actions={<Button variant="primary" onClick={() => openEditor(null)}><Plus size={16} /> New alarm</Button>}
+      actions={
+        <div className={s.headerActions}>
+          {view && <RubberSegment size="sm" value={view} onChange={setView} label="View" options={VIEWS} />}
+          <Button variant="primary" onClick={() => openEditor(null)}><Plus size={16} /> New alarm</Button>
+        </div>
+      }
     >
-      {alarms && alarms.length === 0 && (
+      {view === "minimal" && alarms && (
+        <AlarmsMinimal alarms={alarms} sounds={sounds} todos={todos} onOpen={openEditor}
+          onToggle={(a, v) => void toggle(a, v)} onDelete={(a) => void remove(a)} menu={alarmMenu} />
+      )}
+
+      {view === "cards" && alarms && alarms.length === 0 && (
         <EmptyState title="No alarms yet">
           Create one to get a gentle nudge at the right time.
           <div style={{ marginTop: "var(--space-4)" }}>
@@ -125,7 +149,7 @@ export function AlarmsPage() {
         </EmptyState>
       )}
 
-      <div className={s.list}>
+      {view === "cards" && <div className={s.list}>
         <AnimatePresence initial={false}>
           {(alarms ?? []).map((a) => {
             const t = displayTime(a.time);
@@ -166,7 +190,7 @@ export function AlarmsPage() {
             );
           })}
         </AnimatePresence>
-      </div>
+      </div>}
 
       <AlarmEditor open={editorOpen} alarm={editing} onClose={() => setEditorOpen(false)} onSave={onSave} onDelete={onDelete} />
 

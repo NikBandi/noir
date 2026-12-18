@@ -9,9 +9,14 @@ import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { Selection } from "@tiptap/pm/state";
+import { BookPlus, EyeOff, SpellCheck2 } from "lucide-react";
 import type { Subject } from "../todos/subjects";
-import { updateNote, type Note, type NotePatch } from "./repo";
-import { Toolbar } from "./Toolbar";
+import { separator, useContextMenuProvider, type MenuItem } from "../../app/contextMenu";
+import { updateNote, type Folder, type Note, type NotePatch } from "./repo";
+import { folderPath } from "./folders";
+import { addToDictionary, ignoreWord, loadSpellSettings, suggest } from "./spell";
+import { Spellcheck, misspelledAt, replaceWord } from "./spellExtension";
+import { SpellMenu, Toolbar } from "./Toolbar";
 import { useSlashMenu } from "./SlashMenu";
 import { useSelectionBubble } from "./SelectionBubble";
 import { MarkdownExtras, TabKeys } from "./extensions";
@@ -43,6 +48,7 @@ const extensions = [
   TaskItem.configure({ nested: true }),
   MarkdownExtras,
   TabKeys,
+  Spellcheck,
   Placeholder.configure({
     // Only the empty first line gets a hint, whether or not the caret is there.
     showOnlyCurrent: false,
@@ -53,9 +59,14 @@ const extensions = [
 
 type SaveState = "idle" | "saving" | "saved";
 
-export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
+export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, autoFocusTitle, onDelete }: {
   note: Note;
   subjects: Subject[];
+  folders: Folder[];
+  /** The note's current folder (it can be moved while open). */
+  folderId: string | null;
+  /** Breadcrumb click: show that folder (null = all notes). */
+  onOpenFolder: (id: string | null) => void;
   autoFocusTitle: boolean;
   onDelete: (id: string) => void;
 }) {
@@ -72,6 +83,7 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
   const timer = useRef<number | undefined>(undefined);
   const savedTimer = useRef<number | undefined>(undefined);
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   // ---- autosave ---------------------------------------------------------------------------------------
   const flush = useCallback(async () => {
@@ -128,12 +140,34 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
     extensions,
     content: parseContent(note.content),
     editorProps: {
-      attributes: { class: s.prose, spellcheck: "true", "aria-label": "Note body" },
+      // Our own checker underlines (spellExtension); WebView2's would double up.
+      attributes: { class: s.prose, spellcheck: "false", "aria-label": "Note body" },
       handleKeyDown: (_view, event) => keyRef.current(event),
     },
     onUpdate: ({ editor: ed }) => {
       queueRef.current({ content: JSON.stringify(ed.getJSON()), plain_text: ed.getText({ blockSeparator: "\n" }) });
     },
+  });
+
+  useEffect(() => { loadSpellSettings().catch(console.error); }, []);
+
+  // Right-click on an underlined word: suggestions, Add to dictionary, Ignore.
+  useContextMenuProvider(wrapRef, async (e): Promise<MenuItem[]> => {
+    if (!(e.target instanceof Node) || !editor.view.dom.contains(e.target)) return [];
+    const keyboard = e.clientX === 0 && e.clientY === 0;
+    const pos = keyboard ? editor.state.selection.from : editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+    if (pos === undefined) return [];
+    const w = misspelledAt(editor, pos);
+    if (!w) return [];
+    const list = await suggest(w.word);
+    return [
+      ...(list.length
+        ? list.map((sug, i): MenuItem => ({ label: sug, icon: i === 0 ? <SpellCheck2 /> : undefined, onSelect: () => replaceWord(editor, w, sug) }))
+        : [{ label: "No suggestions", disabled: true }]),
+      separator,
+      { label: "Add to dictionary", icon: <BookPlus />, onSelect: () => addToDictionary(w.word) },
+      { label: "Ignore", icon: <EyeOff />, onSelect: () => ignoreWord(w.word) },
+    ];
   });
 
   const slash = useSlashMenu(editor);
@@ -199,16 +233,19 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
   };
 
   return (
-    <div className={s.wrap} data-note-editor>
+    <div ref={wrapRef} className={s.wrap} data-note-editor>
       <Toolbar
         editor={editor}
         linkOpen={linkOpen}
         setLinkOpen={setLinkOpen}
         raised={scrolled}
         trailing={
-          <span className={cx(s.saved, saveState !== "idle" && s.savedOn)} aria-live="polite">
-            {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
-          </span>
+          <>
+            <span className={cx(s.saved, saveState !== "idle" && s.savedOn)} aria-live="polite">
+              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
+            </span>
+            <SpellMenu />
+          </>
         }
       />
       <div
@@ -219,6 +256,7 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}
       >
         <div className={s.column} data-canvas>
+          <Breadcrumb folders={folders} folderId={folderId} title={title} onOpenFolder={onOpenFolder} />
           <textarea
             ref={titleRef}
             className={s.title}
@@ -259,5 +297,26 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
       {slash.node}
       {bubble.node}
     </div>
+  );
+}
+
+/** "Work / Projects / Note title" above the title, like Obsidian's view header. */
+function Breadcrumb({ folders, folderId, title, onOpenFolder }: {
+  folders: Folder[];
+  folderId: string | null;
+  title: string;
+  onOpenFolder: (id: string | null) => void;
+}) {
+  const path = folderPath(folders, folderId);
+  return (
+    <nav className={s.crumbs} aria-label="Note location">
+      {path.map((f) => (
+        <span key={f.id} className={s.crumb}>
+          <button type="button" className={s.crumbBtn} onClick={() => onOpenFolder(f.id)}>{f.name}</button>
+          <span className={s.crumbSep} aria-hidden>/</span>
+        </span>
+      ))}
+      <span className={cx(s.crumbCurrent, !title && s.crumbUntitled)} aria-current="page">{title || "Untitled"}</span>
+    </nav>
   );
 }

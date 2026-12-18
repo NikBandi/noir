@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pause, Play, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton } from "../../components/ui";
-import { HoldButton } from "../../components/reactbits";
-import { SOUNDS_CHANGED, deleteSound, importSound, listSounds, type SoundOption } from "./api";
+import { toast } from "../../app/contextMenu";
+import { SOUNDS_CHANGED, deleteSound, importSound, listSounds, restoreSound, type SoundOption } from "./api";
 import { usePreview } from "./usePreview";
 import s from "./alarms.module.css";
 
@@ -38,8 +38,12 @@ export function SoundLibrary() {
   const remove = async (o: SoundOption) => {
     if (!o.id) return;
     if (preview.playing === o.source) preview.stop();
+    const id = o.id;
     try {
-      await deleteSound(o.id);
+      const switched = await deleteSound(id);
+      toast(`Deleted “${o.name}”`, {
+        undo: () => { restoreSound(id, switched).catch((e) => setError(String(e))); },
+      });
     } catch (e) {
       setError(String(e));
     }
@@ -64,9 +68,9 @@ export function SoundLibrary() {
                 <span className={s.caption}>{o.builtin ? "Built-in" : "Custom"}</span>
               </div>
               {!o.builtin && (
-                <HoldButton variant="ghost" size="sm" label={`Hold to delete ${o.name}`} onComplete={() => void remove(o)}>
+                <IconButton label={`Delete ${o.name}`} onClick={() => void remove(o)}>
                   <Trash2 size={14} />
-                </HoldButton>
+                </IconButton>
               )}
             </div>
           );

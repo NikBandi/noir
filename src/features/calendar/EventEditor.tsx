@@ -1,15 +1,17 @@
 /** Quick-create popover and the full event editor modal. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { addDays, format, parseISO } from "date-fns";
-import { ChevronDown, Check, ListChecks, X } from "lucide-react";
+import { ChevronDown, Check, ListChecks, Lock, X } from "lucide-react";
 import { Button, Checkbox, Chip, ColorDot, Field, IconButton, Input, Modal, TextArea, cx } from "../../components/ui";
-import { HoldButton, TimeWheel, type TimeValue } from "../../components/reactbits";
+import { TimeWheel, type TimeValue } from "../../components/reactbits";
 import { toDateKey } from "../../lib/dates";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import type { CalEvent, EventPatch } from "./events";
 import { DAY_MS, MIN_MS, fmtRange } from "./calUtils";
 import type { Draft } from "./shared";
+import { CalendarPicker, type CalendarChoice } from "./sync/CalendarPicker";
+import type { AccountRow, CalendarRow } from "./sync/store";
 import s from "./Calendar.module.css";
 
 // ---- subject picker -------------------------------------------------------------------------------
@@ -52,9 +54,12 @@ export function SubjectPicker({ subjects, value, onChange }: { subjects: Subject
 
 // ---- quick editor ---------------------------------------------------------------------------------
 
-export function QuickEditor({ draft, subjects, onChange, onSave, onMore, onClose }: {
+export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId = "noir", onChange, onSave, onMore, onClose }: {
   draft: Draft;
   subjects: Subject[];
+  /** Calendar choices (Noir + writable remote calendars); the picker shows when there is more than Noir. */
+  calendars?: CalendarChoice[];
+  defaultCalendarId?: string;
   onChange: (d: Draft) => void;
   onSave: (d: Draft) => void;
   onMore: (d: Draft) => void;
@@ -112,6 +117,9 @@ export function QuickEditor({ draft, subjects, onChange, onSave, onMore, onClose
       </div>
       <div className={s.popWhen}>{when}</div>
       <SubjectPicker subjects={subjects} value={draft.subject_id ?? null} onChange={(id) => onChange({ ...draft, subject_id: id })} />
+      {calendars.length > 1 && (
+        <CalendarPicker choices={calendars} value={draft.calendar_id ?? defaultCalendarId} onChange={(id) => onChange({ ...draft, calendar_id: id })} />
+      )}
       <div className={s.popActions}>
         <Button size="sm" variant="ghost" onClick={() => onMore(draft)}>More options</Button>
         <Button size="sm" variant="primary" onClick={() => onSave(draft)}>Save</Button>
@@ -127,7 +135,15 @@ export type EditTarget = { kind: "new"; draft: Draft } | { kind: "edit"; event: 
 const toTV = (ms: number): TimeValue => { const d = new Date(ms); return { hours: d.getHours(), minutes: d.getMinutes() }; };
 const combine = (dateKey: string, t: TimeValue) => { const d = parseISO(dateKey); d.setHours(t.hours, t.minutes, 0, 0); return d.getTime(); };
 
-export function EventModal({ target, subjects, todoById, onClose, onSave, onDelete }: {
+interface CalendarProps {
+  /** Calendar choices for new events (Noir + writable remote calendars). */
+  calendars?: CalendarChoice[];
+  defaultCalendarId?: string;
+  calendarById?: Record<string, CalendarRow>;
+  accountById?: Record<string, AccountRow>;
+}
+
+export function EventModal({ target, subjects, todoById, onClose, onSave, onDelete, ...cal }: CalendarProps & {
   target: EditTarget | null;
   subjects: Subject[];
   todoById: Record<string, Todo>;
@@ -138,12 +154,12 @@ export function EventModal({ target, subjects, todoById, onClose, onSave, onDele
   return (
     <Modal open={!!target} onClose={onClose} title={target?.kind === "edit" ? "Edit event" : "New event"}>
       {target && <EventForm key={target.kind === "edit" ? target.event.id : `new${target.draft.start_at}`} target={target}
-        subjects={subjects} todoById={todoById} onClose={onClose} onSave={onSave} onDelete={onDelete} />}
+        subjects={subjects} todoById={todoById} onClose={onClose} onSave={onSave} onDelete={onDelete} {...cal} />}
     </Modal>
   );
 }
 
-function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
+function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, calendars = [], defaultCalendarId = "noir", calendarById = {}, accountById = {} }: CalendarProps & {
   target: EditTarget;
   subjects: Subject[];
   todoById: Record<string, Todo>;
@@ -163,6 +179,10 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
   const [description, setDescription] = useState(src.description ?? "");
   const [location, setLocation] = useState(src.location ?? "");
   const todo = src.todo_id ? todoById[src.todo_id] : undefined;
+  const [calendarId, setCalendarId] = useState(target.kind === "new" ? target.draft.calendar_id ?? defaultCalendarId : "");
+  // Existing events stay in their calendar; read-only calendars (holidays, shared) can't be edited.
+  const remoteCal = target.kind === "edit" && target.event.calendar_id ? calendarById[target.event.calendar_id] : undefined;
+  const readOnly = !!remoteCal && !remoteCal.can_write;
 
   let start: number, end: number;
   if (allDay) {
@@ -172,11 +192,15 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
     start = combine(startDate, startTime);
     end = combine(endDate, endTime);
   }
-  const invalid = !allDay && end <= start;
+  const badRange = !allDay && end <= start;
+  const invalid = badRange || readOnly;
 
   const save = () => {
     if (invalid) return;
-    onSave(target, { title: title.trim(), start_at: start, end_at: end, all_day: allDay, subject_id: subjectId, description, location });
+    onSave(target, {
+      title: title.trim(), start_at: start, end_at: end, all_day: allDay, subject_id: subjectId, description, location,
+      ...(target.kind === "new" ? { calendar_id: calendarId } : {}),
+    });
   };
 
   return (
@@ -214,7 +238,25 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
           {!allDay && <TimeWheel value={endTime} minuteStep={5} label="End time" onChange={setEndTime} />}
         </div>
       </div>
-      {invalid && <p className={s.error}>The end must be after the start.</p>}
+      {badRange && <p className={s.error}>The end must be after the start.</p>}
+
+      {target.kind === "new" && calendars.length > 1 && (
+        <Field label="Calendar">
+          <CalendarPicker choices={calendars} value={calendarId} onChange={setCalendarId} />
+        </Field>
+      )}
+      {remoteCal && (
+        <Field label="Calendar">
+          <div className={s.calStatic}>
+            <ColorDot color={remoteCal.color} />
+            <span className={s.ellipsis}>{remoteCal.name}</span>
+            <span className={s.pickerGroupHint}>{accountById[remoteCal.account_id]?.email ?? ""}</span>
+          </div>
+        </Field>
+      )}
+      {readOnly && (
+        <p className={s.readOnlyNote}><Lock size={13} /> This calendar is read-only, so changes can't be saved.</p>
+      )}
 
       <Field label="Subject">
         <SubjectPicker subjects={subjects} value={subjectId} onChange={setSubjectId} />
@@ -235,9 +277,7 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
 
       <div className={cx(s.formFooter)}>
         {target.kind === "edit" && (
-          <HoldButton variant="outline" size="sm" duration={630} onComplete={() => onDelete(target.event)} hint="Press and hold to delete the event">
-            Hold to delete
-          </HoldButton>
+          <Button variant="outline" size="sm" onClick={() => onDelete(target.event)}>Delete</Button>
         )}
         <span className={s.grow} />
         <Button variant="ghost" onClick={onClose}>Cancel</Button>

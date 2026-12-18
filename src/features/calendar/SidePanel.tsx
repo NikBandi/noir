@@ -1,4 +1,4 @@
-/** Left panel: mini month navigator, subject filters, unscheduled tasks (drag onto the grid). */
+/** Left panel: mini month navigator, subject filters, connected calendars, unscheduled tasks (drag onto the grid). */
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { addMonths, format, isSameDay, isSameMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical } from "lucide-react";
@@ -7,6 +7,8 @@ import { toDateKey } from "../../lib/dates";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import { monthGrid } from "./calUtils";
+import { AccountsGroup } from "./sync/AccountsGroup";
+import type { AccountRow, CalendarRow } from "./sync/store";
 import s from "./Calendar.module.css";
 
 export const NO_SUBJECT = "__none__";
@@ -25,6 +27,8 @@ export interface SidePanelProps {
   subjectById: Record<string, Subject>;
   onTaskPointerDown: (t: Todo, e: ReactPointerEvent) => void;
   draggingTaskId: string | null;
+  accounts: AccountRow[];
+  calendars: CalendarRow[];
 }
 
 export function SidePanel(p: SidePanelProps) {
@@ -74,6 +78,8 @@ export function SidePanel(p: SidePanelProps) {
           );
         })}
       </section>
+
+      <AccountsGroup accounts={p.accounts} calendars={p.calendars} />
 
       <section className={cx(s.sideSection, s.sideTasks)}>
         <h3 className={s.sideLabel}>Unscheduled tasks <span className={s.count}>{p.unscheduled.length}</span></h3>

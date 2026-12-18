@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pause, Play, Plus, Trash2 } from "lucide-react";
 import { Button, Field, IconButton, Input, Modal, cx } from "../../components/ui";
-import { HoldButton, RubberSegment, TimeWheel, WheelPicker, type TimeValue } from "../../components/reactbits";
+import { RubberSegment, TimeWheel, WheelPicker, type TimeValue } from "../../components/reactbits";
 import { DEFAULT_SOUND, SOUNDS_CHANGED, importSound, listSounds, type Alarm, type AlarmInput, type SoundOption } from "./api";
 import { usePreview } from "./usePreview";
 import s from "./alarms.module.css";
@@ -43,6 +43,7 @@ export interface AlarmEditorProps {
   alarm: Alarm | null;
   onClose: () => void;
   onSave: (input: AlarmInput) => Promise<void>;
+  /** Deletes right away; the page offers an undo toast. */
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -145,9 +146,9 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
       footer={
         <div className={s.footer}>
           {alarm && (
-            <HoldButton variant="ghost" size="md" label="Hold to delete alarm" onComplete={() => void onDelete(alarm.id)}>
-              <Trash2 size={16} /> Hold to delete
-            </HoldButton>
+            <Button variant="ghost" onClick={() => { preview.stop(); void onDelete(alarm.id); }}>
+              <Trash2 size={16} /> Delete
+            </Button>
           )}
           <span className={s.spacer} />
           <Button variant="ghost" onClick={close}>Cancel</Button>

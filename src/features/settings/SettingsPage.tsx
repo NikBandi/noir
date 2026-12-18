@@ -5,6 +5,7 @@ import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactb
 import { useTheme, type ThemePref } from "../../app/theme";
 import { SoundLibrary } from "../alarms/SoundLibrary";
 import { useFocus, type BlockerMode, type FocusPhase } from "../focus/FocusContext";
+import { AccountsSettings } from "../calendar/sync/AccountsSettings";
 import s from "./Settings.module.css";
 
 const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
@@ -56,7 +57,7 @@ export function SettingsPage() {
         <Row label="Auto-start next phase" hint="Begin the break (or next focus) as soon as a phase ends.">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
         </Row>
-        <Row label="Default blocker" hint="Soft can be switched off any time; Strict needs a 5-second hold to end early.">
+        <Row label="Default blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
         </Row>
       </Section>
@@ -72,12 +73,7 @@ export function SettingsPage() {
       </Section>
 
       <Section title="Accounts">
-        <Row label="Google Calendar" hint="Calendar sync coming soon.">
-          <Button size="sm" disabled>Connect</Button>
-        </Row>
-        <Row label="Outlook" hint="Calendar sync coming soon.">
-          <Button size="sm" disabled>Connect</Button>
-        </Row>
+        <AccountsSettings />
       </Section>
 
       <Section title="About">

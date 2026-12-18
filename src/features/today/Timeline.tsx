@@ -1,0 +1,159 @@
+/**
+ * Compact vertical hour timeline for one day: all-day lane, timed events (time blocks linked to a task are
+ * drawn dashed with a target glyph), and a now-line on today. Click anything → Calendar.
+ */
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { format, parseISO } from "date-fns";
+import { ArrowUpRight, CalendarDays, MapPin, Target, Undo2 } from "lucide-react";
+import { ColorDot, cx } from "../../components/ui";
+import { useNav } from "../../app/nav";
+import { startOfDayMs } from "../../lib/dates";
+import type { CalEvent } from "../calendar/events";
+import type { Todo } from "../todos/repo";
+import type { TaskData } from "../todos/useTaskData";
+import s from "./Today.module.css";
+
+const HOUR_PX = 40;
+
+interface Placed { ev: CalEvent; top: number; height: number; col: number; cols: number }
+
+/** Greedy column packing: overlapping events share the width. */
+function place(events: CalEvent[], dayStart: number, startHour: number): Placed[] {
+  const out: Placed[] = [];
+  let cluster: Placed[] = [];
+  let clusterEnd = -Infinity;
+  const flush = () => {
+    const cols = Math.max(1, ...cluster.map((p) => p.col + 1));
+    for (const p of cluster) p.cols = cols;
+    out.push(...cluster);
+    cluster = [];
+  };
+  for (const ev of [...events].sort((a, b) => a.start_at - b.start_at || b.end_at - a.end_at)) {
+    const startMin = Math.max(0, (ev.start_at - dayStart) / 60_000);
+    const endMin = Math.min(24 * 60, Math.max(startMin + 15, (ev.end_at - dayStart) / 60_000));
+    if (ev.start_at >= clusterEnd) flush();
+    const used = new Set(cluster.filter((p) => p.ev.end_at > ev.start_at).map((p) => p.col));
+    let col = 0;
+    while (used.has(col)) col++;
+    cluster.push({ ev, top: ((startMin / 60) - startHour) * HOUR_PX, height: Math.max(18, ((endMin - startMin) / 60) * HOUR_PX - 2), col, cols: 1 });
+    clusterEnd = Math.max(clusterEnd, ev.end_at);
+  }
+  flush();
+  return out;
+}
+
+export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToToday, style }: {
+  day: string; isToday: boolean; now: Date; events: CalEvent[] | null; dueTasks: Todo[]; data: TaskData;
+  onBackToToday: () => void; style?: CSSProperties;
+}) {
+  const { go } = useNav();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const date = parseISO(day);
+  const dayStart = startOfDayMs(date);
+
+  const [allDay, timed] = useMemo(() => {
+    const isAllDay = (e: CalEvent) => e.all_day || e.end_at - e.start_at >= 86_400_000;
+    return [(events ?? []).filter(isAllDay), (events ?? []).filter((e) => !isAllDay(e))];
+  }, [events]);
+
+  const [startHour, endHour] = useMemo(() => {
+    let a = 7, b = 22;
+    for (const e of timed) {
+      a = Math.min(a, Math.floor(Math.max(0, (e.start_at - dayStart) / 3_600_000)));
+      b = Math.max(b, Math.ceil(Math.min(24, (e.end_at - dayStart) / 3_600_000)));
+    }
+    if (isToday) { a = Math.min(a, now.getHours()); b = Math.max(b, Math.min(24, now.getHours() + 1)); }
+    return [a, b];
+  }, [timed, dayStart, isToday, now]);
+
+  const placed = useMemo(() => place(timed, dayStart, startHour), [timed, dayStart, startHour]);
+  const nowTop = isToday ? ((now.getHours() + now.getMinutes() / 60) - startHour) * HOUR_PX : null;
+  const nextEv = isToday ? timed.find((e) => e.end_at > now.getTime()) : undefined;
+
+  // Scroll so "now" (or the first event) sits about a quarter down, once per day shown.
+  const scrolledFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || events === null || scrolledFor.current === day) return;
+    scrolledFor.current = day;
+    const anchor = nowTop ?? placed[0]?.top ?? (9 - startHour) * HOUR_PX;
+    el.scrollTop = Math.max(0, anchor - el.clientHeight / 4);
+  }, [day, events, nowTop, placed, startHour]);
+
+  return (
+    <section className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
+      <div className={s.cardHead}>
+        <h2 className={s.cardTitle}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</h2>
+        <div className={s.headTools}>
+          {!isToday && <button type="button" className={s.linkBtn} onClick={onBackToToday}><Undo2 size={12} /> Today</button>}
+          <button type="button" className={s.linkBtn} onClick={() => go("calendar")}>Calendar <ArrowUpRight size={12} /></button>
+        </div>
+      </div>
+
+      {isToday && nextEv && (
+        <div className={s.upcomingLine}>
+          {nextEv.start_at <= now.getTime() ? "Now" : `Next in ${Math.max(1, Math.round((nextEv.start_at - now.getTime()) / 60_000))} min`}
+          <span className={s.upcomingTitle}>{nextEv.title || "Untitled"}</span>
+        </div>
+      )}
+
+      {(allDay.length > 0 || dueTasks.length > 0) && (
+        <div className={s.allDay}>
+          {allDay.map((e) => (
+            <button key={e.id} type="button" className={cx(s.allDayItem, s[`src_${e.source}`])} onClick={() => go("calendar")} title={e.title}>
+              {e.subject_id && data.subjectById[e.subject_id] && <ColorDot color={data.subjectById[e.subject_id].color} />}
+              <span>{e.title || "Untitled"}</span>
+            </button>
+          ))}
+          {dueTasks.map((t) => (
+            <button key={t.id} type="button" className={cx(s.allDayItem, s.allDayTask, t.done && s.taskDone)} onClick={() => go("todos")} title={`Due: ${t.title}`}>
+              {t.subject_id && data.subjectById[t.subject_id] ? <ColorDot color={data.subjectById[t.subject_id].color} /> : <span className={s.checkGlyph} />}
+              <span className={s.taskTitle}>{t.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className={s.tlScroll} ref={scrollRef}>
+        <div className={s.tl} style={{ height: (endHour - startHour) * HOUR_PX }}>
+          {Array.from({ length: endHour - startHour }, (_, i) => (
+            <div key={i} className={s.tlHour} style={{ top: i * HOUR_PX }}>
+              <span className={cx(s.tlLabel, "mono")}>{String(startHour + i).padStart(2, "0")}</span>
+            </div>
+          ))}
+          <div className={s.tlLane} onClick={() => go("calendar")}>
+            {placed.map(({ ev, top, height, col, cols }) => {
+              const past = isToday && ev.end_at <= now.getTime();
+              const sub = ev.subject_id ? data.subjectById[ev.subject_id] : undefined;
+              return (
+                <button key={ev.id} type="button"
+                  className={cx(s.tlEvent, s[`src_${ev.source}`], ev.todo_id && s.tlBlock, past && s.tlPast, height < 30 && s.tlTight)}
+                  style={{ top, height, left: `calc(${(col / cols) * 100}% + 1px)`, width: `calc(${100 / cols}% - 3px)` }}
+                  onClick={(e) => { e.stopPropagation(); go("calendar"); }}
+                  title={`${format(ev.start_at, "H:mm")}–${format(ev.end_at, "H:mm")} ${ev.title}${ev.location ? ` · ${ev.location}` : ""}`}>
+                  <span className={s.tlEvTitle}>
+                    {ev.todo_id && <Target size={11} aria-hidden />}
+                    {sub && <ColorDot color={sub.color} />}
+                    {ev.title || "Untitled"}
+                  </span>
+                  <span className={cx(s.tlEvTime, "mono")}>{format(ev.start_at, "H:mm")}–{format(ev.end_at, "H:mm")}</span>
+                  {ev.location && height >= 52 && <span className={s.tlEvLoc}><MapPin size={10} aria-hidden /> {ev.location}</span>}
+                </button>
+              );
+            })}
+            {events !== null && timed.length === 0 && (
+              <div className={s.tlEmpty} style={{ top: Math.max(0, (nowTop ?? (10 - startHour) * HOUR_PX) + 12) }}>
+                {isToday ? "No meetings. The day is yours." : "Nothing scheduled."}
+              </div>
+            )}
+          </div>
+          {nowTop !== null && nowTop >= 0 && (
+            <div className={s.nowLine} style={{ top: nowTop }} aria-label={`Now, ${format(now, "H:mm")}`}>
+              <span className={cx(s.nowLabel, "mono")}>{format(now, "H:mm")}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

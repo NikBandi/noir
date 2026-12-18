@@ -10,19 +10,19 @@ import { createEvent, deleteEvent, restoreEvent, type CalEvent } from "./events"
 import {
   DAY_MS, HOUR_H, MIN_MS, SNAP_MIN, atMinutes, fmtHour, fmtRange, fmtTime, isAllDayish, layoutDay, minutesOfDay, onDay, snap,
 } from "./calUtils";
-import { AllDayEventChip, TaskChip, type CalViewProps } from "./shared";
+import { AllDayEventChip, TaskChip, eventColor, type CalViewProps } from "./shared";
 import s from "./Calendar.module.css";
 
 type Drag =
   | { kind: "create"; col: number; anchor: number; cur: number }
-  | { kind: "move"; ev: CalEvent; downAbs: number; x0: number; y0: number; moved: boolean; start: number; end: number }
+  | { kind: "move"; ev: CalEvent; downAbs: number; x0: number; y0: number; moved: boolean; start: number; end: number; locked: boolean }
   | { kind: "resize"; ev: CalEvent; end: number };
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const MOVE_SLOP = 4;
 
 /** Right-click items for an event block (time grid, all-day row, month pills). Selects the event too. */
-export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelect" | "onOpen" | "onDraft">) {
+export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelect" | "onOpen" | "onDraft" | "canEdit">) {
   return contextActions((): MenuItem[] => {
     p.onDraft(null);
     p.onSelect(ev.id);
@@ -39,21 +39,20 @@ export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelec
           p.onSelect(copy.id);
         },
       },
-      separator,
-      {
+      ...(p.canEdit(ev) ? [separator, {
         label: "Delete", icon: <Trash2 />, shortcut: "Del", danger: true,
         onSelect: async () => {
           p.onSelect(null);
           await deleteEvent(ev.id);
           toast(`Deleted “${title}”`, { undo: () => void restoreEvent(ev.id) });
         },
-      },
+      } satisfies MenuItem] : []),
     ];
   });
 }
 
 export function TimeGrid(props: CalViewProps) {
-  const { days, events, tasks, subjectById, todoById, selectedId, draft, taskPreview, dropDateKey,
+  const { days, events, tasks, subjectById, todoById, calendarById, canEdit, selectedId, draft, taskPreview, dropDateKey,
     onSelect, onOpen, onDraft, onChangeTime, onToggleTask, onPickDay } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -102,6 +101,7 @@ export function TimeGrid(props: CalViewProps) {
       if (d.kind === "create") {
         setDrag({ ...d, cur: h.min });
       } else if (d.kind === "move") {
+        if (d.locked) return; // read-only calendar: click / double-click only
         const moved = d.moved || Math.abs(e.clientX - d.x0) > MOVE_SLOP || Math.abs(e.clientY - d.y0) > MOVE_SLOP;
         if (!moved) return;
         const delta = Math.round((absAt(h.col, h.min) - d.downAbs) / (SNAP_MIN * MIN_MS)) * SNAP_MIN * MIN_MS;
@@ -153,7 +153,7 @@ export function TimeGrid(props: CalViewProps) {
     e.stopPropagation();
     e.preventDefault();
     const h = hit(e.clientX, e.clientY);
-    setDrag({ kind: "move", ev, downAbs: absAt(h.col, h.min), x0: e.clientX, y0: e.clientY, moved: false, start: ev.start_at, end: ev.end_at });
+    setDrag({ kind: "move", ev, downAbs: absAt(h.col, h.min), x0: e.clientX, y0: e.clientY, moved: false, start: ev.start_at, end: ev.end_at, locked: !canEdit(ev) });
     beginWindowDrag((d) => {
       if (d.kind !== "move") return;
       if (!d.moved) {
@@ -219,7 +219,7 @@ export function TimeGrid(props: CalViewProps) {
               onPointerDown={(e) => { if (e.target === e.currentTarget && e.button === 0) { onSelect(null); } }}>
               {evs.map((ev) => (
                 <span key={ev.id} style={{ display: "contents" }} {...eventContextActions(ev, props)}>
-                  <AllDayEventChip ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
+                  <AllDayEventChip ev={ev} color={eventColor(ev, subjectById, calendarById)} selected={selectedId === ev.id}
                     onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
                 </span>
               ))}
@@ -262,7 +262,8 @@ export function TimeGrid(props: CalViewProps) {
                 onPointerDown={(e) => onColumnDown(e, col)}>
                 {segs.map((p) => {
                   const ev = p.item;
-                  const color = subjectById[ev.subject_id ?? ""]?.color;
+                  const color = eventColor(ev, subjectById, calendarById);
+                  const editable = canEdit(ev);
                   const h = Math.max(((p.bottom - p.top) / 60) * HOUR_H, 18);
                   const short = h < 38;
                   const endsHere = ev.end_at <= nextStart;
@@ -270,6 +271,7 @@ export function TimeGrid(props: CalViewProps) {
                   return (
                     <div key={ev.id}
                       className={cx(s.ev, short && s.evShort, selectedId === ev.id && s.selected, dragging === ev.id && s.evDragging)}
+                      data-source={ev.source} data-readonly={editable ? undefined : ""}
                       style={{
                         top: (p.top / 60) * HOUR_H + 1,
                         height: h - 2,
@@ -292,7 +294,7 @@ export function TimeGrid(props: CalViewProps) {
                           <div className={s.evTime}>{fmtRange(ev.start_at, ev.end_at)}</div>
                         </>
                       )}
-                      {endsHere && <div className={s.evResize} onPointerDown={(e) => onResizeDown(e, ev)} />}
+                      {endsHere && editable && <div className={s.evResize} onPointerDown={(e) => onResizeDown(e, ev)} />}
                     </div>
                   );
                 })}

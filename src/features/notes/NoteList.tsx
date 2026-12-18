@@ -1,17 +1,20 @@
 /** Pane 2: search + note rows with arrow-key navigation. */
-import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUpRight, Copy, PanelLeftOpen, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { WarmTooltip } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
-import { deleteNote, restoreNote, setNotePinned, type NoteFilter, type NoteSummary } from "./repo";
+import { deleteNote, restoreNote, setNotePinned, type Folder, type NoteFilter, type NoteSummary } from "./repo";
+import { moveToFolderItem } from "./folders";
+import { useNoteDrag } from "./dnd";
 import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { highlight, relativeDate, snippet } from "./text";
 import s from "./notes.module.css";
 
-export function NoteList({ notes, subjects, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand, filter, onDelete, onTogglePin }: {
+export function NoteList({ notes, subjects, folders, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand, filter, onDelete, onTogglePin }: {
   notes: NoteSummary[];
   subjects: Subject[];
+  folders: Folder[];
   search: string;
   onSearch: (q: string) => void;
   selectedId: string | null;
@@ -32,7 +35,8 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
   const heading =
     filter.kind === "all" ? "All notes" :
     filter.kind === "pinned" ? "Pinned" :
-    filter.kind === "unfiled" ? "Unfiled" :
+    filter.kind === "unfiled" ? "No subject" :
+    filter.kind === "folder" ? folders.find((f) => f.id === filter.id)?.name ?? "Notes" :
     subjectById.get(filter.id)?.name ?? "Notes";
 
   // Keep the selected row in view.
@@ -55,6 +59,7 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
       onSelect: () => (onTogglePin ? onTogglePin(n.id, !n.pinned) : setNotePinned(n.id, !n.pinned)),
     },
     { label: "Copy title", icon: <Copy />, disabled: !n.title, onSelect: () => copyText(n.title) },
+    moveToFolderItem(n.id, n.title, n.folder_id, folders),
     separator,
     {
       label: "Delete", icon: <Trash2 />, danger: true,
@@ -129,15 +134,12 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
           const sub = n.subject_id ? subjectById.get(n.subject_id) : undefined;
           const body = snippet(n.plain_text, search);
           return (
-            <div
+            <DraggableRow
               key={n.id}
-              id={`note-row-${n.id}`}
-              data-id={n.id}
-              role="option"
-              aria-selected={n.id === selectedId}
-              className={cx(s.row, n.id === selectedId && s.rowActive)}
-              onClick={() => onSelect(n.id)}
-              {...contextActions(() => rowMenu(n))}
+              note={n}
+              selected={n.id === selectedId}
+              onSelect={onSelect}
+              menu={() => rowMenu(n)}
             >
               <div className={s.rowTop}>
                 <span className={cx(s.rowTitle, !n.title && s.untitled)}>
@@ -150,10 +152,36 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
                 <span>{relativeDate(n.updated_at)}</span>
                 {sub && <span className={s.rowSubject}><ColorDot color={sub.color} />{sub.name}</span>}
               </div>
-            </div>
+            </DraggableRow>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** A note row that can be dragged onto a folder in the notebook tree. */
+function DraggableRow({ note, selected, onSelect, menu, children }: {
+  note: NoteSummary;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  menu: () => MenuItem[];
+  children: ReactNode;
+}) {
+  const { ref, listeners, isDragging } = useNoteDrag(note);
+  return (
+    <div
+      ref={ref}
+      {...listeners}
+      id={`note-row-${note.id}`}
+      data-id={note.id}
+      role="option"
+      aria-selected={selected}
+      className={cx(s.row, selected && s.rowActive, isDragging && s.rowDragging)}
+      onClick={() => onSelect(note.id)}
+      {...contextActions(menu)}
+    >
+      {children}
+    </div>
   );
 }

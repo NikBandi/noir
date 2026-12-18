@@ -5,6 +5,7 @@ import { chipStyle } from "../../lib/palette";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import type { CalEvent } from "./events";
+import type { CalendarRow } from "./sync/store";
 import s from "./Calendar.module.css";
 
 /** An unsaved event being created (quick editor / full editor). */
@@ -15,6 +16,8 @@ export interface Draft {
   title?: string;
   subject_id?: string | null;
   todo_id?: string | null;
+  /** "noir" or a `calendars.id`; unset means the default calendar. */
+  calendar_id?: string | null;
 }
 
 /** Ghost shown while an unscheduled task is dragged over the time grid. */
@@ -27,6 +30,10 @@ export interface CalViewProps {
   tasks: Todo[];
   subjectById: Record<string, Subject>;
   todoById: Record<string, Todo>;
+  /** Connected calendars (Google / Outlook), for colors and read-only checks. */
+  calendarById: Record<string, CalendarRow>;
+  /** False for events in read-only calendars: no drag, resize or delete. */
+  canEdit: (ev: CalEvent) => boolean;
   selectedId: string | null;
   draft: Draft | null;
   taskPreview: TaskPreview | null;
@@ -41,12 +48,17 @@ export interface CalViewProps {
   onPickDay: (d: Date) => void;
 }
 
+/** Marker color: the event's subject, else its calendar's color. */
+export function eventColor(ev: CalEvent, subjectById: Record<string, Subject>, calendarById: Record<string, CalendarRow>): string | undefined {
+  return subjectById[ev.subject_id ?? ""]?.color ?? (ev.calendar_id ? calendarById[ev.calendar_id]?.color : undefined);
+}
+
 export function AllDayEventChip({ ev, color, selected, onClick, onDoubleClick, compact }: {
   ev: CalEvent; color?: string; selected: boolean; compact?: boolean;
   onClick: () => void; onDoubleClick?: () => void;
 }) {
   return (
-    <button type="button" className={cx(s.adChip, selected && s.selected, compact && s.compact)}
+    <button type="button" className={cx(s.adChip, selected && s.selected, compact && s.compact)} data-source={ev.source}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e: ReactMouseEvent) => { e.stopPropagation(); onClick(); }}
       onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick?.(); }}

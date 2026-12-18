@@ -208,6 +208,13 @@ export async function deleteAlarm(id: string): Promise<void> {
   await alarmDismiss(id).catch(() => {});
 }
 
+/** Undoes deleteAlarm (deleted rows keep their id and settings). */
+export async function restoreAlarm(id: string): Promise<void> {
+  const d = await db();
+  await d.execute("UPDATE alarms SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [now(), id]);
+  await syncAlarms();
+}
+
 export async function alarmsForTodo(todoId: string): Promise<Alarm[]> {
   const d = await db();
   const rows = await d.select<AlarmRow[]>(`${SELECT} WHERE todo_id = $1 AND deleted_at IS NULL ORDER BY time ASC`, [todoId]);
@@ -285,17 +292,44 @@ export async function importSound(): Promise<SoundOption | null> {
   return { id, source: filePath, name, builtin: false };
 }
 
-/** Soft-deletes a custom sound; alarms using it fall back to builtin:noir. */
-export async function deleteSound(id: string): Promise<void> {
+/**
+ * Soft-deletes a custom sound; alarms using it fall back to builtin:noir.
+ * Returns the ids of the alarms that were switched, so restoreSound can undo it.
+ */
+export async function deleteSound(id: string): Promise<string[]> {
   const d = await db();
   const rows = await d.select<{ file_path: string }[]>("SELECT file_path FROM sounds WHERE id = $1", [id]);
   const t = now();
   await d.execute("UPDATE sounds SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
+  let switched: string[] = [];
   if (rows[0]) {
+    const users = await d.select<{ id: string }[]>(
+      "SELECT id FROM alarms WHERE sound = $1 AND deleted_at IS NULL", [rows[0].file_path],
+    );
+    switched = users.map((r) => r.id);
     await d.execute(
       "UPDATE alarms SET sound = $1, updated_at = $2 WHERE sound = $3 AND deleted_at IS NULL",
       [DEFAULT_SOUND, t, rows[0].file_path],
     );
+  }
+  window.dispatchEvent(new Event(SOUNDS_CHANGED));
+  await syncAlarms();
+  return switched;
+}
+
+/** Undoes deleteSound: brings the sound back and re-points the alarms it had (the file is never removed). */
+export async function restoreSound(id: string, alarmIds: string[]): Promise<void> {
+  const d = await db();
+  const rows = await d.select<{ file_path: string }[]>("SELECT file_path FROM sounds WHERE id = $1", [id]);
+  const t = now();
+  await d.execute("UPDATE sounds SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, id]);
+  if (rows[0]) {
+    for (const a of alarmIds) {
+      await d.execute(
+        "UPDATE alarms SET sound = $1, updated_at = $2 WHERE id = $3 AND sound = $4",
+        [rows[0].file_path, t, a, DEFAULT_SOUND],
+      );
+    }
   }
   window.dispatchEvent(new Event(SOUNDS_CHANGED));
   await syncAlarms();

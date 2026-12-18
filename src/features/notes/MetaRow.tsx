@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Link2, Pin, Search, Trash2, X } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
-import { HoldButton } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
 import { listTodos, onTodosChanged, type Todo } from "../todos/repo";
 import { Popover } from "./Popover";
@@ -95,9 +94,10 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
 
       <span className={s.metaSpacer} />
       <span className={s.edited} title={new Date(updatedAt).toLocaleString()}>Edited {relativeDate(updatedAt).toLowerCase()}</span>
-      <HoldButton variant="ghost" size="sm" onComplete={onDelete} label="Hold to delete note" className={s.delete}>
+      {/* One click; the page shows an Undo toast. */}
+      <button type="button" className={cx(s.metaBtn, s.delete)} onClick={onDelete} title="Delete note">
         <Trash2 size={13} /> <span>Delete</span>
-      </HoldButton>
+      </button>
     </div>
   );
 }

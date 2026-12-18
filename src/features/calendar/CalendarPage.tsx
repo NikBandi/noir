@@ -1,6 +1,7 @@
 /**
- * Calendar: full-window Day / Week / Month views over local Noir events plus todos with due dates.
- * Layout: collapsible side panel (mini month, subject filters, unscheduled tasks) + main grid.
+ * Calendar: full-window Day / Week / Month views over Noir, Google and Outlook events plus todos with
+ * due dates. Layout: collapsible side panel (mini month, subject filters, accounts, unscheduled tasks)
+ * + main grid. Google / Outlook sync lives in ./sync (started below, once per app run).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,14 +13,21 @@ import { getSetting, setSetting } from "../../lib/settings";
 import { toDateKey } from "../../lib/dates";
 import { listTodos, onTodosChanged, setTodoDone, updateTodo, type Todo } from "../todos/repo";
 import { listSubjects, type Subject } from "../todos/subjects";
-import { createEvent, deleteEvent, listEvents, onEventsChanged, restoreEvent, updateEvent, type CalEvent } from "./events";
+import { createEvent, deleteEvent, listEvents, onEventsChanged, restoreEvent, updateEvent, type CalEvent, type EventInput } from "./events";
 import { HOUR_H, MIN_MS, monthGrid, nextHalfHour, onDay, rangeFor, rangeTitle, snap, step, atMinutes, type CalView } from "./calUtils";
 import { TimeGrid } from "./TimeGrid";
 import { MonthGrid } from "./MonthGrid";
 import { NO_SUBJECT, SidePanel } from "./SidePanel";
 import { EventModal, QuickEditor, type EditTarget } from "./EventEditor";
 import type { CalViewProps, Draft, TaskPreview } from "./shared";
+import { NOIR_CALENDAR, startCalendarSync } from "./sync/engine";
+import { useCalendarAccounts } from "./sync/useSync";
+import { SyncControls } from "./sync/SyncControls";
+import { calendarChoices } from "./sync/CalendarPicker";
 import s from "./Calendar.module.css";
+
+// App.tsx imports this page eagerly, so background calendar sync starts with the app.
+startCalendarSync();
 
 const VIEW_OPTIONS: { value: CalView; label: string }[] = [
   { value: "day", label: "Day" }, { value: "week", label: "Week" }, { value: "month", label: "Month" },
@@ -50,6 +58,20 @@ export function CalendarPage() {
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+
+  const cals = useCalendarAccounts();
+  const choices = useMemo(() => calendarChoices(cals.accounts, cals.calendars), [cals.accounts, cals.calendars]);
+  const canEdit = useCallback(
+    (ev: CalEvent) => ev.source === "noir" || !ev.calendar_id || cals.calendarById[ev.calendar_id]?.can_write !== false,
+    [cals.calendarById]);
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
+  /** Where a new event goes: a writable remote calendar, else Noir. */
+  const placeFor = (calendarId: string | null | undefined): Pick<EventInput, "source" | "calendar_id"> => {
+    const id = calendarId ?? cals.defaultCalendarId;
+    const cal = id && id !== NOIR_CALENDAR ? cals.calendarById[id] : undefined;
+    return cal?.can_write ? { source: cal.provider, calendar_id: cal.id } : { source: "noir", calendar_id: null };
+  };
 
   const [taskDrag, setTaskDrag] = useState<TaskDrag | null>(null);
   const [taskPreview, setTaskPreview] = useState<TaskPreview | null>(null);
@@ -144,12 +166,14 @@ export function CalendarPage() {
 
   // ---- mutations ----
   const changeTime = useCallback((ev: CalEvent, start: number, end: number) => {
+    if (!canEditRef.current(ev)) { showToast("That calendar is read-only."); return; }
     setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, start_at: start, end_at: end } : e)));
     void updateEvent(ev.id, { start_at: start, end_at: end });
     if (ev.todo_id && !isSameDay(start, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(start)) });
-  }, []);
+  }, [showToast]);
 
   const removeEvent = useCallback((ev: CalEvent) => {
+    if (!canEditRef.current(ev)) { showToast("That calendar is read-only."); return; }
     setEvents((prev) => prev.filter((e) => e.id !== ev.id));
     setSelectedId((id) => (id === ev.id ? null : id));
     setEditTarget(null);
@@ -161,19 +185,22 @@ export function CalendarPage() {
     setDraft(null);
     const ev = await createEvent({
       title: d.title ?? "", start_at: d.start_at, end_at: d.end_at, all_day: d.all_day, subject_id: d.subject_id ?? null, todo_id: d.todo_id ?? null,
+      ...placeFor(d.calendar_id),
     });
     setSelectedId(ev.id);
   };
 
   const saveModal: Parameters<typeof EventModal>[0]["onSave"] = async (target, patch) => {
     setEditTarget(null);
+    const { calendar_id: calendarId, ...fields } = patch;
     if (target.kind === "new") {
-      const ev = await createEvent({ ...patch, todo_id: target.draft.todo_id ?? null });
+      const ev = await createEvent({ ...fields, todo_id: target.draft.todo_id ?? null, ...placeFor(calendarId) });
       setSelectedId(ev.id);
     } else {
       const ev = target.event;
-      setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...patch } : e)));
-      await updateEvent(ev.id, patch);
+      if (!canEdit(ev)) { showToast("That calendar is read-only."); return; }
+      setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...fields } : e)));
+      await updateEvent(ev.id, fields);
       if (ev.todo_id && !isSameDay(patch.start_at, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
     }
   };
@@ -301,6 +328,8 @@ export function CalendarPage() {
     tasks: dueTasks,
     subjectById,
     todoById,
+    calendarById: cals.calendarById,
+    canEdit,
     selectedId,
     draft,
     taskPreview,
@@ -332,6 +361,8 @@ export function CalendarPage() {
           subjectById={subjectById}
           onTaskPointerDown={onTaskPointerDown}
           draggingTaskId={taskDrag?.todo.id ?? null}
+          accounts={cals.accounts}
+          calendars={cals.calendars}
         />
       )}
 
@@ -347,6 +378,7 @@ export function CalendarPage() {
           </div>
           <h1 className={s.rangeTitle}>{rangeTitle(view, anchor)}</h1>
           <span className={s.grow} />
+          <SyncControls hasAccounts={cals.accounts.length > 0} />
           <IconButton label="New event (N)" onClick={newEventAtNextHalfHour}><Plus size={17} /></IconButton>
           <RubberSegment options={VIEW_OPTIONS} value={view} onChange={setView} size="sm" label="Calendar view" />
         </header>
@@ -359,11 +391,12 @@ export function CalendarPage() {
       </section>
 
       {draft && (
-        <QuickEditor draft={draft} subjects={subjects} onChange={setDraft} onSave={saveDraft} onClose={closeDraft}
+        <QuickEditor draft={draft} subjects={subjects} calendars={choices} defaultCalendarId={cals.defaultCalendarId} onChange={setDraft} onSave={saveDraft} onClose={closeDraft}
           onMore={(d) => { setDraft(null); setEditTarget({ kind: "new", draft: d }); }} />
       )}
 
       <EventModal target={editTarget} subjects={subjects} todoById={todoById}
+        calendars={choices} defaultCalendarId={cals.defaultCalendarId} calendarById={cals.calendarById} accountById={cals.accountById}
         onClose={() => setEditTarget(null)} onSave={saveModal} onDelete={removeEvent} />
 
       {taskDrag && (

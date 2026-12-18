@@ -1,0 +1,44 @@
+/* Minimal alarms: the Todos "Minimal" look (centered column, hairline separators, Swipe Rows). */
+.wrap { max-width: 720px; margin: 0 auto; padding: var(--space-2) 0 var(--space-8); }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.item { border-bottom: 1px solid var(--line); overflow: hidden; }
+
+/* A full swipe toggles rather than removes, so the row must not fold away while it commits. */
+.item .swipe[data-phase="collapsing"] { height: var(--sr-h) !important; opacity: 1; }
+
+.row {
+  flex: 1; min-width: 0; align-self: stretch;
+  display: flex; align-items: center; gap: var(--space-4);
+  margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3);
+  background: var(--bg); cursor: pointer; outline: none;
+}
+.row:hover { background: var(--surface); }
+.row:focus-visible { box-shadow: inset 0 0 0 2px var(--fg); }
+
+.time {
+  flex: none; min-width: 7ch;
+  font-family: var(--font-mono); font-size: 32px; font-weight: 500; letter-spacing: -0.04em; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.meridiem { font-family: var(--font-mono); font-size: var(--text-xs); margin-left: var(--space-1); letter-spacing: 0; color: var(--strong-muted); }
+
+.meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.label { font-size: var(--text-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.labelEmpty { color: var(--muted); }
+.sub { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo { display: inline-flex; align-items: center; gap: 3px; margin-left: var(--space-2); color: var(--strong-muted); }
+.todo svg { flex: none; }
+
+.bell { flex: none; display: flex; align-items: center; }
+
+/* Disabled alarms read as muted. */
+.rowOff .time, .rowOff .meridiem, .rowOff .label { color: var(--muted); }
+
+.addItem { border-bottom-style: dashed; }
+.addRow {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 56px; padding: 0 var(--space-3);
+  border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-md); text-align: left; cursor: pointer;
+}
+.addRow:hover { background: var(--surface); color: var(--fg); }
+.addRow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--fg); color: var(--fg); }

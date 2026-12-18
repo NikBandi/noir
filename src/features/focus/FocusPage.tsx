@@ -66,7 +66,7 @@ export function FocusPage() {
             <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
           </div>
           <span className={s.blockerHint}>
-            {f.blockerMode === "strict" ? "Ending early takes a 5-second hold." : f.blockerMode === "soft" ? "Can be turned off any time." : "No blocking."}
+            {f.blockerMode === "strict" ? "Ending early takes a 3-second hold." : f.blockerMode === "soft" ? "Can be turned off any time." : "No blocking."}
           </span>
         </div>
       </div>
@@ -254,7 +254,7 @@ function Controls({ large }: { large?: boolean }) {
         ? <Button variant="primary" size="lg" className={s.primaryBtn} onClick={f.pause}><Pause size={16} /> Pause</Button>
         : <Button variant="primary" size="lg" className={s.primaryBtn} onClick={f.resume}><Play size={16} /> Resume</Button>}
       {f.locked ? (
-        <HoldButton duration={5000} variant="outline" size={size} onComplete={f.stop} label="Hold for 5 seconds to end the session early">
+        <HoldButton duration={3000} variant="outline" size={size} onComplete={f.stop} label="Hold for 3 seconds to end the session early">
           <Square size={14} /> Hold to end
         </HoldButton>
       ) : (
