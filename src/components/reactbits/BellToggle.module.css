@@ -1,0 +1,50 @@
+.bell {
+  --bell-size: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: calc(var(--bell-size) * 0.38);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.bell svg {
+  display: block;
+  overflow: visible;
+}
+
+.bell[data-on] {
+  color: var(--fg);
+}
+
+@media (hover: hover) {
+  .bell:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--strong-muted);
+  }
+  .bell[data-on]:hover:not(:disabled) {
+    color: var(--fg);
+  }
+}
+
+.bell:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.bell:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell {
+    transition: none;
+  }
+}

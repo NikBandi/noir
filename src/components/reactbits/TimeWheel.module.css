@@ -1,0 +1,126 @@
+.wheel {
+  --row: 36px;
+  --rows: 5;
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  height: calc(var(--row) * var(--rows));
+  padding: 0 var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wheel[data-size="lg"] {
+  font-size: 44px;
+  padding: 0 var(--space-5);
+  border-radius: 24px;
+  gap: var(--space-2);
+}
+
+/* the selection band behind the centre row */
+.band {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: var(--row);
+  transform: translateY(-50%);
+  background: var(--surface);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+
+.wheel[data-size="lg"] .band {
+  left: 10px;
+  right: 10px;
+  border-radius: var(--radius-lg);
+}
+
+.column {
+  position: relative;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  border-radius: var(--radius);
+}
+
+.column[data-dragging] {
+  cursor: grabbing;
+}
+
+.column:focus-visible {
+  box-shadow: 0 0 0 2px var(--fg);
+}
+
+/* the mask only needs alpha, so --fg works as an opaque stop in both themes */
+.rows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, var(--fg) 32%, var(--fg) 68%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, var(--fg) 32%, var(--fg) 68%, transparent);
+  perspective: 700px;
+}
+
+.row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--row);
+  margin-top: calc(var(--row) / -2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--strong-muted);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  white-space: nowrap;
+}
+
+.row[data-active] {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.digits {
+  min-width: calc(var(--chars, 2) * 1ch + 0.6em);
+}
+
+.period {
+  min-width: 3.2em;
+  font-family: var(--font-sans);
+  font-size: 0.6em;
+  letter-spacing: 0.04em;
+}
+
+.sep {
+  position: relative;
+  align-self: center;
+  margin-top: -0.12em;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.suffix {
+  position: relative;
+  align-self: center;
+  padding-right: var(--space-1);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.wheel[data-size="lg"] .suffix {
+  font-size: var(--text-lg);
+}

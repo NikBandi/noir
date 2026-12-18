@@ -1,0 +1,91 @@
+/* ---------------------------------------------------------------- list */
+.list { display: flex; flex-direction: column; gap: var(--space-3); }
+
+.card {
+  display: flex; align-items: center; gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--bg); cursor: pointer; text-align: left; width: 100%;
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+.card:hover { border-color: var(--fg); }
+.card:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.cardOff .time, .cardOff .meta { color: var(--muted); }
+
+.time { font-family: var(--font-mono); font-size: 44px; font-weight: 500; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.meridiem { font-family: var(--font-mono); font-size: var(--text-md); margin-left: var(--space-1); letter-spacing: 0; }
+
+.meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.labelEmpty { color: var(--muted); font-weight: 500; }
+.sub { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todoLink { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--strong-muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 1px var(--space-2); max-width: 100%; align-self: flex-start; }
+.todoLink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todoLink svg { width: 12px; height: 12px; flex: none; }
+
+.toggle { flex: none; display: flex; align-items: center; }
+
+/* ---------------------------------------------------------------- toast */
+.toast {
+  position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%);
+  background: var(--inverse-bg); color: var(--inverse-fg);
+  padding: var(--space-2) var(--space-4); border-radius: 999px; font-size: var(--text-sm); font-weight: 500;
+  z-index: 50; pointer-events: none; white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- editor */
+.wheel { display: flex; justify-content: center; padding: var(--space-2) 0 var(--space-4); }
+.days { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.day {
+  width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; font-weight: 600; font-size: var(--text-sm);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+}
+.day:hover { border-color: var(--fg); }
+.day:active { transform: scale(0.94); }
+.day[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+.sounds { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.soundRow { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3); min-height: 40px; }
+.soundRow + .soundRow { border-top: 1px solid var(--line); }
+.soundPick { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); background: transparent; border: 0;
+  padding: var(--space-2) 0; text-align: left; }
+.soundPick span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radio { flex: none; width: 16px; height: 16px; border-radius: 999px; border: 1.5px solid var(--fg); display: grid; place-items: center; }
+.radio[data-on="true"]::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--fg); }
+.caption { color: var(--muted); font-size: var(--text-xs); }
+.addSound { display: flex; align-items: center; gap: var(--space-2); width: 100%; background: transparent; border: 0;
+  border-top: 1px solid var(--line); padding: var(--space-2) var(--space-3); min-height: 40px; color: var(--strong-muted); text-align: left; }
+.addSound:hover { background: var(--surface); color: var(--fg); }
+.addSound svg { width: 16px; height: 16px; }
+.error { color: var(--fg); font-size: var(--text-sm); margin-top: var(--space-2); text-decoration: underline; text-decoration-style: wavy; text-underline-offset: 3px; }
+
+.footer { display: flex; align-items: center; width: 100%; gap: var(--space-2); }
+.spacer { flex: 1; }
+
+/* ---------------------------------------------------------------- sound library */
+.library { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.libRow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); min-height: 44px; }
+.libRow + .libRow { border-top: 1px solid var(--line); }
+.libName { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.libName span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.libHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+.libTitle { font-weight: 600; }
+
+/* ---------------------------------------------------------------- ringing overlay */
+.overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: var(--bg); color: var(--fg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-5);
+  padding: var(--space-7); text-align: center;
+}
+.ringIcon { width: 28px; height: 28px; }
+.bigTime { font-family: var(--font-mono); font-weight: 500; font-size: clamp(96px, 20vw, 220px); line-height: 0.9;
+  letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.bigMeridiem { font-size: 0.22em; letter-spacing: 0; margin-left: 0.15em; }
+.ringLabel { font-size: var(--text-2xl); font-weight: 600; max-width: 80vw; overflow-wrap: anywhere; }
+.ringActions { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-5); width: min(360px, 80vw); }
+.dismiss { width: 100%; height: 64px; font-size: var(--text-xl); border-radius: 999px; }
+.snooze { width: 100%; height: 48px; border-radius: 999px; }
+.queue { color: var(--muted); font-size: var(--text-sm); }

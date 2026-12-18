@@ -1,0 +1,72 @@
+.track {
+  --h: 32px;
+  --inset: 3px;
+  --px: 14px;
+  --fs: var(--text-sm);
+  --track-r: var(--radius);
+  --pill-r: calc(var(--track-r) - var(--inset));
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: var(--inset);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--track-r);
+  font-size: var(--fs);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.track[data-size="sm"] { --h: 26px; --px: 10px; --fs: var(--text-xs); --track-r: var(--radius-sm); --inset: 2px; }
+.track[data-size="lg"] { --h: 40px; --px: 18px; --fs: var(--text-md); --track-r: var(--radius-lg); --inset: 4px; }
+
+.track:has(.item:focus-visible) {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.item,
+.pillItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--h);
+  padding: 0 var(--px);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.item {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .item:hover { color: var(--strong-muted); }
+}
+
+/* inverted copy of every label, clipped to the pill's current edges */
+.pill {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: var(--inset);
+  background: var(--fg);
+  color: var(--bg);
+  pointer-events: none;
+  will-change: clip-path;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item { transition: none; }
+}

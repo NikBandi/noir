@@ -1,0 +1,114 @@
+.btn {
+  --h: 34px;
+  --px: 14px;
+  --fs: var(--text-sm);
+  --r: var(--radius);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--h);
+  padding: 0 var(--px);
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  font: inherit;
+  font-size: var(--fs);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.btn[data-size="sm"] { --h: 28px; --px: 10px; --fs: var(--text-xs); --r: var(--radius-sm); }
+.btn[data-size="lg"] { --h: 42px; --px: 20px; --fs: var(--text-md); }
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.label :global(svg) {
+  flex-shrink: 0;
+}
+
+/* inverted copy of the button, revealed left-to-right by clip-path */
+.fill {
+  position: absolute;
+  inset: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 calc(var(--px) + 1px);
+  border-radius: inherit;
+  pointer-events: none;
+  will-change: clip-path;
+}
+
+/* solid: black button that fills white */
+.btn[data-variant="solid"] {
+  background: var(--inverse-bg);
+  border-color: var(--inverse-bg);
+  color: var(--inverse-fg);
+}
+.btn[data-variant="solid"] .fill {
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+
+/* outline / ghost: fill black */
+.btn[data-variant="outline"] {
+  background: var(--bg);
+  border-color: var(--line);
+  color: var(--fg);
+}
+.btn[data-variant="ghost"] {
+  background: transparent;
+  color: var(--fg);
+}
+.btn[data-variant="outline"] .fill,
+.btn[data-variant="ghost"] .fill {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+@media (hover: hover) {
+  .btn[data-variant="outline"]:hover:not(:disabled) { border-color: var(--strong-muted); }
+  .btn[data-variant="ghost"]:hover:not(:disabled) { background: var(--surface); }
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
+}

@@ -1,0 +1,43 @@
+/* Noir design tokens. Monochrome only: meaning comes from weight, fill, outline, strike-through. */
+:root {
+  --bg: #ffffff;
+  --fg: #000000;
+  --surface: #f6f6f6;   /* hover / subtle fill */
+  --line: #e6e6e6;      /* borders, dividers */
+  --muted: #8a8a8a;     /* secondary text, done items */
+  --strong-muted: #4a4a4a;
+  --inverse-bg: #000000;
+  --inverse-fg: #ffffff;
+
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+
+  --text-xs: 12px; --text-sm: 13px; --text-md: 14px; --text-lg: 16px;
+  --text-xl: 20px; --text-2xl: 28px; --text-display: 72px;
+
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms; --dur: 220ms;
+
+  --sidebar-w: 232px;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #000000;
+  --fg: #ffffff;
+  --surface: #141414;
+  --line: #262626;
+  --muted: #7a7a7a;
+  --strong-muted: #b5b5b5;
+  --inverse-bg: #ffffff;
+  --inverse-fg: #000000;
+  color-scheme: dark;
+}
