@@ -2,13 +2,14 @@
 import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Check } from "lucide-react";
 import s from "./ui.module.css";
+import { chipStyle } from "../../lib/palette";
 
 const cx = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(" ");
 export { cx };
 
-export function Page({ title, subtitle, actions, children }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export function Page({ title, subtitle, actions, children, narrow }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode; /** Cap content at 880px (forms, settings). */ narrow?: boolean }) {
   return (
-    <div className={s.page}>
+    <div className={cx(s.page, narrow && s.narrow)}>
       <div className={s.pageInner}>
         <header className={s.pageHeader}>
           <div>
@@ -73,4 +74,14 @@ export function Modal({ open, onClose, title, children, footer }: { open: boolea
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return <div className={s.empty}><div className={s.emptyTitle}>{title}</div>{children}</div>;
+}
+
+/** Tinted pill for a tag or subject name. `color` is a palette name from lib/palette. */
+export function Chip({ color, children, className, onClick, title }: { color?: string | null; children: ReactNode; className?: string; onClick?: () => void; title?: string }) {
+  return <span className={cx(s.chip, className)} style={chipStyle(color)} onClick={onClick} title={title}>{children}</span>;
+}
+
+/** Small round color marker (subjects). */
+export function ColorDot({ color, className }: { color?: string | null; className?: string }) {
+  return <span className={cx(s.dot, className)} style={chipStyle(color)} aria-hidden />;
 }

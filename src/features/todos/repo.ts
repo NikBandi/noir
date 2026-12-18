@@ -4,10 +4,27 @@
  */
 import { bool, db, newId, now } from "../../lib/db";
 
+export type Stage = "todo" | "doing" | "done";
+/** 1 = most important, 3 = least. */
+export type Priority = 1 | 2 | 3;
+export const STAGES: { value: Stage; label: string }[] = [
+  { value: "todo", label: "To do" }, { value: "doing", label: "In progress" }, { value: "done", label: "Done" },
+];
+export const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 1, label: "P1 · High" }, { value: 2, label: "P2 · Normal" }, { value: 3, label: "P3 · Low" },
+];
+
 export interface Todo {
   id: string;
   title: string;
+  /** The task description (detail panel). Column name kept from v1. */
   notes: string;
+  /** Kept in sync with `done` by every mutation here: stage 'done' <=> done = true. */
+  stage: Stage;
+  priority: Priority;
+  subject_id: string | null;
+  /** Filled by listTodos/getTodo from todo_tags. */
+  tag_ids: string[];
   done: boolean;
   done_at: number | null;
   /** 'YYYY-MM-DD' local date, or null. */
@@ -18,12 +35,22 @@ export interface Todo {
   updated_at: number;
 }
 
-type TodoPatch = Partial<Pick<Todo, "title" | "notes" | "due_date" | "parent_id" | "sort_order">>;
+export type TodoPatch = Partial<Pick<Todo, "title" | "notes" | "due_date" | "parent_id" | "sort_order" | "stage" | "priority" | "subject_id">>;
 
-interface TodoDbRow extends Omit<Todo, "done"> { done: number }
+interface TodoDbRow extends Omit<Todo, "done" | "tag_ids"> { done: number }
 
-const COLS = "id, title, notes, done, done_at, due_date, parent_id, sort_order, created_at, updated_at";
-const toTodo = (r: TodoDbRow): Todo => ({ ...r, done: bool(r.done), notes: r.notes ?? "" });
+const COLS = "id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at";
+const toTodo = (r: TodoDbRow, tags: Record<string, string[]> = {}): Todo => ({
+  ...r, done: bool(r.done), notes: r.notes ?? "", priority: Number(r.priority) as Priority, tag_ids: tags[r.id] ?? [],
+});
+
+async function tagMap(): Promise<Record<string, string[]>> {
+  const rows = await (await db()).select<{ todo_id: string; tag_id: string }[]>(
+    "SELECT tt.todo_id, tt.tag_id FROM todo_tags tt JOIN tags t ON t.id = tt.tag_id WHERE t.deleted_at IS NULL");
+  const out: Record<string, string[]> = {};
+  for (const r of rows) (out[r.todo_id] ??= []).push(r.tag_id);
+  return out;
+}
 
 // ---- change notifications -------------------------------------------------------------------------
 
@@ -43,15 +70,17 @@ export async function listTodos(): Promise<Todo[]> {
   const d = await db();
   const rows = await d.select<TodoDbRow[]>(
     `SELECT ${COLS} FROM todos WHERE deleted_at IS NULL ORDER BY sort_order, created_at`);
-  return rows.map(toTodo);
+  const tags = await tagMap();
+  return rows.map((r) => toTodo(r, tags));
 }
 
 /** Todos (any level) due on `dateKey`, open ones first. */
 export async function listTodosDueOn(dateKey: string): Promise<Todo[]> {
   const d = await db();
   const rows = await d.select<TodoDbRow[]>(
-    `SELECT ${COLS} FROM todos WHERE deleted_at IS NULL AND due_date = $1 ORDER BY done, sort_order, created_at`, [dateKey]);
-  return rows.map(toTodo);
+    `SELECT ${COLS} FROM todos WHERE deleted_at IS NULL AND due_date = $1 ORDER BY done, priority, sort_order, created_at`, [dateKey]);
+  const tags = await tagMap();
+  return rows.map((r) => toTodo(r, tags));
 }
 
 /** Open todos (any level) due before `todayKey`, oldest first. */
@@ -59,14 +88,17 @@ export async function listOverdue(todayKey: string): Promise<Todo[]> {
   const d = await db();
   const rows = await d.select<TodoDbRow[]>(
     `SELECT ${COLS} FROM todos WHERE deleted_at IS NULL AND done = 0 AND due_date IS NOT NULL AND due_date < $1
-     ORDER BY due_date, sort_order, created_at`, [todayKey]);
-  return rows.map(toTodo);
+     ORDER BY due_date, priority, sort_order, created_at`, [todayKey]);
+  const tags = await tagMap();
+  return rows.map((r) => toTodo(r, tags));
 }
 
 export async function getTodo(id: string): Promise<Todo | null> {
   const d = await db();
   const rows = await d.select<TodoDbRow[]>(`SELECT ${COLS} FROM todos WHERE id = $1 AND deleted_at IS NULL`, [id]);
-  return rows[0] ? toTodo(rows[0]) : null;
+  if (!rows[0]) return null;
+  const tagRows = await d.select<{ tag_id: string }[]>("SELECT tag_id FROM todo_tags WHERE todo_id = $1", [id]);
+  return toTodo(rows[0], { [id]: tagRows.map((r) => r.tag_id) });
 }
 
 /** Completed focus sessions per todo: { [todoId]: count }. */
@@ -92,7 +124,12 @@ export async function focusCountFor(todoId: string): Promise<number> {
 
 // ---- mutations -------------------------------------------------------------------------------------
 
-export async function createTodo(input: { title: string; parentId?: string | null; dueDate?: string | null; notes?: string }): Promise<Todo> {
+export interface TodoInput {
+  title: string; parentId?: string | null; dueDate?: string | null; notes?: string;
+  stage?: Stage; priority?: Priority; subjectId?: string | null; tagIds?: string[];
+}
+
+export async function createTodo(input: TodoInput): Promise<Todo> {
   const d = await db();
   const parentId = input.parentId ?? null;
   const max = await d.select<{ m: number | null }[]>(
@@ -101,34 +138,77 @@ export async function createTodo(input: { title: string; parentId?: string | nul
       : "SELECT MAX(sort_order) AS m FROM todos WHERE deleted_at IS NULL AND parent_id IS NULL",
     parentId ? [parentId] : []);
   const t = now();
+  const stage = input.stage ?? "todo";
   const todo: Todo = {
-    id: newId(), title: input.title.trim(), notes: input.notes ?? "", done: false, done_at: null,
+    id: newId(), title: input.title.trim(), notes: input.notes ?? "", done: stage === "done", done_at: stage === "done" ? t : null,
     due_date: input.dueDate ?? null, parent_id: parentId, sort_order: (max[0]?.m ?? 0) + 1, created_at: t, updated_at: t,
+    stage, priority: input.priority ?? 2, subject_id: input.subjectId ?? null, tag_ids: input.tagIds ?? [],
   };
   await d.execute(
-    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, created_at, updated_at)
-     VALUES ($1, $2, $3, 0, NULL, $4, $5, $6, $7, $8)`,
-    [todo.id, todo.title, todo.notes, todo.due_date, todo.parent_id, todo.sort_order, t, t]);
+    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`,
+    [todo.id, todo.title, todo.notes, todo.done ? 1 : 0, todo.done_at, todo.due_date, todo.parent_id, todo.sort_order,
+     todo.stage, todo.priority, todo.subject_id, t]);
+  for (const tag of todo.tag_ids) await d.execute("INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) VALUES ($1, $2)", [todo.id, tag]);
+  if (!parentId) await logActivity(todo.id, "created");
   emitTodosChanged();
   return todo;
 }
 
+/**
+ * Patch a todo. Setting `stage` also sets done/done_at (and vice versa via setTodoDone),
+ * and stage/subject/priority changes are written to the activity log.
+ */
 export async function updateTodo(id: string, patch: TodoPatch): Promise<void> {
   const keys = (Object.keys(patch) as (keyof TodoPatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return;
   const d = await db();
+  const t = now();
+  const before = await getTodo(id);
   const sets = keys.map((k, i) => `${k} = $${i + 1}`);
   const vals: unknown[] = keys.map((k) => (k === "title" ? String(patch[k]).trim() : patch[k]));
-  vals.push(now(), id);
-  await d.execute(`UPDATE todos SET ${sets.join(", ")}, updated_at = $${keys.length + 1} WHERE id = $${keys.length + 2}`, vals);
+  if (patch.stage !== undefined) {
+    const done = patch.stage === "done";
+    sets.push(`done = $${vals.length + 1}`, `done_at = $${vals.length + 2}`);
+    vals.push(done ? 1 : 0, done ? (before?.done ? before.done_at : t) : null);
+  }
+  vals.push(t, id);
+  await d.execute(`UPDATE todos SET ${sets.join(", ")}, updated_at = $${vals.length - 1} WHERE id = $${vals.length}`, vals);
+  if (before && !before.parent_id) {
+    if (patch.stage && patch.stage !== before.stage) await logActivity(id, "stage", patch.stage);
+    if (patch.subject_id !== undefined && patch.subject_id !== before.subject_id) await logActivity(id, "subject", patch.subject_id ?? "");
+    if (patch.priority && patch.priority !== before.priority) await logActivity(id, "priority", String(patch.priority));
+  }
   emitTodosChanged();
 }
 
+/** Check/uncheck. Done → stage 'done'; undone → back to 'todo'. */
 export async function setTodoDone(id: string, done: boolean): Promise<void> {
+  await updateTodo(id, { stage: done ? "done" : "todo" });
+}
+
+// ---- tags on todos ----------------------------------------------------------------------------------
+
+export async function setTodoTags(todoId: string, tagIds: string[]): Promise<void> {
   const d = await db();
-  const t = now();
-  await d.execute("UPDATE todos SET done = $1, done_at = $2, updated_at = $3 WHERE id = $4", [done ? 1 : 0, done ? t : null, t, id]);
+  await d.execute("DELETE FROM todo_tags WHERE todo_id = $1", [todoId]);
+  for (const tag of tagIds) await d.execute("INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) VALUES ($1, $2)", [todoId, tag]);
+  await d.execute("UPDATE todos SET updated_at = $1 WHERE id = $2", [now(), todoId]);
   emitTodosChanged();
+}
+
+// ---- activity log -----------------------------------------------------------------------------------
+
+/** kind: created | stage | subject | priority | focus | note. detail: new value / free text. */
+export interface Activity { id: string; todo_id: string; kind: string; detail: string; created_at: number }
+
+export async function logActivity(todoId: string, kind: string, detail = ""): Promise<void> {
+  await (await db()).execute("INSERT INTO todo_activity (id, todo_id, kind, detail, created_at) VALUES ($1, $2, $3, $4, $5)",
+    [newId(), todoId, kind, detail, now()]);
+}
+
+export async function listActivity(todoId: string): Promise<Activity[]> {
+  return (await db()).select<Activity[]>("SELECT * FROM todo_activity WHERE todo_id = $1 ORDER BY created_at DESC", [todoId]);
 }
 
 /** Persist many sort orders at once (after a drag). */

@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarDays, CheckSquare, Settings, Sun, Timer } from "lucide-react";
+import { AlarmClock, CalendarDays, CheckSquare, NotebookPen, Settings, Sun, Timer } from "lucide-react";
 import type { ComponentType } from "react";
 import { useNav, type Route } from "../app/nav";
 import { useFocus } from "../features/focus/FocusContext";
@@ -8,6 +8,7 @@ const items: { route: Route; label: string; Icon: ComponentType }[] = [
   { route: "today", label: "Today", Icon: Sun },
   { route: "todos", label: "Todos", Icon: CheckSquare },
   { route: "calendar", label: "Calendar", Icon: CalendarDays },
+  { route: "notes", label: "Notes", Icon: NotebookPen },
   { route: "focus", label: "Focus", Icon: Timer },
   { route: "alarms", label: "Alarms", Icon: AlarmClock },
 ];

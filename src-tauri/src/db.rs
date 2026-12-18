@@ -99,5 +99,73 @@ CREATE TABLE settings (
   value TEXT NOT NULL
 );
 "#,
+    },
+    Migration {
+        version: 2,
+        description: "subjects, tags, stages, priority, activity, notes",
+        kind: MigrationKind::Up,
+        sql: r#"
+CREATE TABLE subjects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'gray',
+  sort_order REAL NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+INSERT INTO subjects (id, name, color, sort_order, created_at, updated_at) VALUES
+  ('subj-school', 'School', 'blue', 1, 0, 0),
+  ('subj-work', 'Work', 'green', 2, 0, 0),
+  ('subj-personal', 'Personal', 'purple', 3, 0, 0);
+
+CREATE TABLE tags (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'gray',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE TABLE todo_tags (
+  todo_id TEXT NOT NULL,
+  tag_id TEXT NOT NULL,
+  PRIMARY KEY (todo_id, tag_id)
+);
+CREATE INDEX idx_todo_tags_tag ON todo_tags(tag_id);
+
+ALTER TABLE todos ADD COLUMN stage TEXT NOT NULL DEFAULT 'todo';
+ALTER TABLE todos ADD COLUMN priority INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE todos ADD COLUMN subject_id TEXT;
+UPDATE todos SET stage = 'done' WHERE done = 1;
+CREATE INDEX idx_todos_subject ON todos(subject_id);
+
+CREATE TABLE todo_activity (
+  id TEXT PRIMARY KEY,
+  todo_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_activity_todo ON todo_activity(todo_id);
+
+ALTER TABLE events ADD COLUMN subject_id TEXT;
+
+CREATE TABLE notes (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  plain_text TEXT NOT NULL DEFAULT '',
+  subject_id TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  todo_id TEXT,
+  event_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE INDEX idx_notes_subject ON notes(subject_id);
+"#,
     }]
 }

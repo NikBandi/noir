@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 
-export type Route = "today" | "todos" | "calendar" | "focus" | "alarms" | "settings";
+export type Route = "today" | "todos" | "calendar" | "notes" | "focus" | "alarms" | "settings";
 
 interface NavApi { route: Route; go: (r: Route) => void }
 const NavContext = createContext<NavApi | null>(null);

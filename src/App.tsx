@@ -6,6 +6,7 @@ import { AlarmHost } from "./features/alarms/AlarmHost";
 import { TodayPage } from "./features/today/TodayPage";
 import { TodosPage } from "./features/todos/TodosPage";
 import { CalendarPage } from "./features/calendar/CalendarPage";
+import { NotesPage } from "./features/notes/NotesPage";
 import { FocusPage } from "./features/focus/FocusPage";
 import { AlarmsPage } from "./features/alarms/AlarmsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
@@ -16,6 +17,7 @@ function Screen() {
     case "today": return <TodayPage />;
     case "todos": return <TodosPage />;
     case "calendar": return <CalendarPage />;
+    case "notes": return <NotesPage />;
     case "focus": return <FocusPage />;
     case "alarms": return <AlarmsPage />;
     case "settings": return <SettingsPage />;

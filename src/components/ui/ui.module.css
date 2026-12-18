@@ -1,5 +1,6 @@
-.page { height: 100%; overflow-y: auto; padding: var(--space-7) var(--space-8); }
-.pageInner { max-width: 880px; margin: 0 auto; }
+.page { height: 100%; overflow-y: auto; padding: var(--space-6) var(--space-6) var(--space-6); }
+.pageInner { width: 100%; }
+.narrow .pageInner { max-width: 880px; margin: 0 auto; }
 .pageHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
 .pageTitle { font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .pageSubtitle { color: var(--muted); margin: var(--space-1) 0 0; }
@@ -43,3 +44,10 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 
 .label { display: block; font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: var(--space-2); }
 .field { margin-bottom: var(--space-4); }
+
+/* Tinted chip: set --chip via chipStyle(color). Pure-mono mode ([data-mono]) neutralises it. */
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; font-size: var(--text-xs); font-weight: 500;
+  background: color-mix(in srgb, var(--chip, var(--muted)) 22%, transparent); color: color-mix(in srgb, var(--chip, var(--muted)) 55%, var(--fg)); white-space: nowrap; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chip, var(--muted)); }
+:global([data-mono]) .chip { background: var(--surface); color: var(--fg); }
+:global([data-mono]) .dot { background: var(--fg); }
