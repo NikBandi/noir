@@ -167,5 +167,52 @@ CREATE TABLE notes (
 );
 CREATE INDEX idx_notes_subject ON notes(subject_id);
 "#,
+    },
+    Migration {
+        version: 3,
+        description: "note folders, calendar accounts",
+        kind: MigrationKind::Up,
+        sql: r#"
+CREATE TABLE note_folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  parent_id TEXT,
+  sort_order REAL NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+ALTER TABLE notes ADD COLUMN folder_id TEXT;
+CREATE INDEX idx_notes_folder ON notes(folder_id);
+
+CREATE TABLE calendar_accounts (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  display_name TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE TABLE calendars (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  remote_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT 'gray',
+  visible INTEGER NOT NULL DEFAULT 1,
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  can_write INTEGER NOT NULL DEFAULT 1,
+  sync_token TEXT,
+  last_synced_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE INDEX idx_calendars_account ON calendars(account_id);
+CREATE INDEX idx_events_remote ON events(source, remote_id);
+"#,
     }]
 }
