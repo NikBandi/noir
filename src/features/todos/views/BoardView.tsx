@@ -5,11 +5,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ColorDot } from "../../../components/ui";
+import { ColorDot, cx } from "../../../components/ui";
 import { RubberSegment } from "../../../components/reactbits";
 import { getSetting, setSetting } from "../../../lib/settings";
 import { STAGES, updateTodo, type Priority, type Stage, type Todo, type TodoInput } from "../repo";
 import { PriorityBars, TaskCard } from "../TaskCard";
+import { StageIcon } from "../StageActions";
 import {
   byManualOrder, commitMove, createFromText, DropZone, InlineAdd, SortableTaskCard, useById, useKanbanDnd,
   type Columns, type MoveResult,
@@ -25,7 +26,9 @@ const PRIORITY_COLS: { value: Priority; label: string }[] = [
   { value: 1, label: "P1 · High" }, { value: 2, label: "P2 · Normal" }, { value: 3, label: "P3 · Low" },
 ];
 
-interface Column { key: string; label: string; color?: string | null; priority?: Priority }
+interface Column { key: string; label: string; color?: string | null; priority?: Priority; stage?: Stage }
+
+const STAGE_COL: Record<Stage, string | undefined> = { todo: undefined, doing: s.colDoing, done: s.colDone };
 
 export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recentDone = [], tagFilter = [] }: ViewProps) {
   const [groupBy, setGroupBy] = useState<GroupBy>("stage");
@@ -37,7 +40,7 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
   const byId = useById(shown);
 
   const cols: Column[] = useMemo(() => {
-    if (groupBy === "stage") return STAGES.map((st) => ({ key: st.value, label: st.value === "done" ? "Done · 7 days" : st.label }));
+    if (groupBy === "stage") return STAGES.map((st) => ({ key: st.value, label: st.label, stage: st.value }));
     if (groupBy === "priority") return PRIORITY_COLS.map((p) => ({ key: String(p.value), label: p.label, priority: p.value }));
     const subs = subjectFilter ? data.subjects.filter((x) => x.id === subjectFilter) : data.subjects;
     const out: Column[] = subs.map((x) => ({ key: x.id, label: x.name, color: x.color }));
@@ -85,14 +88,18 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
           <RubberSegment size="sm" label="Group by" value={groupBy} onChange={changeGroup} options={GROUPS} />
         </div>
         <div className={s.boardScroll}>
-          <div className={s.board} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(260px, 1fr))` }}>
+          {/* Stage columns are adjacent: join them into one frame divided by 1px rules (like Lanes). */}
+          <div className={cx(s.board, groupBy === "stage" && s.boardJoined)} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(260px, 1fr))` }}>
             {cols.map((c) => {
               const ids = columns[c.key] ?? [];
               return (
-                <section key={c.key} className={s.column} aria-label={c.label}>
+                <section key={c.key} className={cx(s.column, c.stage && STAGE_COL[c.stage])} aria-label={c.label}>
                   <header className={s.colHead}>
-                    {c.priority ? <PriorityBars priority={c.priority} /> : c.color !== undefined && (c.color ? <ColorDot color={c.color} /> : <span className={s.noDot} />)}
+                    {c.stage ? <StageIcon stage={c.stage} className={s.stageIcon} />
+                      : c.priority ? <PriorityBars priority={c.priority} />
+                      : c.color !== undefined && (c.color ? <ColorDot color={c.color} /> : <span className={s.noDot} />)}
                     <span className={s.colName}>{c.label}</span>
+                    {c.stage === "done" && <span className={s.stageSub}>7 days</span>}
                     <span className={s.count}>{ids.length}</span>
                   </header>
                   <DropZone id={c.key} className={s.colBody} label={c.label}>

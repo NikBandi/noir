@@ -15,7 +15,8 @@ import { Plus } from "lucide-react";
 import { cx } from "../../components/ui";
 import { createTodo, setSortOrders, type Todo, type TodoInput } from "./repo";
 import { ensureTag } from "./subjects";
-import { TaskCard, type TaskCardProps } from "./TaskCard";
+import { TaskCard, taskAriaLabel, type TaskCardProps } from "./TaskCard";
+import { handleStageKey } from "./StageActions";
 import s from "./dnd.module.css";
 
 /** container id → ordered task ids. */
@@ -110,9 +111,16 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
       const overIdx = dst.indexOf(String(over.id));
       let at = dst.length;
       if (overIdx >= 0) {
+        // Insert after the hovered card when the dragged card's centre is past its centre: horizontally
+        // when it sits beside it (Lanes cells lay cards out in a grid), vertically otherwise.
         const r = active.rect.current.translated;
-        const below = r && r.top > over.rect.top + over.rect.height / 2;
-        at = overIdx + (below ? 1 : 0);
+        let after = false;
+        if (r) {
+          const dx = r.left + r.width / 2 - (over.rect.left + over.rect.width / 2);
+          const dy = r.top + r.height / 2 - (over.rect.top + over.rect.height / 2);
+          after = Math.abs(dx) > over.rect.width / 2 && Math.abs(dy) < over.rect.height / 2 ? dx > 0 : dy > 0;
+        }
+        at = overIdx + (after ? 1 : 0);
       }
       dst.splice(at, 0, String(active.id));
       return { ...cols, [from]: src, [to]: dst };
@@ -166,19 +174,27 @@ export function DropZone({ id, className, children, label }: { id: string; class
   return <div ref={setNodeRef} className={cx(className, isOver && s.over)} data-over={isOver || undefined} aria-label={label}>{children}</div>;
 }
 
-/** A TaskCard that drags (whole card, 5px threshold) and picks up with Space. Enter opens it. */
+/**
+ * A TaskCard that drags (whole card, 5px threshold) and picks up with Space. Enter opens it;
+ * 1 / 2 / 3 and [ / ] change its stage. The stage buttons inside stop their own pointer/key events,
+ * so pressing one never reaches these drag listeners.
+ */
 export function SortableTaskCard(props: Omit<TaskCardProps, "dragging">) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.task.id });
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     listeners?.onKeyDown?.(e);
-    if (!isDragging && !e.defaultPrevented && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); props.onOpen(props.task.id); }
+    if (isDragging || e.defaultPrevented || e.target !== e.currentTarget) return;
+    if (e.key === "Enter") { e.preventDefault(); props.onOpen(props.task.id); return; }
+    handleStageKey(e, props.task);
   };
   return (
     <div ref={setNodeRef} className={cx(s.sortable, isDragging && s.ghost)}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes} {...listeners} onKeyDown={onKeyDown}
-      aria-roledescription="Task card. Space to pick up, arrows to move, Enter to open"
-      aria-label={props.task.title}>
+      data-task-focus={props.task.id}
+      aria-roledescription="Task card. Space to pick up, arrows to move, Enter to open, 1 2 3 to set stage"
+      aria-keyshortcuts="1 2 3 [ ]"
+      aria-label={taskAriaLabel(props.task, props.data)}>
       <TaskCard {...props} focusable={false} onOpen={(id) => { if (!recentlyDropped()) props.onOpen(id); }} />
     </div>
   );

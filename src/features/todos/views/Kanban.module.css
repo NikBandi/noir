@@ -10,58 +10,108 @@
 }
 .noDot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px dashed var(--muted); }
 
+/* ---- Stage columns (Lanes cells + headers, Board stage columns) ------------------------------- */
+
+/* One horizontal inset for every cell in a stage column, so the dividers read as a grid. */
+.frame, .boardJoined { --cell-x: var(--space-3); }
+
+.stageIcon { flex: none; color: var(--muted); }
+.stageSub {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* In progress: the half-filled glyph in full contrast plus a 2px rule on top of its header. */
+.colDoing .stageIcon { color: var(--fg); }
+/* Done: a faint tint down the whole column. */
+.colDone { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+
 /* ---- Lanes ------------------------------------------------------------------------------------ */
 
 .lanesWrap { height: 100%; overflow: auto; padding-bottom: var(--space-6); }
 .lanesInner { min-width: 760px; display: flex; flex-direction: column; gap: var(--space-3); }
 .lanesBar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 
-.grid3 { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: var(--space-3); }
+/* One bordered frame: sticky stage header, then lanes stacked flush. */
+.frame { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+
+/* Three equal stage columns; a 1px rule between neighbours (header, lane heads and cells alike). */
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 0; }
+.grid3 > * + * { border-left: 1px solid var(--line); }
 
 .stageHead {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: var(--space-2) var(--space-3);
   background: var(--bg);
   border-bottom: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
 }
-.stageName { display: flex; align-items: baseline; font-size: var(--text-sm); font-weight: 600; padding-left: 2px; }
-
-.lane { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.laneHead {
+.stageName {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--cell-x);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.stageName .count { margin-left: 2px; }
+.stageHead .colDoing { box-shadow: inset 0 2px 0 var(--fg); }
+/* Keep the frame's rounded corners clean under the tinted / marked header cells. */
+.stageHead > :first-child { border-top-left-radius: calc(var(--radius) - 1px); }
+.stageHead > :last-child { border-top-right-radius: calc(var(--radius) - 1px); }
+
+.lane + .lane { border-top: 1px solid var(--line); }
+.lane:last-child .laneBodyClip, .lane:last-child .laneHead { border-radius: 0 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px); }
+
+.laneHead {
   width: 100%;
   height: 40px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
   text-align: left;
+  background: transparent;
+  overflow: hidden;
 }
-.laneHead:hover { background: var(--surface); }
+.laneHead:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.laneHeadCell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--cell-x);
+  transition: background var(--dur-fast);
+}
+.laneHead:hover .laneHeadCell { background: var(--surface); }
 .chev { flex: none; color: var(--muted); transition: transform var(--dur) var(--ease-out); }
 .chevOpen { transform: rotate(90deg); }
-.laneName { font-weight: 600; }
-.progress { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
-.progressBar { width: 64px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.laneName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.progress { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.progressBar { flex: none; width: 64px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .progressBar > span { display: block; height: 100%; background: var(--fg); transition: width var(--dur) var(--ease-out); }
+.laneCount { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 
 .laneBodyClip { overflow: hidden; }
-.laneBody { padding: 0 var(--space-3) var(--space-3); }
 
+/*
+ * A cell lays its cards out in a responsive grid instead of one stretched column:
+ * ~1 card per row at 1200px, 2 at ~1900px, 3 at 2560px. Cards never get wider than a track.
+ */
 .cell {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 64px;
-  padding: 6px;
-  border-radius: var(--radius-sm);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 72px;
+  padding: var(--space-3) var(--cell-x);
   transition: background var(--dur-fast), box-shadow var(--dur-fast);
 }
-.cell[data-over] { box-shadow: inset 0 0 0 1px var(--line); }
+/* The inline adder (a <button> or <input>) spans the whole row. */
+.cell > button, .cell > input { grid-column: 1 / -1; }
+.cell[data-over] { box-shadow: inset 0 0 0 1px var(--muted); }
 
 /* ---- Board ------------------------------------------------------------------------------------ */
 
@@ -96,7 +146,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
   padding: var(--space-2);
   transition: background var(--dur-fast);
 }
@@ -111,6 +161,17 @@
 }
 .colFoot { padding: 0 var(--space-2) var(--space-2); }
 
+/* Stage grouping: adjacent columns share one frame, divided by 1px rules. */
+.boardJoined { gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.boardJoined .column { border: 0; border-radius: 0; }
+.boardJoined .column + .column { border-left: 1px solid var(--line); }
+.boardJoined .colDone { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.boardJoined .colHead { padding: 0 var(--cell-x); }
+.boardJoined .colBody { padding: var(--space-3) var(--cell-x); }
+.boardJoined .colFoot { padding: 0 var(--cell-x) var(--space-3); }
+.boardJoined .colDoing .colHead { box-shadow: inset 0 2px 0 var(--fg); }
+.boardJoined .colHead .count { margin-left: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .chev, .progressBar > span, .cell, .colBody { transition: none; }
+  .chev, .progressBar > span, .cell, .colBody, .laneHeadCell { transition: none; }
 }

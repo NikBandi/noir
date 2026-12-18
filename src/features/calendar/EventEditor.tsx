@@ -235,7 +235,7 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete }: {
 
       <div className={cx(s.formFooter)}>
         {target.kind === "edit" && (
-          <HoldButton variant="outline" size="sm" duration={900} onComplete={() => onDelete(target.event)} hint="Press and hold to delete the event">
+          <HoldButton variant="outline" size="sm" duration={630} onComplete={() => onDelete(target.event)} hint="Press and hold to delete the event">
             Hold to delete
           </HoldButton>
         )}

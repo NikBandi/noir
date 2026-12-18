@@ -4,7 +4,7 @@
  * "No date" tray onto a day to schedule it (and back to unschedule). "+" adds inline, continuously.
  * Done tasks due that week sit at the bottom of their day, struck through.
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { addDays, addWeeks, format, startOfWeek } from "date-fns";
 import { useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -17,7 +17,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { Button, Checkbox, IconButton, cx } from "../../../components/ui";
 import { toDateKey, todayKey } from "../../../lib/dates";
 import { createTodo, setSortOrders, setTodoDone, updateTodo, type Todo } from "../repo";
-import { TaskCard } from "../TaskCard";
+import { TaskCard, taskAriaLabel } from "../TaskCard";
+import { handleStageKey } from "../StageActions";
 import type { ViewProps } from "./types";
 import s from "./WeekView.module.css";
 
@@ -169,7 +170,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
                 <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
                   <div className={s.cards}>
                     {ids.map((tid) => byId[tid] && (
-                      <SortableCard key={tid} id={tid} reduce={!!reduce}>
+                      <SortableCard key={tid} task={byId[tid]} data={data} reduce={!!reduce}>
                         <TaskCard task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen} compact focusable={false} />
                       </SortableCard>
                     ))}
@@ -194,7 +195,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
             <SortableContext id={NODATE} items={columns[NODATE]} strategy={rectSortingStrategy}>
               <div className={s.trayCards}>
                 {columns[NODATE].map((tid) => byId[tid] && (
-                  <SortableCard key={tid} id={tid} reduce={!!reduce}>
+                  <SortableCard key={tid} task={byId[tid]} data={data} reduce={!!reduce}>
                     <TaskCard task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen} compact focusable={false} />
                   </SortableCard>
                 ))}
@@ -221,12 +222,21 @@ function DropColumn({ id, className, children }: { id: string; className?: strin
   return <section ref={setNodeRef} className={cx(className, isOver && s.over)}>{children}</section>;
 }
 
-function SortableCard({ id, reduce, children }: { id: string; reduce: boolean; children: ReactNode }) {
-  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id });
+/** Drag wrapper (owns focus; Space/Enter pick it up). 1 / 2 / 3 and [ / ] set its stage. */
+function SortableCard({ task, data, reduce, children }: {
+  task: Todo; data: ViewProps["data"]; reduce: boolean; children: ReactNode;
+}) {
+  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: task.id });
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    listeners?.onKeyDown?.(e);
+    if (isDragging || e.defaultPrevented || e.target !== e.currentTarget) return;
+    handleStageKey(e, task);
+  };
   return (
     <div ref={setNodeRef} className={cx(s.cardSlot, isDragging && s.cardGhost)}
       style={{ transform: CSS.Translate.toString(transform), transition: reduce ? undefined : transition }}
-      {...attributes} {...listeners}>
+      {...attributes} {...listeners} onKeyDown={onKeyDown}
+      data-task-focus={task.id} aria-label={taskAriaLabel(task, data)} aria-keyshortcuts="1 2 3 [ ]">
       {children}
     </div>
   );
@@ -234,7 +244,7 @@ function SortableCard({ id, reduce, children }: { id: string; reduce: boolean; c
 
 function DoneCard({ task, onOpen }: { task: Todo; onOpen: (id: string) => void }) {
   return (
-    <div className={s.done} role="button" tabIndex={0} onClick={() => onOpen(task.id)}
+    <div className={s.done} role="button" tabIndex={0} data-task-focus={task.id} onClick={() => onOpen(task.id)}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(task.id); }}>
       <Checkbox checked onChange={() => void setTodoDone(task.id, false)} label={`Restore ${task.title} to To do`} />
       <span className={s.doneTitle}>{task.title}</span>

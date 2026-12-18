@@ -1,6 +1,6 @@
 /** Under the title: subject, pin, linked task, edited time, delete. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Link2, Pin, PinOff, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Link2, Pin, Search, Trash2, X } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import { HoldButton } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
@@ -45,7 +45,7 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
         trigger={
           <button type="button" className={s.metaBtn} aria-haspopup="menu" aria-expanded={subOpen} onClick={() => setSubOpen((o) => !o)}>
             {subject ? <ColorDot color={subject.color} /> : <span className={s.dotEmpty} />}
-            <span>{subject?.name ?? "No subject"}</span>
+            <span className={s.metaLabel}>{subject?.name ?? "No subject"}</span>
             <ChevronDown size={13} className={s.metaChevron} />
           </button>
         }
@@ -67,7 +67,7 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
         onClick={() => onPinned(!pinned)}
         title={pinned ? "Unpin" : "Pin to top"}
       >
-        {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+        <Pin size={13} fill={pinned ? "currentColor" : "none"} />
         <span>{pinned ? "Pinned" : "Pin"}</span>
       </button>
 
@@ -76,7 +76,7 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
           <Chip color={linkedSubject?.color ?? null} title="Linked task">
             <Link2 size={11} /> {linked ? linked.title || "Untitled task" : "Task unavailable"}
           </Chip>
-          <button type="button" className={s.unlink} aria-label="Unlink task" onClick={() => onTodo(null)}><X size={12} /></button>
+          <button type="button" className={s.unlink} aria-label="Unlink task" title="Unlink task" onClick={() => onTodo(null)}><X size={12} /></button>
         </span>
       ) : (
         <Popover

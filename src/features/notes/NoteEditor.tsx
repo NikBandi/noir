@@ -1,14 +1,20 @@
-/** Pane 3: title, meta row, TipTap editor. Autosaves on a 400ms debounce; flushes on switch/unmount. */
-import { useCallback, useEffect, useRef, useState } from "react";
+/**
+ * Pane 3: an Obsidian-style live-preview page: inline title, quiet meta row, borderless TipTap body
+ * in a readable centered column. Autosaves on a 400ms debounce; flushes on switch/unmount.
+ */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Placeholder } from "@tiptap/extension-placeholder";
+import { Selection } from "@tiptap/pm/state";
 import type { Subject } from "../todos/subjects";
 import { updateNote, type Note, type NotePatch } from "./repo";
 import { Toolbar } from "./Toolbar";
 import { useSlashMenu } from "./SlashMenu";
+import { useSelectionBubble } from "./SelectionBubble";
+import { MarkdownExtras, TabKeys } from "./extensions";
 import { MetaRow } from "./MetaRow";
 import { cx } from "../../components/ui";
 import s from "./editor.module.css";
@@ -29,14 +35,19 @@ function parseContent(raw: string): JSONContent | string {
 
 const extensions = [
   StarterKit.configure({
-    heading: { levels: [1, 2, 3] },
+    heading: { levels: [1, 2, 3, 4] },
     // StarterKit v3 bundles Link; configure it here rather than registering it twice.
     link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: "https" },
   }),
   TaskList,
   TaskItem.configure({ nested: true }),
+  MarkdownExtras,
+  TabKeys,
   Placeholder.configure({
-    placeholder: ({ node }) => (node.type.name === "heading" ? `Heading ${node.attrs.level as number}` : "Type '/' for commands…"),
+    // Only the empty first line gets a hint, whether or not the caret is there.
+    showOnlyCurrent: false,
+    placeholder: ({ node, pos }) =>
+      pos !== 0 ? "" : node.type.name === "heading" ? `Heading ${node.attrs.level as number}` : "Start writing, or type / for commands",
   }),
 ];
 
@@ -55,11 +66,12 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
   const [updatedAt, setUpdatedAt] = useState(note.updated_at);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [linkOpen, setLinkOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const pending = useRef<NotePatch>({});
   const timer = useRef<number | undefined>(undefined);
   const savedTimer = useRef<number | undefined>(undefined);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
 
   // ---- autosave ---------------------------------------------------------------------------------------
   const flush = useCallback(async () => {
@@ -125,20 +137,66 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
   });
 
   const slash = useSlashMenu(editor);
+  const bubble = useSelectionBubble(editor);
+
+  const focusTitleEnd = () => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  };
 
   keyRef.current = (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+    if (slash.onKeyDown(e) || bubble.onKeyDown(e)) return true;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       setLinkOpen(true);
       return true;
     }
-    return slash.onKeyDown(e);
+    // ArrowUp on the first line of the body goes back up into the title.
+    if (e.key === "ArrowUp" && !mod && !e.shiftKey && !e.altKey) {
+      const { selection, doc } = editor.state;
+      if (selection.empty && selection.$from.start() === Selection.atStart(doc).$from.start() && editor.view.endOfTextblock("up")) {
+        focusTitleEnd();
+        return true;
+      }
+    }
+    return false;
   };
 
   useEffect(() => {
     if (autoFocusTitle) titleRef.current?.focus();
   }, [autoFocusTitle]);
 
+  // The title is a wrapping textarea that grows with its text.
+  const fitTitle = useCallback(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+  useLayoutEffect(fitTitle, [title, fitTitle]);
+  useEffect(() => {
+    const host = titleRef.current?.parentElement;
+    if (!host) return;
+    const ro = new ResizeObserver(fitTitle);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [fitTitle]);
+
   const focusBody = (where: "start" | "end") => editor.commands.focus(where);
+
+  /** Clicks on empty canvas (margins, the space below the text) land the caret like Obsidian does. */
+  const onCanvasDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !(e.target as HTMLElement).hasAttribute("data-canvas")) return;
+    const prose = editor.view.dom.getBoundingClientRect();
+    if (e.clientY < prose.top) return;
+    e.preventDefault();
+    if (e.clientY >= prose.bottom) { focusBody("end"); return; }
+    const hit = editor.view.posAtCoords({ left: Math.min(Math.max(e.clientX, prose.left + 1), prose.right - 1), top: e.clientY });
+    if (!hit) { focusBody("end"); return; }
+    editor.chain().focus().command(({ tr }) => { tr.setSelection(Selection.near(tr.doc.resolve(hit.pos))); return true; }).run();
+  };
 
   return (
     <div className={s.wrap} data-note-editor>
@@ -146,6 +204,7 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
         editor={editor}
         linkOpen={linkOpen}
         setLinkOpen={setLinkOpen}
+        raised={scrolled}
         trailing={
           <span className={cx(s.saved, saveState !== "idle" && s.savedOn)} aria-live="polite">
             {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
@@ -154,21 +213,32 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
       />
       <div
         className={s.scroll}
-        onMouseDown={(e) => {
-          // Clicking the empty canvas below the text puts the caret at the end.
-          if (e.target === e.currentTarget) { e.preventDefault(); focusBody("end"); }
-        }}
+        data-canvas
+        data-note-scroll
+        onMouseDown={onCanvasDown}
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}
       >
-        <div className={s.column}>
-          <input
+        <div className={s.column} data-canvas>
+          <textarea
             ref={titleRef}
             className={s.title}
+            rows={1}
             placeholder="Untitled"
             value={title}
             aria-label="Note title"
-            onChange={(e) => { setTitle(e.target.value); queue({ title: e.target.value }); }}
+            onChange={(e) => {
+              const v = e.target.value.replace(/[\r\n]+/g, " ");
+              setTitle(v);
+              queue({ title: v });
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); focusBody("start"); }
+              if (e.nativeEvent.isComposing) return;
+              const el = e.currentTarget;
+              const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+              if (e.key === "Enter" || (e.key === "ArrowDown" && atEnd && !e.shiftKey)) {
+                e.preventDefault();
+                focusBody("start");
+              }
             }}
           />
           <MetaRow
@@ -183,10 +253,11 @@ export function NoteEditor({ note, subjects, autoFocusTitle, onDelete }: {
             onDelete={() => { flush().finally(() => onDelete(note.id)); }}
           />
           <EditorContent editor={editor} className={s.body} />
-          <div className={s.tail} onMouseDown={(e) => { e.preventDefault(); focusBody("end"); }} />
+          <div className={s.tail} data-canvas aria-hidden />
         </div>
       </div>
       {slash.node}
+      {bubble.node}
     </div>
   );
 }

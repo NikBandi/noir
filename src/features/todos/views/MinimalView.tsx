@@ -2,6 +2,7 @@
  * Minimal view: one clean centered column of Swipe Rows. A full swipe completes; the drawer offers
  * Complete / Priority (cycles) / Delete (5 s undo). Tasks completed today sink under a divider.
  * The list always ends with an empty row: type + Enter adds and keeps you there for the next one.
+ * Hovering (or focusing) a row reveals a To do / In progress / Done cluster; 1 / 2 / 3 or [ / ] on a focused row.
  */
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,7 +12,8 @@ import { SwipeRow } from "../../../components/reactbits";
 import { startOfDayMs, todayKey } from "../../../lib/dates";
 import { createTodo, deleteTodo, restoreTodos, setTodoDone, updateTodo, type Priority, type Todo } from "../repo";
 import { DueChip, TaskMeta, useUndoToast } from "../detailBits";
-import { PriorityBars } from "../TaskCard";
+import { PriorityBars, taskAriaLabel } from "../TaskCard";
+import { handleStageKey, StageActions } from "../StageActions";
 import type { ViewProps } from "./types";
 import s from "./MinimalView.module.css";
 
@@ -105,10 +107,16 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 function Row({ task, data, showTags, today, onOpen }: { task: Todo; data: ViewProps["data"]; showTags: boolean; today: string; onOpen: (id: string) => void }) {
   return (
     <div className={cx(s.row, task.done && s.rowDone)} role="button" tabIndex={0}
+      data-task-focus={task.id} aria-label={taskAriaLabel(task, data, today)} aria-keyshortcuts="1 2 3 [ ]"
       onClick={() => onOpen(task.id)}
-      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(task.id); }}>
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") onOpen(task.id);
+        else handleStageKey(e, task);
+      }}>
       <Checkbox checked={task.done} onChange={(v) => void setTodoDone(task.id, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
       <span className={s.title}>{task.title}</span>
+      <StageActions task={task} size="sm" className={s.quick} />
       <span className={s.trail}>
         <TaskMeta task={task} data={data} showTags={showTags} />
         {!task.done && <DueChip task={task} today={today} />}

@@ -13,10 +13,11 @@ body {
 }
 input, textarea, [contenteditable] { user-select: text; }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+/* Reset native button chrome so every button is styled only by its component (no grey Windows bevels). */
+button { cursor: pointer; background: none; border: 0; padding: 0; margin: 0; appearance: none; -webkit-appearance: none; }
 ::selection { background: var(--fg); color: var(--bg); }
 :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-input:focus-visible, textarea:focus-visible { outline: none; }
+input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [contenteditable]:focus { outline: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }

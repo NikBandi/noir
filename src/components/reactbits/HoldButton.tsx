@@ -9,7 +9,7 @@ import styles from "./HoldButton.module.css";
 
 export interface HoldButtonProps {
   onComplete: () => void;
-  /** Hold duration in ms. Default 1200. Strict focus uses ~5000. */
+  /** Hold duration in ms. Default 840. Strict focus uses ~5000. */
   duration?: number;
   children: ReactNode;
   variant?: "solid" | "outline" | "ghost";
@@ -30,7 +30,7 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 export function HoldButton({
   onComplete,
-  duration = 1200,
+  duration = 840,
   children,
   variant = "solid",
   size = "md",

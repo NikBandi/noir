@@ -3,6 +3,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   padding: 10px 12px 11px;
   border-radius: var(--radius-sm);
   background: var(--surface);
@@ -10,7 +11,7 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: border-color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast), opacity var(--dur-fast);
 }
 .card:hover { border-color: var(--line); }
 .card:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
@@ -22,25 +23,34 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   min-height: 14px;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
 }
-.subject { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subject > span { width: 6px; height: 6px; }
+.subject { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.subject > span:first-child { width: 6px; height: 6px; }
+.subjectName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.handle {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
+/* Only the drag overlay shows the grip; the quick actions take the top-right corner otherwise. */
+.handle { margin-left: auto; display: grid; place-items: center; color: var(--muted); }
+
+/* Stage quick actions: top-right, revealed on hover, keyboard focus on the card, or focus inside it. */
+.actions {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 1;
   opacity: 0;
-  cursor: grab;
+  pointer-events: none;
   transition: opacity var(--dur-fast);
 }
-.card:hover .handle, .dragging .handle { opacity: 1; }
-:global(:focus-visible) > .card .handle { opacity: 1; }
+.compact .actions { top: 2px; right: 3px; }
+.card:hover .actions,
+.card:focus-within .actions,
+.card:focus-visible .actions,
+:global(:focus-visible) > .card .actions { opacity: 1; pointer-events: auto; }
 
 .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: none; }
 .bar { width: 3px; border-radius: 1px; background: var(--line); }
@@ -55,14 +65,13 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.done .title { text-decoration: line-through; color: var(--muted); font-weight: 400; }
-.done .barOn { background: var(--muted); }
 
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .tag { height: 18px; padding: 0 6px; font-size: 11px; }
 .due, .stat {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 18px;
   padding: 0 6px;
   border-radius: 5px;
@@ -75,6 +84,16 @@
 .today { border-color: var(--fg); color: var(--fg); font-weight: 600; }
 .overdue { background: var(--inverse-bg); border-color: var(--inverse-bg); color: var(--inverse-fg); font-weight: 600; }
 .stat { padding: 0 2px; color: var(--muted); }
+.statDone { color: var(--strong-muted); }
+.subBar { width: 22px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.subBar > span { display: block; height: 100%; background: currentColor; }
+
+/* Done: outlined instead of filled, muted. Reads clearly on the tinted Done column. */
+.done { background: transparent; border-color: var(--line); }
+.done:hover { border-color: var(--muted); }
+.done .title { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.done .barOn { background: var(--muted); }
+.done .meta, .done .foot { opacity: 0.7; }
 
 .dragging {
   cursor: grabbing;
@@ -85,6 +104,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card, .handle { transition: none; }
+  .card, .actions { transition: none; }
   .dragging { transform: none; }
 }

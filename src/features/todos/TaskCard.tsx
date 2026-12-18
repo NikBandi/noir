@@ -1,14 +1,16 @@
 /**
  * Shared card used by Lanes, Board and Week views.
- * Shows: priority bars, title, subject dot (unless hideSubject), tag chips (if showTags), due chip, subtask progress, focus count.
+ * Shows: priority bars, subject dot (unless hideSubject), stage quick actions (hover / focus),
+ * title, tag chips (if showTags), due chip, subtask progress, focus count.
  */
 import type { KeyboardEvent } from "react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, ListChecks, Timer } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import { todayKey } from "../../lib/dates";
 import { dueLabel, isOverdue } from "./due";
-import type { Todo } from "./repo";
+import type { Priority, Todo } from "./repo";
 import type { TaskData } from "./useTaskData";
+import { handleStageKey, StageActions, stageLabel } from "./StageActions";
 import s from "./TaskCard.module.css";
 
 export interface TaskCardProps {
@@ -17,23 +19,40 @@ export interface TaskCardProps {
   showTags: boolean;
   onOpen: (id: string) => void;
   hideSubject?: boolean;
-  /** Week view: show the due/scheduled time line instead of the date chip. */
+  /** Week view: smaller card, no date chip (the column is the date). */
   compact?: boolean;
-  /** Set while being dragged (dnd-kit overlay). */
+  /** Set while being dragged (dnd-kit overlay). Hides the quick actions. */
   dragging?: boolean;
   /** Default true: the card is its own tab stop (Enter/Space open it). Pass false when a wrapper owns focus (sortable). */
   focusable?: boolean;
   className?: string;
 }
 
+const PRIORITY_WORD: Record<number, string> = { 1: "high", 2: "normal", 3: "low" };
+
 /** 1–3 vertical bars: P1 = 3 filled, P3 = 1. */
 export function PriorityBars({ priority }: { priority: number }) {
   const filled = 4 - priority;
+  const label = `Priority ${priority}, ${PRIORITY_WORD[priority] ?? ""}`.trim();
   return (
-    <span className={s.bars} role="img" aria-label={`Priority ${priority}`} title={`P${priority}`}>
+    <span className={s.bars} role="img" aria-label={label} title={`P${priority} · ${PRIORITY_WORD[priority] ?? ""}`}>
       {[0, 1, 2].map((i) => <span key={i} className={cx(s.bar, i < filled && s.barOn)} />)}
     </span>
   );
+}
+
+/**
+ * Accessible name for a card's focusable element. A role="button" wrapper hides its children
+ * from screen readers, so the priority, stage, due date and subtasks go into the name.
+ */
+export function taskAriaLabel(task: Todo, data: TaskData, today = todayKey()): string {
+  const parts = [task.title, stageLabel(task.stage), `priority ${task.priority}, ${PRIORITY_WORD[task.priority as Priority]}`];
+  const subject = task.subject_id ? data.subjectById[task.subject_id] : undefined;
+  if (subject) parts.push(subject.name);
+  if (task.due_date) parts.push(`due ${dueLabel(task.due_date, today)}${isOverdue(task.due_date, task.done, today) ? ", overdue" : ""}`);
+  const subs = data.subtasks[task.id];
+  if (subs?.length) parts.push(`${subs.filter((x) => x.done).length} of ${subs.length} subtasks done`);
+  return parts.join(". ");
 }
 
 export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, dragging, focusable = true, className }: TaskCardProps) {
@@ -41,32 +60,41 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
   const tags = showTags ? task.tag_ids.map((id) => data.tagById[id]).filter(Boolean) : [];
   const subs = data.subtasks[task.id];
   const subsDone = subs?.filter((x) => x.done).length ?? 0;
+  const hasSubs = !!subs && subs.length > 0;
   const focus = data.focusCounts[task.id] ?? 0;
   const today = todayKey();
   const overdue = isOverdue(task.due_date, task.done, today);
   const dueToday = !task.done && task.due_date === today;
   const showDue = !compact && !!task.due_date;
+  const showSubject = !!subject && !hideSubject;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(task.id); }
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(task.id); return; }
+    handleStageKey(e, task);
   };
 
   return (
     <div
       className={cx(s.card, compact && s.compact, dragging && s.dragging, task.done && s.done, className)}
       onClick={() => onOpen(task.id)}
-      {...(focusable ? { role: "button", tabIndex: 0, onKeyDown, "aria-label": task.title } : {})}
+      {...(focusable && !dragging
+        ? { role: "button", tabIndex: 0, onKeyDown, "aria-label": taskAriaLabel(task, data, today), "data-task-focus": task.id, "aria-keyshortcuts": "1 2 3 [ ]" }
+        : {})}
     >
       <div className={s.meta}>
         <PriorityBars priority={task.priority} />
-        {subject && !hideSubject && (
-          <span className={s.subject}><ColorDot color={subject.color} />{subject.name}</span>
+        {showSubject && (
+          <span className={s.subject} title={subject.name}>
+            <ColorDot color={subject.color} />
+            <span className={s.subjectName}>{subject.name}</span>
+          </span>
         )}
-        <span className={s.handle} aria-hidden><GripVertical size={13} /></span>
+        {dragging && <span className={s.handle} aria-hidden><GripVertical size={13} /></span>}
       </div>
+      {!dragging && <StageActions task={task} size={compact ? "sm" : "md"} className={s.actions} />}
       <div className={s.title}>{task.title}</div>
-      {(tags.length > 0 || showDue || subs || focus > 0) && (
+      {(tags.length > 0 || showDue || hasSubs || focus > 0) && (
         <div className={s.foot}>
           {tags.map((t) => <Chip key={t.id} color={t.color} className={s.tag}>#{t.name}</Chip>)}
           {showDue && (
@@ -74,8 +102,18 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
               {dueLabel(task.due_date!, today)}
             </span>
           )}
-          {subs && <span className={s.stat} title="Subtasks done">{subsDone}/{subs.length}</span>}
-          {focus > 0 && <span className={s.stat} title="Focus sessions">◷ {focus}</span>}
+          {hasSubs && (
+            <span className={cx(s.stat, subsDone === subs.length && s.statDone)} title={`${subsDone} of ${subs.length} subtasks done`}>
+              <ListChecks size={12} aria-hidden />
+              {subsDone}/{subs.length}
+              <span className={s.subBar} aria-hidden><span style={{ width: `${(subsDone / subs.length) * 100}%` }} /></span>
+            </span>
+          )}
+          {focus > 0 && (
+            <span className={s.stat} title={`${focus} focus session${focus === 1 ? "" : "s"}`}>
+              <Timer size={12} aria-hidden />{focus}
+            </span>
+          )}
         </div>
       )}
     </div>

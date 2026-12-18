@@ -1,7 +1,8 @@
 /**
  * Todos shell, full width. Header: title, subject switcher (All + subjects + Manage), view switch.
  * Second row: Active | Done tabs, tag filter chips, Tags on/off. Body: the active view; right: DetailPanel.
- * Keys: 1–4 switch views, / jumps to the tag filter, Esc closes the panel.
+ * Keys: 1–4 switch views (except while a task card is focused: there 1–3 set its stage), / jumps to the
+ * tag filter, Esc closes the panel.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ellipsis, Tags } from "lucide-react";
@@ -29,6 +30,9 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+
+/** Focus is on a task card / row (or inside one, e.g. its stage buttons). */
+const onTaskCard = (el: EventTarget | null) => el instanceof Element && !!el.closest("[data-task-focus]");
 
 export function TodosPage() {
   const data = useTaskData();
@@ -88,7 +92,8 @@ export function TodosPage() {
       if (document.querySelector("dialog[open]")) return;
       if (e.key === "Escape" && openRef.current) { setOpenId(null); return; }
       const n = Number(e.key);
-      if (n >= 1 && n <= VIEWS.length && !e.shiftKey) { e.preventDefault(); setView(VIEWS[n - 1].value); return; }
+      // On a focused card, 1–3 set its stage (StageActions); don't switch views from a card at all.
+      if (n >= 1 && n <= VIEWS.length && !e.shiftKey && !onTaskCard(e.target)) { e.preventDefault(); setView(VIEWS[n - 1].value); return; }
       if (e.key === "/") {
         const first = tagBarRef.current?.querySelector<HTMLButtonElement>("button");
         if (first) { e.preventDefault(); first.focus(); }
