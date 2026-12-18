@@ -1,14 +1,15 @@
 /** Pane 2: search + note rows with arrow-key navigation. */
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
-import { PanelLeftOpen, Pin, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, Copy, PanelLeftOpen, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { WarmTooltip } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
-import type { NoteFilter, NoteSummary } from "./repo";
+import { deleteNote, restoreNote, setNotePinned, type NoteFilter, type NoteSummary } from "./repo";
+import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { highlight, relativeDate, snippet } from "./text";
 import s from "./notes.module.css";
 
-export function NoteList({ notes, subjects, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand, filter }: {
+export function NoteList({ notes, subjects, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand, filter, onDelete, onTogglePin }: {
   notes: NoteSummary[];
   subjects: Subject[];
   search: string;
@@ -19,6 +20,10 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
   collapsed: boolean;
   onExpand: () => void;
   filter: NoteFilter;
+  /** Right-click Delete. Default: select a neighbour if needed, soft delete, undo toast. */
+  onDelete?: (id: string) => void;
+  /** Right-click Pin / Unpin. Default: write straight to the repo. */
+  onTogglePin?: (id: string, pinned: boolean) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -42,6 +47,29 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
     const next = i < 0 ? (delta > 0 ? 0 : notes.length - 1) : Math.max(0, Math.min(notes.length - 1, i + delta));
     onSelect(notes[next].id);
   };
+
+  const rowMenu = (n: NoteSummary): MenuItem[] => [
+    { label: "Open", icon: <ArrowUpRight />, onSelect: () => onSelect(n.id) },
+    {
+      label: n.pinned ? "Unpin" : "Pin to top", icon: n.pinned ? <PinOff /> : <Pin />,
+      onSelect: () => (onTogglePin ? onTogglePin(n.id, !n.pinned) : setNotePinned(n.id, !n.pinned)),
+    },
+    { label: "Copy title", icon: <Copy />, disabled: !n.title, onSelect: () => copyText(n.title) },
+    separator,
+    {
+      label: "Delete", icon: <Trash2 />, danger: true,
+      onSelect: async () => {
+        if (onDelete) { onDelete(n.id); return; }
+        if (n.id === selectedId) {
+          const i = notes.findIndex((x) => x.id === n.id);
+          const next = notes[i + 1] ?? notes[i - 1];
+          if (next) onSelect(next.id);
+        }
+        await deleteNote(n.id);
+        toast(`Deleted “${n.title || "Untitled"}”`, { undo: () => void restoreNote(n.id) });
+      },
+    },
+  ];
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); move(1); listRef.current?.focus(); }
@@ -109,6 +137,7 @@ export function NoteList({ notes, subjects, search, onSearch, selectedId, onSele
               aria-selected={n.id === selectedId}
               className={cx(s.row, n.id === selectedId && s.rowActive)}
               onClick={() => onSelect(n.id)}
+              {...contextActions(() => rowMenu(n))}
             >
               <div className={s.rowTop}>
                 <span className={cx(s.rowTitle, !n.title && s.untitled)}>

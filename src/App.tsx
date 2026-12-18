@@ -10,6 +10,10 @@ import { NotesPage } from "./features/notes/NotesPage";
 import { FocusPage } from "./features/focus/FocusPage";
 import { AlarmsPage } from "./features/alarms/AlarmsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { ContextMenuProvider } from "./app/contextMenu";
+import { installAppLockdown } from "./app/appLockdown";
+
+installAppLockdown();
 
 function Screen() {
   const { route } = useNav();
@@ -29,11 +33,13 @@ export default function App() {
     <ThemeProvider>
       <NavProvider>
         <FocusProvider>
-          <div style={{ display: "flex", height: "100%" }}>
-            <Sidebar />
-            <main style={{ flex: 1, minWidth: 0, height: "100%" }}><Screen /></main>
-          </div>
-          <AlarmHost />
+          <ContextMenuProvider>
+            <div style={{ display: "flex", height: "100%" }}>
+              <Sidebar />
+              <main style={{ flex: 1, minWidth: 0, height: "100%" }}><Screen /></main>
+            </div>
+            <AlarmHost />
+          </ContextMenuProvider>
         </FocusProvider>
       </NavProvider>
     </ThemeProvider>

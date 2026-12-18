@@ -12,7 +12,9 @@ import { SwipeRow } from "../../../components/reactbits";
 import { startOfDayMs, todayKey } from "../../../lib/dates";
 import { createTodo, deleteTodo, restoreTodos, setTodoDone, updateTodo, type Priority, type Todo } from "../repo";
 import { DueChip, TaskMeta, useUndoToast } from "../detailBits";
-import { PriorityBars, taskAriaLabel } from "../TaskCard";
+import { PriorityBars, taskAriaLabel, taskContextItems } from "../TaskCard";
+import { contextActions } from "../../../app/contextMenu";
+import { useFocus } from "../../focus/FocusContext";
 import { handleStageKey, StageActions } from "../StageActions";
 import type { ViewProps } from "./types";
 import s from "./MinimalView.module.css";
@@ -23,6 +25,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
   const reduce = useReducedMotion();
   const today = todayKey();
   const toast = useUndoToast(5000);
+  const { lockIn } = useFocus();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -67,7 +70,8 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
                   { id: "delete", label: "Delete", icon: <Trash2 size={16} />, onSelect: () => void remove(t) },
                 ]}
               >
-                <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} />
+                <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen}
+                    menu={() => taskContextItems(t, { onOpen, lockIn, onDelete: (x) => void remove(x) })} />
               </SwipeRow>
             </motion.li>
           ))}
@@ -92,7 +96,8 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
             <AnimatePresence initial={false}>
               {doneToday.map((t) => (
                 <motion.li key={t.id} className={cx(s.item, s.doneItem)} {...rowMotion} transition={{ duration: 0.2 }}>
-                  <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} />
+                  <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen}
+                    menu={() => taskContextItems(t, { onOpen, lockIn, onDelete: (x) => void remove(x) })} />
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -104,11 +109,15 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
   );
 }
 
-function Row({ task, data, showTags, today, onOpen }: { task: Todo; data: ViewProps["data"]; showTags: boolean; today: string; onOpen: (id: string) => void }) {
+function Row({ task, data, showTags, today, onOpen, menu }: {
+  task: Todo; data: ViewProps["data"]; showTags: boolean; today: string; onOpen: (id: string) => void;
+  menu: () => ReturnType<typeof taskContextItems>;
+}) {
   return (
     <div className={cx(s.row, task.done && s.rowDone)} role="button" tabIndex={0}
       data-task-focus={task.id} aria-label={taskAriaLabel(task, data, today)} aria-keyshortcuts="1 2 3 [ ]"
       onClick={() => onOpen(task.id)}
+      {...contextActions(menu)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "Enter") onOpen(task.id);

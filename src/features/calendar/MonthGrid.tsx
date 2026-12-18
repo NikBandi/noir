@@ -6,6 +6,7 @@ import { chipStyle } from "../../lib/palette";
 import { toDateKey } from "../../lib/dates";
 import { DAY_MS, fmtTime, isAllDayish, onDay } from "./calUtils";
 import { AllDayEventChip, TaskChip, type CalViewProps } from "./shared";
+import { eventContextActions } from "./TimeGrid";
 import s from "./Calendar.module.css";
 
 const ITEM_H = 22; // pill height + gap
@@ -46,8 +47,10 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
           const dayTasks = tasks.filter((t) => t.due_date === key);
           const items: ReactNode[] = [
             ...allDay.map((ev) => (
-              <AllDayEventChip key={ev.id} compact ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
-                onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
+              <span key={ev.id} style={{ display: "contents" }} {...eventContextActions(ev, props)}>
+                <AllDayEventChip compact ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
+                  onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
+              </span>
             )),
             ...dayTasks.map((t) => (
               <TaskChip key={t.id} compact todo={t} color={subjectById[t.subject_id ?? ""]?.color} onToggle={() => onToggleTask(t)} />
@@ -59,6 +62,7 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); if (selectedId === ev.id) onOpen(ev); else { onDraft(null); onSelect(ev.id); } }}
                   onDoubleClick={(e) => { e.stopPropagation(); onOpen(ev); }}
+                  {...eventContextActions(ev, props)}
                   title={ev.title || "(No title)"}>
                   <span className={s.monthDot} style={chipStyle(color)} data-none={!color || undefined} />
                   <span className={s.monthTime}>{fmtTime(ev.start_at)}</span>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Link2, Plus } from "lucide-react";
+import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
+import { contextActions, separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
 import { Button, EmptyState, Page, cx } from "../../components/ui";
 import { BellToggle } from "../../components/reactbits";
 import {
@@ -85,6 +86,22 @@ export function AlarmsPage() {
     }
   };
 
+  const remove = async (a: Alarm) => {
+    setAlarms((cur) => cur?.filter((x) => x.id !== a.id) ?? cur);
+    await deleteAlarm(a.id);
+    const t = displayTime(a.time);
+    // Undo re-creates it with the same settings (deleted rows keep their id).
+    const { id: _id, ...rest } = a;
+    undoToast(`Deleted ${a.label || "alarm"} · ${t.clock} ${t.meridiem}`, { undo: () => { void saveAlarm(rest).then(() => load()); } });
+  };
+
+  const alarmMenu = (a: Alarm): MenuItem[] => [
+    { label: a.enabled ? "Turn off" : "Turn on", icon: a.enabled ? <BellOff /> : <Bell />, onSelect: () => toggle(a, !a.enabled) },
+    { label: "Edit", icon: <SquarePen />, shortcut: "Enter", onSelect: () => openEditor(a) },
+    separator,
+    { label: "Delete", icon: <Trash2 />, danger: true, onSelect: () => remove(a) },
+  ];
+
   const next = (alarms ?? [])
     .map((a) => ({ a, at: nextFireTime(a) }))
     .filter((x): x is { a: Alarm; at: number } => x.at !== null)
@@ -127,6 +144,7 @@ export function AlarmsPage() {
                   tabIndex={0}
                   className={cx(s.card, !a.enabled && s.cardOff)}
                   onClick={() => openEditor(a)}
+                  {...contextActions(() => alarmMenu(a))}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openEditor(a); } }}
                   aria-label={`Edit alarm ${t.clock} ${t.meridiem}${a.label ? `, ${a.label}` : ""}`}
                 >

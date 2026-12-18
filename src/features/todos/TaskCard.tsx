@@ -4,13 +4,15 @@
  * title, tag chips (if showTags), due chip, subtask progress, focus count.
  */
 import type { KeyboardEvent } from "react";
-import { GripVertical, ListChecks, Timer } from "lucide-react";
+import { ArrowUpRight, Copy, Flag, GripVertical, ListChecks, Target, Timer, Trash2 } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import { todayKey } from "../../lib/dates";
 import { dueLabel, isOverdue } from "./due";
-import type { Priority, Todo } from "./repo";
+import { deleteTodo, PRIORITIES, restoreTodos, STAGES, updateTodo, type Priority, type Todo } from "./repo";
 import type { TaskData } from "./useTaskData";
-import { handleStageKey, StageActions, stageLabel } from "./StageActions";
+import { handleStageKey, setStage, StageActions, StageIcon, stageLabel } from "./StageActions";
+import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
+import { useFocus } from "../focus/FocusContext";
 import s from "./TaskCard.module.css";
 
 export interface TaskCardProps {
@@ -55,6 +57,41 @@ export function taskAriaLabel(task: Todo, data: TaskData, today = todayKey()): s
   return parts.join(". ");
 }
 
+/**
+ * Right-click items for a task (TaskCard and Minimal rows). `onDelete` overrides the default
+ * delete (soft delete + 5 s undo toast from the context menu provider).
+ */
+export function taskContextItems(task: Todo, opts: {
+  onOpen: (id: string) => void;
+  lockIn: (todoId: string) => void;
+  onDelete?: (task: Todo) => void;
+}): MenuItem[] {
+  const remove = opts.onDelete ?? (async (t: Todo) => {
+    const ids = await deleteTodo(t.id);
+    toast(`Deleted “${t.title}”`, { undo: () => void restoreTodos(ids) });
+  });
+  return [
+    { label: "Open", icon: <ArrowUpRight />, shortcut: "Enter", onSelect: () => opts.onOpen(task.id) },
+    separator,
+    ...STAGES.map((st, i): MenuItem => ({
+      label: `Move to ${st.label}`, icon: <StageIcon stage={st.value} size={15} />, shortcut: String(i + 1),
+      checked: task.stage === st.value, onSelect: () => setStage(task, st.value, false),
+    })),
+    {
+      label: "Priority", icon: <Flag />,
+      submenu: PRIORITIES.map((p): MenuItem => ({
+        label: p.label, checked: task.priority === p.value,
+        onSelect: () => { if (task.priority !== p.value) return updateTodo(task.id, { priority: p.value }); },
+      })),
+    },
+    separator,
+    { label: "Lock in on this", icon: <Target />, disabled: task.done, onSelect: () => opts.lockIn(task.id) },
+    { label: "Copy title", icon: <Copy />, onSelect: () => copyText(task.title) },
+    separator,
+    { label: "Delete", icon: <Trash2 />, danger: true, onSelect: () => remove(task) },
+  ];
+}
+
 export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, dragging, focusable = true, className }: TaskCardProps) {
   const subject = task.subject_id ? data.subjectById[task.subject_id] : undefined;
   const tags = showTags ? task.tag_ids.map((id) => data.tagById[id]).filter(Boolean) : [];
@@ -67,6 +104,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
   const dueToday = !task.done && task.due_date === today;
   const showDue = !compact && !!task.due_date;
   const showSubject = !!subject && !hideSubject;
+  const { lockIn } = useFocus();
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -78,6 +116,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
     <div
       className={cx(s.card, compact && s.compact, dragging && s.dragging, task.done && s.done, className)}
       onClick={() => onOpen(task.id)}
+      {...(!dragging ? contextActions(() => taskContextItems(task, { onOpen, lockIn })) : {})}
       {...(focusable && !dragging
         ? { role: "button", tabIndex: 0, onKeyDown, "aria-label": taskAriaLabel(task, data, today), "data-task-focus": task.id, "aria-keyshortcuts": "1 2 3 [ ]" }
         : {})}

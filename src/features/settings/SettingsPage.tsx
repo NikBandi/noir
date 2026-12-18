@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Lock } from "lucide-react";
+import { Keyboard, Lock } from "lucide-react";
 import { Button, Input, Page, cx } from "../../components/ui";
-import { RubberSegment, WheelPicker } from "../../components/reactbits";
+import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { useTheme, type ThemePref } from "../../app/theme";
 import { SoundLibrary } from "../alarms/SoundLibrary";
 import { useFocus, type BlockerMode, type FocusPhase } from "../focus/FocusContext";
@@ -90,40 +90,50 @@ export function SettingsPage() {
   );
 }
 
-/** Wheel of presets plus a "Custom…" number field (1–180). Custom values join the wheel. */
+/** Wheel of presets by default; "Type" swaps in a number field (1–180). Typed values join the wheel. */
 function DurationControl({ items, value, onChange, label }: { items: number[]; value: number; onChange: (v: number) => void; label: string }) {
-  const [custom, setCustom] = useState<string | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
   const [extras, setExtras] = useState<number[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (custom !== null) inputRef.current?.select(); }, [custom !== null]);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const wasTyping = useRef(false);
+  useEffect(() => {
+    if (typed !== null) inputRef.current?.select();
+    else if (wasTyping.current) wrapRef.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus({ preventScroll: true });
+    wasTyping.current = typed !== null;
+  }, [typed !== null]);
 
   const wheelItems = withValue(Array.from(new Set([...items, ...extras])).sort((a, b) => a - b), value);
-  const n = custom === null ? NaN : parseInt(custom, 10);
+  const n = typed === null ? NaN : parseInt(typed, 10);
   const valid = Number.isFinite(n) && n >= MIN_MINUTES && n <= MAX_MINUTES;
   const apply = () => {
     if (!valid) return;
     if (!items.includes(n)) setExtras((x) => (x.includes(n) ? x : [...x, n]));
     if (n !== value) onChange(n);
-    setCustom(null);
+    setTyped(null);
   };
 
   return (
-    <div className={s.duration}>
-      {custom !== null ? (
+    <div className={s.duration} ref={wrapRef}>
+      {typed !== null ? (
         <form className={s.customForm} onSubmit={(e) => { e.preventDefault(); apply(); }}>
-          <Input ref={inputRef} type="number" min={MIN_MINUTES} max={MAX_MINUTES} step={1} inputMode="numeric" autoFocus
-            className={s.customInput} value={custom} aria-label={`${label}, custom minutes (${MIN_MINUTES}–${MAX_MINUTES})`}
-            aria-invalid={custom !== "" && !valid ? true : undefined}
-            onChange={(e) => setCustom(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setCustom(null); } }} />
+          <Input ref={inputRef} type="text" inputMode="numeric" maxLength={3} autoFocus
+            className={s.customInput} value={typed} aria-label={`${label}, minutes (${MIN_MINUTES}–${MAX_MINUTES})`}
+            aria-invalid={typed !== "" && !valid ? true : undefined}
+            onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTyped(null); } }} />
           <span className={s.customUnit}>min</span>
           <Button size="sm" variant="primary" type="submit" disabled={!valid}>Set</Button>
-          <Button size="sm" variant="ghost" type="button" onClick={() => setCustom(null)}>Cancel</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => setTyped(null)}>Cancel</Button>
         </form>
       ) : (
         <>
           <WheelPicker items={wheelItems} value={value} suffix="min" label={label} onChange={onChange} />
-          <Button size="sm" variant="ghost" type="button" onClick={() => setCustom(String(value))}>Custom…</Button>
+          <WarmTooltip content="Type a custom time">
+            <button type="button" className={s.typeBtn} onClick={() => setTyped(String(value))} aria-label={`${label}: type a custom time`}>
+              <Keyboard size={13} /> Type
+            </button>
+          </WarmTooltip>
         </>
       )}
     </div>

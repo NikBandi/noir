@@ -1,6 +1,7 @@
 mod alarms;
 mod audio;
 mod db;
+mod titlebar;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -50,8 +51,12 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             build_tray(app.handle())?;
+            if let Some(w) = app.get_webview_window("main") {
+                titlebar::apply(&w, true);
+            }
             alarms::init(app.handle());
             Ok(())
         })
@@ -65,6 +70,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            titlebar::set_titlebar_theme,
             alarms::alarms_sync,
             alarms::alarm_snooze,
             alarms::alarm_dismiss,

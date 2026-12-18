@@ -10,6 +10,7 @@ import {
   createNote, deleteNote, getNote, listNotes, noteCounts, onNotesChanged, restoreNote,
   type Note, type NoteCounts, type NoteFilter, type NoteSummary,
 } from "./repo";
+import { setNotePinned } from "./repo";
 import { NotebookPane } from "./NotebookPane";
 import { NoteList } from "./NoteList";
 import { NoteEditor } from "./NoteEditor";
@@ -163,6 +164,12 @@ export function NotesPage() {
             collapsed={collapsed}
             onExpand={toggleCollapsed}
             filter={filter}
+            onDelete={(id) => { remove(id).catch(console.error); }}
+            onTogglePin={(id, pinned) => {
+              setNotePinned(id, pinned)
+                .then(() => setCurrent((c) => (c && c.id === id ? { ...c, pinned } : c)))
+                .catch(console.error);
+            }}
           />
           <section className={s.editorPane}>
             {current ? (

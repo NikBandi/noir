@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getSetting, setSetting } from "../lib/settings";
 
 export type ThemePref = "light" | "dark" | "system";
@@ -20,7 +21,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resolved = pref === "system" ? (systemDark ? "dark" : "light") : pref;
-  useEffect(() => { document.documentElement.dataset.theme = resolved; }, [resolved]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolved;
+    // Native title bar follows the theme: pure black caption in dark, white in light.
+    invoke("set_titlebar_theme", { dark: resolved === "dark" }).catch(() => {});
+  }, [resolved]);
 
   const setPref = (p: ThemePref) => { setPrefState(p); setSetting("theme", p); };
   return <ThemeContext.Provider value={{ pref, resolved, setPref }}>{children}</ThemeContext.Provider>;

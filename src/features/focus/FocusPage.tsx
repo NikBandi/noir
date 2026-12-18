@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, X } from "lucide-react";
+import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer, X } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
-import { HoldButton, RubberSegment, WheelPicker } from "../../components/reactbits";
+import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import s from "./Focus.module.css";
@@ -28,7 +28,6 @@ export function FocusPage() {
   const f = useFocus();
   const [fullscreen, setFullscreen] = useState(false);
   const [pickTodo, setPickTodo] = useState(false);
-  const [editMinutes, setEditMinutes] = useState(false);
   const active = f.status !== "idle";
 
   useEffect(() => { f.refreshStats(); }, []); // stats may be stale after midnight / other screens
@@ -52,7 +51,7 @@ export function FocusPage() {
           <RubberSegment label="Phase" options={PHASE_OPTIONS} value={f.phase} onChange={(p) => !active && f.setPhase(p)} />
         </div>
 
-        <TimerDisplay editable onPresets={() => setEditMinutes(true)} />
+        <TimerDisplay editable />
         <SessionDots />
         <Controls />
 
@@ -79,7 +78,6 @@ export function FocusPage() {
       </footer>
 
       <TodoPicker open={pickTodo} onClose={() => setPickTodo(false)} />
-      <DurationModal open={editMinutes} onClose={() => setEditMinutes(false)} />
       <FullScreen open={fullscreen} onClose={() => setFullscreen(false)} />
     </Page>
   );
@@ -89,27 +87,28 @@ function Stat({ value, label }: { value: number; label: string }) {
   return <div className={s.stat}><span className={cx(s.statValue, "mono")}>{value}</span><span className={s.statLabel}>{label}</span></div>;
 }
 
-function TimerDisplay({ editable: canEdit, onPresets, big }: { editable?: boolean; onPresets?: () => void; big?: boolean }) {
+function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: boolean }) {
   const f = useFocus();
   const reduce = useReducedMotion();
-  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const progress = f.plannedMs > 0 ? 1 - f.remainingMs / f.plannedMs : 0;
   const editable = f.status === "idle" && !!canEdit;
   const clock = formatClock(f.remainingMs);
   const phaseName = PHASE_LABEL[f.phase].toLowerCase();
-  useEffect(() => { if (!editable) setDraft(null); }, [editable]);
+  useEffect(() => { if (!editable) setEditing(false); }, [editable]);
+  useEffect(() => { setEditing(false); }, [f.phase]);
   return (
     <div className={s.timerWrap}>
-      {editable && draft !== null ? (
-        <MinutesEditor big={big} value={draft} onChange={setDraft} label={`${PHASE_LABEL[f.phase]} length in minutes`}
+      {editable && editing ? (
+        <DurationEditor key={f.phase} phase={f.phase} current={f.durations[f.phase]}
           onDone={(minutes) => {
-            setDraft(null);
+            setEditing(false);
             if (minutes !== null && minutes !== f.durations[f.phase]) f.setPhaseMinutes(f.phase, minutes);
           }} />
       ) : editable ? (
         <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "mono")}
-          onClick={() => setDraft(String(f.durations[f.phase]))}
-          aria-label={`${clock}. Type a custom ${phaseName} length`} title="Click to type minutes">
+          onClick={() => setEditing(true)}
+          aria-label={`${clock}. Set ${phaseName} length`} title="Click to set time">
           {clock}
         </button>
       ) : (
@@ -120,9 +119,9 @@ function TimerDisplay({ editable: canEdit, onPresets, big }: { editable?: boolea
       </div>
       <div className={s.captionRow}>
         <div className={s.phaseCaption}>{f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase]}</div>
-        {editable && onPresets && (
-          <button type="button" className={s.presetsBtn} onClick={onPresets} aria-label={`Pick a ${phaseName} length from presets`}>
-            <ListOrdered size={12} /> Presets
+        {editable && !editing && (
+          <button type="button" className={s.setTimeBtn} onClick={() => setEditing(true)} aria-label={`Set ${phaseName} length`}>
+            <Timer size={12} /> Set time
           </button>
         )}
       </div>
@@ -130,37 +129,99 @@ function TimerDisplay({ editable: canEdit, onPresets, big }: { editable?: boolea
   );
 }
 
-/** Inline minutes field that replaces the big digits: Enter (or blur) applies, Esc cancels. */
-function MinutesEditor({ value, onChange, onDone, label, big }: {
-  value: string; onChange: (v: string) => void; onDone: (minutes: number | null) => void; label: string; big?: boolean;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
+/**
+ * Inline length editor that replaces the big digits. The wheel is the default control
+ * (scroll / drag / arrows, Enter or Done applies, Esc cancels); "Type" swaps it for a
+ * number field (Enter applies, Esc returns to the wheel).
+ */
+function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current: number; onDone: (minutes: number | null) => void }) {
+  const reduce = useReducedMotion();
+  const [value, setValue] = useState(current);
+  const [typed, setTyped] = useState<string | null>(null);
+  const wheelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const done = useRef(false);
-  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
-  const finish = (apply: boolean) => {
+  const label = `${PHASE_LABEL[phase]} length in minutes`;
+
+  const items = useMemo(
+    () => Array.from(new Set([...CHOICES[phase], current, value])).sort((a, b) => a - b),
+    [phase, current, value],
+  );
+
+  // Focus the wheel whenever it is shown, the input when typing.
+  useEffect(() => {
+    if (typed === null) wheelRef.current?.querySelector<HTMLElement>('[role="spinbutton"]')?.focus({ preventScroll: true });
+    else { inputRef.current?.focus(); inputRef.current?.select(); }
+  }, [typed === null]);
+
+  const finish = (minutes: number | null) => {
     if (done.current) return;
     done.current = true;
-    const n = parseInt(value, 10);
-    onDone(apply && Number.isFinite(n) && n >= MIN_MINUTES ? Math.min(MAX_MINUTES, n) : null);
+    onDone(minutes);
   };
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") { e.preventDefault(); finish(true); }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+
+  const n = typed === null ? NaN : parseInt(typed, 10);
+  const typedValid = Number.isFinite(n) && n >= MIN_MINUTES && n <= MAX_MINUTES;
+  const typedInvalid = typed !== null && typed !== "" && !typedValid;
+
+  const onWheelKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return; // let buttons handle their own Enter
+    if (e.key === "Enter") { e.preventDefault(); finish(value); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
   };
-  const n = parseInt(value, 10);
-  const invalid = value !== "" && (!Number.isFinite(n) || n < MIN_MINUTES || n > MAX_MINUTES);
+  const onInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") { e.preventDefault(); if (typedValid) finish(n); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setTyped(null); }
+  };
+
   return (
-    <div className={cx(s.timer, s.timerEditing, big && s.timerBig, "mono")}>
-      <input ref={ref} className={s.minutesInput} value={value} inputMode="numeric" maxLength={3} aria-label={label}
-        aria-invalid={invalid || undefined} aria-describedby="focus-minutes-hint"
-        style={{ width: `${Math.max(2, value.length)}ch` }}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 3))}
-        onKeyDown={onKeyDown} onBlur={() => finish(true)} />
-      <span aria-hidden>:00</span>
-      <span id="focus-minutes-hint" className={s.minutesHint}>
-        {invalid ? `${MIN_MINUTES}–${MAX_MINUTES} minutes` : "Enter to set · Esc to cancel"}
-      </span>
-    </div>
+    <motion.div className={s.editor} role="group" aria-label={`Set ${PHASE_LABEL[phase].toLowerCase()} length`}
+      initial={reduce ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+      transition={{ type: "spring", stiffness: 320, damping: 28 }}>
+      {typed === null ? (
+        <div className={s.editorBody} onKeyDown={onWheelKeyDown}>
+          <div ref={wheelRef}>
+            <WheelPicker items={items} value={value} onChange={setValue} suffix="min" size="lg" label={label} />
+          </div>
+          <div className={s.editorActions}>
+            <WarmTooltip content="Type a custom time">
+              <button type="button" className={s.typeBtn} onClick={() => setTyped(String(value))} aria-label="Type a custom time">
+                <Keyboard size={14} /> Type
+              </button>
+            </WarmTooltip>
+            <span className={s.editorSpacer} />
+            <button type="button" className={s.editorBtn} onClick={() => finish(null)}>Cancel</button>
+            <button type="button" className={cx(s.editorBtn, s.editorBtnPrimary)} onClick={() => finish(value)}>
+              <Check size={14} /> Done
+            </button>
+          </div>
+          <span className={s.editorHint}>Scroll or use arrows · Enter to set · Esc to cancel</span>
+        </div>
+      ) : (
+        <form className={s.editorBody} onSubmit={(e) => { e.preventDefault(); if (typedValid) finish(n); }}>
+          <div className={cx(s.timer, s.timerEditing, "mono")}>
+            <input ref={inputRef} className={s.minutesInput} value={typed} inputMode="numeric" maxLength={3}
+              aria-label={`${label} (${MIN_MINUTES}–${MAX_MINUTES})`} aria-invalid={typedInvalid || undefined}
+              aria-describedby="focus-minutes-hint" style={{ width: `${Math.max(2, typed.length)}ch` }}
+              onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 3))} onKeyDown={onInputKeyDown} />
+            <span className={s.minutesUnit} aria-hidden>min</span>
+          </div>
+          <div className={s.editorActions}>
+            <button type="button" className={s.typeBtn} onClick={() => setTyped(null)}>
+              <ListOrdered size={14} /> Wheel
+            </button>
+            <span className={s.editorSpacer} />
+            <button type="button" className={s.editorBtn} onClick={() => finish(null)}>Cancel</button>
+            <button type="submit" className={cx(s.editorBtn, s.editorBtnPrimary)} disabled={!typedValid}>
+              <Check size={14} /> Done
+            </button>
+          </div>
+          <span id="focus-minutes-hint" className={cx(s.editorHint, typedInvalid && s.editorHintError)}>
+            {typedInvalid ? `${MIN_MINUTES}–${MAX_MINUTES} minutes` : "Enter to set · Esc for the wheel"}
+          </span>
+        </form>
+      )}
+    </motion.div>
   );
 }
 
@@ -203,26 +264,6 @@ function Controls({ large }: { large?: boolean }) {
         </>
       )}
     </div>
-  );
-}
-
-function DurationModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const f = useFocus();
-  const current = f.durations[f.phase];
-  const [value, setValue] = useState(current);
-  useEffect(() => { if (open) setValue(current); }, [open, current]);
-  const choices = CHOICES[f.phase];
-  const items = useMemo(() => Array.from(new Set([...choices, current])).sort((a, b) => a - b), [choices, current]);
-  return (
-    <Modal open={open} onClose={onClose} title={`${PHASE_LABEL[f.phase]} length`}
-      footer={<>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={() => { f.setPhaseMinutes(f.phase, value); onClose(); }}>Set</Button>
-      </>}>
-      <div className={s.wheelCenter}>
-        <WheelPicker items={items} value={value} onChange={setValue} suffix="min" size="lg" />
-      </div>
-    </Modal>
   );
 }
 

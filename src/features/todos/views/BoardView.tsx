@@ -1,10 +1,11 @@
 /**
  * Kanban 3: regroupable board. Group by Stage (To do / In progress / Done 7 days), Subject or Priority.
- * Dropping a card into a column sets that field; cards reorder within a column.
+ * Dropping a card into a column sets that field; cards reorder within a column. Every column is its own
+ * rounded panel (header with count and "+", then an inset card list that wraps into a grid when wide).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { ColorDot, cx } from "../../../components/ui";
 import { RubberSegment } from "../../../components/reactbits";
 import { getSetting, setSetting } from "../../../lib/settings";
@@ -82,39 +83,36 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
 
   return (
     <DndContext {...contextProps}>
-      <div className={s.boardWrap}>
+      <div className={cx(s.boardWrap, activeId && s.dragging)}>
         <div className={s.boardBar}>
           <span className={s.hint}>Drop a card in a column to set its {groupBy}</span>
           <RubberSegment size="sm" label="Group by" value={groupBy} onChange={changeGroup} options={GROUPS} />
         </div>
         <div className={s.boardScroll}>
-          {/* Stage columns are adjacent: join them into one frame divided by 1px rules (like Lanes). */}
-          <div className={cx(s.board, groupBy === "stage" && s.boardJoined)} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(260px, 1fr))` }}>
+          <div className={s.board} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(272px, 1fr))` }}>
             {cols.map((c) => {
               const ids = columns[c.key] ?? [];
               return (
-                <section key={c.key} className={cx(s.column, c.stage && STAGE_COL[c.stage])} aria-label={c.label}>
-                  <header className={s.colHead}>
+                <DropZone key={c.key} id={c.key} className={cx(s.panel, s.boardPanel, c.stage && STAGE_COL[c.stage])} label={c.label}>
+                  <div className={s.panelHead}>
                     {c.stage ? <StageIcon stage={c.stage} className={s.stageIcon} />
                       : c.priority ? <PriorityBars priority={c.priority} />
                       : c.color !== undefined && (c.color ? <ColorDot color={c.color} /> : <span className={s.noDot} />)}
                     <span className={s.colName}>{c.label}</span>
                     {c.stage === "done" && <span className={s.stageSub}>7 days</span>}
                     <span className={s.count}>{ids.length}</span>
-                  </header>
-                  <DropZone id={c.key} className={s.colBody} label={c.label}>
-                    <SortableContext id={c.key} items={ids} strategy={verticalListSortingStrategy}>
+                    <InlineAdd label={`Add to ${c.label}`} onCreate={(title) => createFromText(title, inputFor(c.key), tagFilter)} />
+                  </div>
+                  <div className={s.panelBody}>
+                    <SortableContext id={c.key} items={ids} strategy={rectSortingStrategy}>
                       {ids.map((tid) => byId[tid] && (
                         <SortableTaskCard key={tid} task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen}
                           hideSubject={groupBy === "subject"} />
                       ))}
                     </SortableContext>
-                    {ids.length === 0 && <div className={s.emptyCol}>No tasks</div>}
-                  </DropZone>
-                  <div className={s.colFoot}>
-                    <InlineAdd variant="footer" label="Add task" onCreate={(title) => createFromText(title, inputFor(c.key), tagFilter)} />
+                    {ids.length === 0 && <div className={s.emptyHint}>Drop a task here</div>}
                   </div>
-                </section>
+                </DropZone>
               );
             })}
           </div>

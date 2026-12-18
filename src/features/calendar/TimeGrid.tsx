@@ -1,11 +1,12 @@
 /** Day / Week time grid: all-day row, 00–24 grid with 15-minute snapping, drag to create / move / resize. */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { format, isSameDay } from "date-fns";
-import { Link2 } from "lucide-react";
+import { CopyPlus, Link2, SquarePen, Trash2 } from "lucide-react";
+import { contextActions, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { cx } from "../../components/ui";
 import { chipStyle } from "../../lib/palette";
 import { toDateKey } from "../../lib/dates";
-import type { CalEvent } from "./events";
+import { createEvent, deleteEvent, restoreEvent, type CalEvent } from "./events";
 import {
   DAY_MS, HOUR_H, MIN_MS, SNAP_MIN, atMinutes, fmtHour, fmtRange, fmtTime, isAllDayish, layoutDay, minutesOfDay, onDay, snap,
 } from "./calUtils";
@@ -19,6 +20,37 @@ type Drag =
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const MOVE_SLOP = 4;
+
+/** Right-click items for an event block (time grid, all-day row, month pills). Selects the event too. */
+export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelect" | "onOpen" | "onDraft">) {
+  return contextActions((): MenuItem[] => {
+    p.onDraft(null);
+    p.onSelect(ev.id);
+    const title = ev.title || "(No title)";
+    return [
+      { label: "Edit", icon: <SquarePen />, onSelect: () => p.onOpen(ev) },
+      {
+        label: "Duplicate", icon: <CopyPlus />,
+        onSelect: async () => {
+          const copy = await createEvent({
+            title: ev.title, start_at: ev.start_at, end_at: ev.end_at, all_day: ev.all_day,
+            description: ev.description, location: ev.location, subject_id: ev.subject_id, todo_id: ev.todo_id,
+          });
+          p.onSelect(copy.id);
+        },
+      },
+      separator,
+      {
+        label: "Delete", icon: <Trash2 />, shortcut: "Del", danger: true,
+        onSelect: async () => {
+          p.onSelect(null);
+          await deleteEvent(ev.id);
+          toast(`Deleted “${title}”`, { undo: () => void restoreEvent(ev.id) });
+        },
+      },
+    ];
+  });
+}
 
 export function TimeGrid(props: CalViewProps) {
   const { days, events, tasks, subjectById, todoById, selectedId, draft, taskPreview, dropDateKey,
@@ -186,8 +218,10 @@ export function TimeGrid(props: CalViewProps) {
               onDoubleClick={(e) => { if (e.target === e.currentTarget) onDraft({ start_at: d.getTime(), end_at: d.getTime() + DAY_MS, all_day: true }); }}
               onPointerDown={(e) => { if (e.target === e.currentTarget && e.button === 0) { onSelect(null); } }}>
               {evs.map((ev) => (
-                <AllDayEventChip key={ev.id} ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
-                  onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
+                <span key={ev.id} style={{ display: "contents" }} {...eventContextActions(ev, props)}>
+                  <AllDayEventChip ev={ev} color={subjectById[ev.subject_id ?? ""]?.color} selected={selectedId === ev.id}
+                    onClick={() => (selectedId === ev.id ? onOpen(ev) : (onDraft(null), onSelect(ev.id)))} onDoubleClick={() => onOpen(ev)} />
+                </span>
               ))}
               {dayTasks.map((t) => (
                 <TaskChip key={t.id} todo={t} color={subjectById[t.subject_id ?? ""]?.color} onToggle={() => onToggleTask(t)} />
@@ -244,6 +278,7 @@ export function TimeGrid(props: CalViewProps) {
                       }}
                       onPointerDown={(e) => onEventDown(e, ev)}
                       onDoubleClick={(e) => { e.stopPropagation(); onOpen(ev); }}
+                      {...eventContextActions(ev, props)}
                       title={`${ev.title || "(No title)"}\n${fmtRange(ev.start_at, ev.end_at)}`}>
                       <span className={s.evBar} style={chipStyle(color)} data-none={!color || undefined} />
                       {short ? (
