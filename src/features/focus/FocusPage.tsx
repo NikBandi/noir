@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, X } from "lucide-react";
+import { ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, X } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
@@ -18,6 +18,11 @@ const BLOCKER_OPTIONS: { value: BlockerMode; label: string }[] = [
   { value: "strict", label: "Strict" },
 ];
 const MINUTE_CHOICES = [5, 10, 15, 20, 25, 30, 45, 50, 60, 90];
+/** Breaks pick in 5-minute steps: 5, 10, … 60. */
+const BREAK_CHOICES = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
+const CHOICES: Record<FocusPhase, number[]> = { focus: MINUTE_CHOICES, short: BREAK_CHOICES, long: BREAK_CHOICES };
+const MIN_MINUTES = 1;
+const MAX_MINUTES = 180;
 
 export function FocusPage() {
   const f = useFocus();
@@ -47,7 +52,7 @@ export function FocusPage() {
           <RubberSegment label="Phase" options={PHASE_OPTIONS} value={f.phase} onChange={(p) => !active && f.setPhase(p)} />
         </div>
 
-        <TimerDisplay onEdit={() => setEditMinutes(true)} />
+        <TimerDisplay editable onPresets={() => setEditMinutes(true)} />
         <SessionDots />
         <Controls />
 
@@ -84,17 +89,27 @@ function Stat({ value, label }: { value: number; label: string }) {
   return <div className={s.stat}><span className={cx(s.statValue, "mono")}>{value}</span><span className={s.statLabel}>{label}</span></div>;
 }
 
-function TimerDisplay({ onEdit, big }: { onEdit?: () => void; big?: boolean }) {
+function TimerDisplay({ editable: canEdit, onPresets, big }: { editable?: boolean; onPresets?: () => void; big?: boolean }) {
   const f = useFocus();
   const reduce = useReducedMotion();
+  const [draft, setDraft] = useState<string | null>(null);
   const progress = f.plannedMs > 0 ? 1 - f.remainingMs / f.plannedMs : 0;
-  const editable = f.status === "idle" && !!onEdit;
+  const editable = f.status === "idle" && !!canEdit;
   const clock = formatClock(f.remainingMs);
+  const phaseName = PHASE_LABEL[f.phase].toLowerCase();
+  useEffect(() => { if (!editable) setDraft(null); }, [editable]);
   return (
     <div className={s.timerWrap}>
-      {editable ? (
-        <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "mono")} onClick={onEdit}
-          aria-label={`${clock}. Change ${PHASE_LABEL[f.phase].toLowerCase()} length`} title="Change length">
+      {editable && draft !== null ? (
+        <MinutesEditor big={big} value={draft} onChange={setDraft} label={`${PHASE_LABEL[f.phase]} length in minutes`}
+          onDone={(minutes) => {
+            setDraft(null);
+            if (minutes !== null && minutes !== f.durations[f.phase]) f.setPhaseMinutes(f.phase, minutes);
+          }} />
+      ) : editable ? (
+        <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "mono")}
+          onClick={() => setDraft(String(f.durations[f.phase]))}
+          aria-label={`${clock}. Type a custom ${phaseName} length`} title="Click to type minutes">
           {clock}
         </button>
       ) : (
@@ -103,7 +118,48 @@ function TimerDisplay({ onEdit, big }: { onEdit?: () => void; big?: boolean }) {
       <div className={s.track} aria-hidden>
         <div className={cx(s.fill, reduce && s.noAnim)} style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
       </div>
-      <div className={s.phaseCaption}>{f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase]}</div>
+      <div className={s.captionRow}>
+        <div className={s.phaseCaption}>{f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase]}</div>
+        {editable && onPresets && (
+          <button type="button" className={s.presetsBtn} onClick={onPresets} aria-label={`Pick a ${phaseName} length from presets`}>
+            <ListOrdered size={12} /> Presets
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Inline minutes field that replaces the big digits: Enter (or blur) applies, Esc cancels. */
+function MinutesEditor({ value, onChange, onDone, label, big }: {
+  value: string; onChange: (v: string) => void; onDone: (minutes: number | null) => void; label: string; big?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const finish = (apply: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const n = parseInt(value, 10);
+    onDone(apply && Number.isFinite(n) && n >= MIN_MINUTES ? Math.min(MAX_MINUTES, n) : null);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  };
+  const n = parseInt(value, 10);
+  const invalid = value !== "" && (!Number.isFinite(n) || n < MIN_MINUTES || n > MAX_MINUTES);
+  return (
+    <div className={cx(s.timer, s.timerEditing, big && s.timerBig, "mono")}>
+      <input ref={ref} className={s.minutesInput} value={value} inputMode="numeric" maxLength={3} aria-label={label}
+        aria-invalid={invalid || undefined} aria-describedby="focus-minutes-hint"
+        style={{ width: `${Math.max(2, value.length)}ch` }}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 3))}
+        onKeyDown={onKeyDown} onBlur={() => finish(true)} />
+      <span aria-hidden>:00</span>
+      <span id="focus-minutes-hint" className={s.minutesHint}>
+        {invalid ? `${MIN_MINUTES}–${MAX_MINUTES} minutes` : "Enter to set · Esc to cancel"}
+      </span>
     </div>
   );
 }
@@ -155,7 +211,8 @@ function DurationModal({ open, onClose }: { open: boolean; onClose: () => void }
   const current = f.durations[f.phase];
   const [value, setValue] = useState(current);
   useEffect(() => { if (open) setValue(current); }, [open, current]);
-  const items = useMemo(() => Array.from(new Set([...MINUTE_CHOICES, current])).sort((a, b) => a - b), [current]);
+  const choices = CHOICES[f.phase];
+  const items = useMemo(() => Array.from(new Set([...choices, current])).sort((a, b) => a - b), [choices, current]);
   return (
     <Modal open={open} onClose={onClose} title={`${PHASE_LABEL[f.phase]} length`}
       footer={<>

@@ -1,0 +1,116 @@
+/* Shared by LanesView (Kanban 2) and BoardView (Kanban 3). */
+
+.hint { font-size: var(--text-xs); color: var(--muted); }
+.count {
+  margin-left: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.noDot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px dashed var(--muted); }
+
+/* ---- Lanes ------------------------------------------------------------------------------------ */
+
+.lanesWrap { height: 100%; overflow: auto; padding-bottom: var(--space-6); }
+.lanesInner { min-width: 760px; display: flex; flex-direction: column; gap: var(--space-3); }
+.lanesBar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: var(--space-3); }
+
+.stageHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.stageName { display: flex; align-items: baseline; font-size: var(--text-sm); font-weight: 600; padding-left: 2px; }
+
+.lane { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.laneHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+}
+.laneHead:hover { background: var(--surface); }
+.chev { flex: none; color: var(--muted); transition: transform var(--dur) var(--ease-out); }
+.chevOpen { transform: rotate(90deg); }
+.laneName { font-weight: 600; }
+.progress { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.progressBar { width: 64px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.progressBar > span { display: block; height: 100%; background: var(--fg); transition: width var(--dur) var(--ease-out); }
+
+.laneBodyClip { overflow: hidden; }
+.laneBody { padding: 0 var(--space-3) var(--space-3); }
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 64px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast), box-shadow var(--dur-fast);
+}
+.cell[data-over] { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ---- Board ------------------------------------------------------------------------------------ */
+
+.boardWrap { height: 100%; display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.boardBar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.boardScroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: var(--space-4); }
+.board { display: grid; gap: var(--space-3); height: 100%; min-height: 320px; }
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.colHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 42px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.colName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colHead .count { margin-left: auto; }
+.colBody {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-2);
+  transition: background var(--dur-fast);
+}
+.emptyCol {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.colFoot { padding: 0 var(--space-2) var(--space-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .chev, .progressBar > span, .cell, .colBody { transition: none; }
+}

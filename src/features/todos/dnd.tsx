@@ -1,0 +1,244 @@
+/**
+ * Shared kanban drag-and-drop for Lanes and Board: multi-container sortable lists (dnd-kit),
+ * an optimistic column layout held until the writes land, a sortable TaskCard and the inline adder.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  closestCenter, closestCorners, getFirstCollision, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection,
+  useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent,
+  type DragStartEvent, type DropAnimation, type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { arrayMove, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { useReducedMotion } from "motion/react";
+import { Plus } from "lucide-react";
+import { cx } from "../../components/ui";
+import { createTodo, setSortOrders, type Todo, type TodoInput } from "./repo";
+import { ensureTag } from "./subjects";
+import { TaskCard, type TaskCardProps } from "./TaskCard";
+import s from "./dnd.module.css";
+
+/** container id → ordered task ids. */
+export type Columns = Record<string, string[]>;
+
+export interface MoveResult {
+  /** The final layout after the drop. */
+  next: Columns;
+  id: string;
+  /** Container the card started in, and where it landed. */
+  from: string;
+  to: string;
+}
+
+/** Cells are sorted by manual order (sort_order) so drag-reordering sticks. */
+export const byManualOrder = (a: Todo, b: Todo) => a.sort_order - b.sort_order || a.created_at - b.created_at;
+
+/**
+ * New sort_orders for a container's ids: reuse the container's existing values (so the cell keeps its
+ * position relative to other cells in global order) assigned in the new order, made strictly increasing.
+ */
+export function sortOrderWrites(ids: string[], byId: Record<string, Todo>): { id: string; sort_order: number }[] {
+  const pool = ids.map((id) => byId[id]?.sort_order ?? 0).sort((a, b) => a - b);
+  for (let i = 1; i < pool.length; i++) if (pool[i] <= pool[i - 1]) pool[i] = pool[i - 1] + 1;
+  return ids.flatMap((id, i) => (byId[id] && byId[id].sort_order !== pool[i] ? [{ id, sort_order: pool[i] }] : []));
+}
+
+// A click right after a drop shouldn't open the detail panel.
+let lastDropAt = 0;
+export const recentlyDropped = () => Date.now() - lastDropAt < 250;
+
+export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<void>, reload: () => Promise<void>) {
+  const [override, setOverride] = useState<Columns | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const columns = override ?? base;
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const origin = useRef<string | null>(null);
+  const lastOver = useRef<UniqueIdentifier | null>(null);
+  const reduce = useReducedMotion();
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
+    }),
+  );
+
+  const findContainer = useCallback((id: UniqueIdentifier | undefined | null): string | null => {
+    if (id == null) return null;
+    const cols = columnsRef.current;
+    const key = String(id);
+    if (key in cols) return key;
+    return Object.keys(cols).find((c) => cols[c].includes(key)) ?? null;
+  }, []);
+
+  /** Pointer: the cell under the pointer, then the closest card in it. Keyboard: closest corners. */
+  const collisionDetection: CollisionDetection = useCallback((args) => {
+    const cols = columnsRef.current;
+    const hits = args.pointerCoordinates
+      ? (() => { const p = pointerWithin(args); return p.length ? p : rectIntersection(args); })()
+      : closestCorners(args);
+    let overId = getFirstCollision(hits, "id");
+    if (overId != null) {
+      const key = String(overId);
+      if (key in cols && cols[key].length) {
+        const inCell = args.droppableContainers.filter((c) => c.id !== overId && cols[key].includes(String(c.id)));
+        overId = closestCenter({ ...args, droppableContainers: inCell })[0]?.id ?? overId;
+      }
+      lastOver.current = overId;
+      return [{ id: overId }];
+    }
+    return lastOver.current != null ? [{ id: lastOver.current }] : [];
+  }, []);
+
+  const onDragStart = useCallback(({ active }: DragStartEvent) => {
+    origin.current = findContainer(active.id);
+    setActiveId(String(active.id));
+    setOverride(columnsRef.current);
+  }, [findContainer]);
+
+  const onDragOver = useCallback(({ active, over }: DragOverEvent) => {
+    if (!over) return;
+    const from = findContainer(active.id);
+    const to = findContainer(over.id);
+    if (!from || !to || from === to) return;
+    setOverride((prev) => {
+      const cols = prev ?? columnsRef.current;
+      const src = cols[from].filter((x) => x !== String(active.id));
+      const dst = cols[to].filter((x) => x !== String(active.id));
+      const overIdx = dst.indexOf(String(over.id));
+      let at = dst.length;
+      if (overIdx >= 0) {
+        const r = active.rect.current.translated;
+        const below = r && r.top > over.rect.top + over.rect.height / 2;
+        at = overIdx + (below ? 1 : 0);
+      }
+      dst.splice(at, 0, String(active.id));
+      return { ...cols, [from]: src, [to]: dst };
+    });
+  }, [findContainer]);
+
+  const finish = useCallback(() => { setActiveId(null); lastOver.current = null; lastDropAt = Date.now(); }, []);
+
+  const onDragEnd = useCallback(({ active, over }: DragEndEvent) => {
+    const id = String(active.id);
+    const from = origin.current;
+    const to = findContainer(over?.id) ?? findContainer(id);
+    finish();
+    let next = columnsRef.current;
+    if (to && over) {
+      const items = next[to];
+      const a = items.indexOf(id);
+      const b = items.indexOf(String(over.id));
+      if (a >= 0 && b >= 0 && a !== b) next = { ...next, [to]: arrayMove(items, a, b) };
+    }
+    const landed = findContainer(id);
+    const unchanged = !from || !landed || (from === landed && base[from]?.join() === next[from]?.join());
+    if (unchanged) { setOverride(null); return; }
+    setOverride(next);
+    void (async () => {
+      try { await commit({ next, id, from, to: landed }); } catch (e) { console.error("Move failed", e); }
+      try { await reload(); } finally { setOverride(null); }
+    })();
+  }, [base, commit, reload, findContainer, finish]);
+
+  const onDragCancel = useCallback(() => { finish(); setOverride(null); }, [finish]);
+
+  const dropAnimation: DropAnimation | null = reduce ? null : { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+
+  return {
+    columns, activeId, findContainer,
+    contextProps: { sensors, collisionDetection, onDragStart, onDragOver, onDragEnd, onDragCancel },
+    dropAnimation,
+  };
+}
+
+/** Write a finished move: the field patch (if the card changed container) and the target cell's order. */
+export async function commitMove(r: MoveResult, byId: Record<string, Todo>, patch: Promise<void> | null) {
+  if (patch) await patch;
+  await setSortOrders(sortOrderWrites(r.next[r.to] ?? [], byId));
+}
+
+/** A droppable cell / column body. */
+export function DropZone({ id, className, children, label }: { id: string; className?: string; children: ReactNode; label?: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return <div ref={setNodeRef} className={cx(className, isOver && s.over)} data-over={isOver || undefined} aria-label={label}>{children}</div>;
+}
+
+/** A TaskCard that drags (whole card, 5px threshold) and picks up with Space. Enter opens it. */
+export function SortableTaskCard(props: Omit<TaskCardProps, "dragging">) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.task.id });
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    listeners?.onKeyDown?.(e);
+    if (!isDragging && !e.defaultPrevented && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); props.onOpen(props.task.id); }
+  };
+  return (
+    <div ref={setNodeRef} className={cx(s.sortable, isDragging && s.ghost)}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...attributes} {...listeners} onKeyDown={onKeyDown}
+      aria-roledescription="Task card. Space to pick up, arrows to move, Enter to open"
+      aria-label={props.task.title}>
+      <TaskCard {...props} focusable={false} onOpen={(id) => { if (!recentlyDropped()) props.onOpen(id); }} />
+    </div>
+  );
+}
+
+/** Pull `#tag` words out of a typed title. */
+export function parseTitle(raw: string): { title: string; tags: string[] } {
+  const tags: string[] = [];
+  const title = raw.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_, sp: string, t: string) => { tags.push(t); return sp; })
+    .replace(/\s+/g, " ").trim();
+  return { title: title || raw.trim(), tags };
+}
+
+/** Create a task from inline-add text (`#tags` become tags; `extraTags` are added too). */
+export async function createFromText(raw: string, input: Omit<TodoInput, "title" | "tagIds">, extraTags: string[] = []) {
+  const { title, tags } = parseTitle(raw);
+  if (!title) return;
+  const tagIds = new Set(extraTags);
+  for (const t of tags) tagIds.add((await ensureTag(t)).id);
+  await createTodo({ ...input, title, tagIds: [...tagIds] });
+}
+
+/**
+ * Quiet "+" that becomes an input. Enter creates and keeps the input open for the next one;
+ * Esc (or blurring while empty) closes it.
+ */
+export function InlineAdd({ onCreate, label = "Add task", variant = "quiet" }: {
+  onCreate: (title: string) => Promise<void>; label?: string; variant?: "quiet" | "footer";
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) ref.current?.focus(); }, [open]);
+
+  const submit = async () => {
+    const v = value.trim();
+    if (!v || busy) return;
+    setBusy(true);
+    try { await onCreate(v); setValue(""); } finally { setBusy(false); ref.current?.focus(); }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className={cx(s.addBtn, variant === "footer" && s.addFooter)} onClick={() => setOpen(true)} aria-label={label}>
+        <Plus size={14} />{variant === "footer" && <span>{label}</span>}
+      </button>
+    );
+  }
+  return (
+    <input ref={ref} className={s.addInput} value={value} placeholder="Task name, #tag · Enter" aria-label={label}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") { e.preventDefault(); void submit(); }
+        if (e.key === "Escape") { e.preventDefault(); setValue(""); setOpen(false); }
+      }}
+      onBlur={() => { if (!value.trim()) setOpen(false); }} />
+  );
+}
+
+/** id → Todo over a list. */
+export const useById = (list: Todo[]) => useMemo(() => Object.fromEntries(list.map((t) => [t.id, t])) as Record<string, Todo>, [list]);

@@ -1,0 +1,171 @@
+/* React Bits Swipe Row, Noir monochrome. Drawer on --surface, primary (Complete) on --inverse-*. */
+.row {
+  --sr-h: 52px;
+  --sr-r: 10px;
+  --sr-a: 80px;
+  --sr-collapse: 200ms;
+
+  position: relative;
+  height: var(--sr-h);
+  overflow: hidden;
+  opacity: 1;
+  border-radius: var(--sr-r);
+  transition:
+    height var(--sr-collapse) var(--ease-out),
+    margin-bottom var(--sr-collapse) var(--ease-out),
+    opacity var(--sr-collapse) var(--ease-out);
+}
+
+.row[data-phase="collapsing"] {
+  height: 0 !important;
+  margin-bottom: 0 !important;
+  opacity: 0;
+}
+
+.row[data-disabled] { opacity: 0.55; pointer-events: none; }
+
+.clip {
+  position: relative;
+  height: var(--sr-h);
+  border-radius: var(--sr-r);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.rail { position: absolute; inset: 0; background: var(--surface); }
+
+.action {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--sr-a);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.action::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action::after { transition: opacity 150ms ease; }
+  .action:hover::after { opacity: 0.08; }
+}
+
+.action:focus-visible::after { background: transparent; opacity: 0.6; box-shadow: inset 0 0 0 2px currentColor; }
+
+.glyph {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform 160ms var(--ease-out);
+}
+
+.icon { display: inline-flex; }
+
+.action:active .glyph { transform: scale(0.92); }
+
+.block {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--inverse-bg);
+}
+
+.row[data-direction="left"] .block { left: calc(100% - var(--sr-a)); }
+.row[data-direction="right"] .block { right: calc(100% - var(--sr-a)); }
+
+.commit { background: transparent; color: var(--inverse-fg); border-left: 0; }
+.row[data-direction="left"] .commit { left: 0; }
+.row[data-direction="right"] .commit { right: 0; }
+/* Past the commit point the label grows into "Release to complete". */
+.row[data-armed] .commit { width: auto; min-width: var(--sr-a); padding: 0 var(--space-4); }
+
+.surface {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 100%;
+  padding: 0 var(--space-3);
+  background: var(--bg);
+  color: var(--fg);
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row[data-open] .surface,
+.row[data-dragging] .surface { box-shadow: 1px 0 0 var(--line), -1px 0 0 var(--line); }
+
+@media (hover: hover) and (pointer: fine) {
+  .surface { cursor: grab; }
+  .row[data-dragging] .surface { cursor: grabbing; }
+}
+
+.row[data-dragging] .surface,
+.row[data-dragging] .surface * { user-select: none; -webkit-user-select: none; }
+
+.toggle {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+
+.row[data-direction="left"] .toggle { right: var(--space-3); }
+.row[data-direction="right"] .toggle { left: var(--space-3); }
+
+.toggle:focus-visible {
+  width: auto;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  overflow: visible;
+  clip-path: none;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: none; }
+  .glyph { transition: none; }
+  .action:active .glyph { transform: none; }
+}

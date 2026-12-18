@@ -1,3 +1,4 @@
+import { onEventsChanged } from "../calendar/events";
 import { useCallback, useEffect, useState } from "react";
 import { format, isToday, isTomorrow, parseISO } from "date-fns";
 import { AlarmClock, Timer } from "lucide-react";
@@ -169,6 +170,8 @@ function FocusCard() {
 
 function Agenda() {
   const [events, setEvents] = useState<EventRow[] | null>(null);
+  const [rev, setRev] = useState(0);
+  useEffect(() => onEventsChanged(() => setRev((r) => r + 1)), []);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -183,13 +186,13 @@ function Agenda() {
       if (!cancelled) setEvents(rows);
     })().catch((e) => { console.error(e); if (!cancelled) setEvents([]); });
     return () => { cancelled = true; };
-  }, []);
+  }, [rev]);
 
   return (
     <section className={s.card}>
       <div className={s.cardHead}><h2 className={s.cardTitle}>Agenda</h2></div>
       {events === null ? null : events.length === 0 ? (
-        <p className={s.quiet}>No events — calendar coming soon.</p>
+        <p className={s.quiet}>Nothing scheduled today.</p>
       ) : (
         <ul className={s.agenda}>
           {events.map((e) => (

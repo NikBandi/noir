@@ -1,5 +1,390 @@
-import { Page } from "../../components/ui";
+/**
+ * Calendar: full-window Day / Week / Month views over local Noir events plus todos with due dates.
+ * Layout: collapsible side panel (mini month, subject filters, unscheduled tasks) + main grid.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { isSameDay, startOfMonth } from "date-fns";
+import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { Button, IconButton } from "../../components/ui";
+import { RubberSegment } from "../../components/reactbits";
+import { getSetting, setSetting } from "../../lib/settings";
+import { toDateKey } from "../../lib/dates";
+import { listTodos, onTodosChanged, setTodoDone, updateTodo, type Todo } from "../todos/repo";
+import { listSubjects, type Subject } from "../todos/subjects";
+import { createEvent, deleteEvent, listEvents, onEventsChanged, restoreEvent, updateEvent, type CalEvent } from "./events";
+import { HOUR_H, MIN_MS, monthGrid, nextHalfHour, onDay, rangeFor, rangeTitle, snap, step, atMinutes, type CalView } from "./calUtils";
+import { TimeGrid } from "./TimeGrid";
+import { MonthGrid } from "./MonthGrid";
+import { NO_SUBJECT, SidePanel } from "./SidePanel";
+import { EventModal, QuickEditor, type EditTarget } from "./EventEditor";
+import type { CalViewProps, Draft, TaskPreview } from "./shared";
+import s from "./Calendar.module.css";
+
+const VIEW_OPTIONS: { value: CalView; label: string }[] = [
+  { value: "day", label: "Day" }, { value: "week", label: "Week" }, { value: "month", label: "Month" },
+];
+
+interface Toast { id: number; message: string; undo?: () => void }
+interface TaskDrag { todo: Todo; x: number; y: number }
+
+const isTyping = (el: EventTarget | null) => {
+  const t = el as HTMLElement | null;
+  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || !!t.closest?.("[role=spinbutton]"));
+};
 
 export function CalendarPage() {
-  return <Page title="Calendar" />;
+  const reduce = useReducedMotion();
+  const [view, setViewState] = useState<CalView>("week");
+  const [anchor, setAnchor] = useState(() => new Date());
+  const [miniMonth, setMiniMonth] = useState(() => startOfMonth(new Date()));
+  const [sideOpen, setSideOpenState] = useState(true);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+
+  const [events, setEvents] = useState<CalEvent[]>([]);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+
+  const [taskDrag, setTaskDrag] = useState<TaskDrag | null>(null);
+  const [taskPreview, setTaskPreview] = useState<TaskPreview | null>(null);
+  const [dropDateKey, setDropDateKey] = useState<string | null>(null);
+
+  // ---- persisted settings ----
+  useEffect(() => {
+    void (async () => {
+      const [v, side, hid] = await Promise.all([
+        getSetting<CalView>("calendar.view", "week"),
+        getSetting<boolean>("calendar.sidebar", true),
+        getSetting<string[]>("calendar.hiddenSubjects", []),
+      ]);
+      if (v === "day" || v === "week" || v === "month") setViewState(v);
+      setSideOpenState(side !== false);
+      setHidden(new Set(Array.isArray(hid) ? hid : []));
+    })().catch(() => {});
+  }, []);
+  const setView = useCallback((v: CalView) => { setViewState(v); void setSetting("calendar.view", v).catch(() => {}); }, []);
+  const setSideOpen = (v: boolean) => { setSideOpenState(v); void setSetting("calendar.sidebar", v).catch(() => {}); };
+  const toggleSubject = (id: string) => {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      void setSetting("calendar.hiddenSubjects", [...next]).catch(() => {});
+      return next;
+    });
+  };
+
+  // Keep the mini month on the anchor's month when navigating.
+  useEffect(() => { setMiniMonth(startOfMonth(anchor)); }, [anchor]);
+
+  // ---- data: only the visible ranges (main grid + mini month) ----
+  const range = useMemo(() => rangeFor(view, anchor), [view, anchor]);
+  const mini = useMemo(() => monthGrid(miniMonth), [miniMonth]);
+  const loadFrom = Math.min(range.from.getTime(), mini.from.getTime());
+  const loadTo = Math.max(range.to.getTime(), mini.to.getTime());
+
+  const evSeq = useRef(0);
+  useEffect(() => {
+    const load = async () => {
+      const mine = ++evSeq.current;
+      try {
+        const rows = await listEvents(loadFrom, loadTo);
+        if (mine === evSeq.current) setEvents(rows);
+      } catch { /* db not ready */ }
+    };
+    void load();
+    return onEventsChanged(() => void load());
+  }, [loadFrom, loadTo]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const [t, sub] = await Promise.all([listTodos(), listSubjects()]);
+        if (alive) { setTodos(t); setSubjects(sub); }
+      } catch { /* db not ready */ }
+    };
+    void load();
+    const off = onTodosChanged(() => void load());
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => { alive = false; off(); window.removeEventListener("focus", onFocus); };
+  }, []);
+
+  const subjectById = useMemo(() => Object.fromEntries(subjects.map((x) => [x.id, x])), [subjects]);
+  const todoById = useMemo(() => Object.fromEntries(todos.map((t) => [t.id, t])), [todos]);
+  const shownSubject = useCallback((id: string | null) => !hidden.has(id && subjectById[id] ? id : NO_SUBJECT), [hidden, subjectById]);
+
+  const visibleEvents = useMemo(() => events.filter((ev) => shownSubject(ev.subject_id)), [events, shownSubject]);
+  const dueTasks = useMemo(() => todos.filter((t) => t.due_date && shownSubject(t.subject_id)), [todos, shownSubject]);
+  const unscheduled = useMemo(
+    () => todos.filter((t) => !t.parent_id && !t.done && !t.due_date && shownSubject(t.subject_id))
+      .sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order),
+    [todos, shownSubject]);
+
+  const dotKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const d of mini.days) if (visibleEvents.some((ev) => onDay(ev, d))) keys.add(toDateKey(d));
+    for (const t of dueTasks) if (!t.done && t.due_date) keys.add(t.due_date);
+    return keys;
+  }, [mini, visibleEvents, dueTasks]);
+
+  // ---- toast ----
+  const showToast = useCallback((message: string, undo?: () => void) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ id: Date.now(), message, undo });
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  // ---- mutations ----
+  const changeTime = useCallback((ev: CalEvent, start: number, end: number) => {
+    setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, start_at: start, end_at: end } : e)));
+    void updateEvent(ev.id, { start_at: start, end_at: end });
+    if (ev.todo_id && !isSameDay(start, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(start)) });
+  }, []);
+
+  const removeEvent = useCallback((ev: CalEvent) => {
+    setEvents((prev) => prev.filter((e) => e.id !== ev.id));
+    setSelectedId((id) => (id === ev.id ? null : id));
+    setEditTarget(null);
+    void deleteEvent(ev.id);
+    showToast(`Deleted “${ev.title || "(No title)"}”`, () => void restoreEvent(ev.id));
+  }, [showToast]);
+
+  const saveDraft = async (d: Draft) => {
+    setDraft(null);
+    const ev = await createEvent({
+      title: d.title ?? "", start_at: d.start_at, end_at: d.end_at, all_day: d.all_day, subject_id: d.subject_id ?? null, todo_id: d.todo_id ?? null,
+    });
+    setSelectedId(ev.id);
+  };
+
+  const saveModal: Parameters<typeof EventModal>[0]["onSave"] = async (target, patch) => {
+    setEditTarget(null);
+    if (target.kind === "new") {
+      const ev = await createEvent({ ...patch, todo_id: target.draft.todo_id ?? null });
+      setSelectedId(ev.id);
+    } else {
+      const ev = target.event;
+      setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...patch } : e)));
+      await updateEvent(ev.id, patch);
+      if (ev.todo_id && !isSameDay(patch.start_at, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
+    }
+  };
+
+  const toggleTask = useCallback((t: Todo) => {
+    setTodos((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !t.done } : x)));
+    void setTodoDone(t.id, !t.done);
+  }, []);
+
+  // ---- navigation ----
+  const goToday = useCallback(() => setAnchor(new Date()), []);
+  const go = useCallback((dir: 1 | -1) => setAnchor((a) => step(view, a, dir)), [view]);
+  const pickDay = useCallback((d: Date) => { setAnchor(d); setView("day"); }, [setView]);
+  const jumpTo = (d: Date) => setAnchor(d);
+
+  const newEventAtNextHalfHour = useCallback(() => {
+    const start = nextHalfHour();
+    setAnchor(new Date(start));
+    setSelectedId(null);
+    setDraft({ start_at: start, end_at: start + 60 * MIN_MS, all_day: false });
+  }, []);
+
+  // ---- keyboard ----
+  const kb = useRef({ draft, selectedId, events, go, goToday, setView, newEventAtNextHalfHour, removeEvent });
+  kb.current = { draft, selectedId, events, go, goToday, setView, newEventAtNextHalfHour, removeEvent };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return; // the modal handles its own keys (Esc closes it)
+      const k = kb.current;
+      if (e.key === "Escape") {
+        if (k.draft) setDraft(null); else if (k.selectedId) setSelectedId(null); else return;
+        e.preventDefault();
+        return;
+      }
+      if (isTyping(e.target)) return;
+      switch (e.key) {
+        case "t": case "T": k.goToday(); break;
+        case "ArrowLeft": k.go(-1); break;
+        case "ArrowRight": k.go(1); break;
+        case "d": case "D": k.setView("day"); break;
+        case "w": case "W": k.setView("week"); break;
+        case "m": case "M": k.setView("month"); break;
+        case "n": case "N": k.newEventAtNextHalfHour(); break;
+        case "Delete": case "Backspace": {
+          const ev = k.events.find((x) => x.id === k.selectedId);
+          if (!ev) return;
+          k.removeEvent(ev);
+          break;
+        }
+        default: return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // ---- drag an unscheduled task onto the calendar (pointer-based: HTML5 DnD is unreliable in WebView2) ----
+  const onTaskPointerDown = (todo: Todo, e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY;
+    let active = false;
+    let target: { kind: "time"; start: number } | { kind: "date"; key: string } | null = null;
+
+    const move = (ev: PointerEvent) => {
+      if (!active && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
+      active = true;
+      setTaskDrag({ todo, x: ev.clientX, y: ev.clientY });
+      const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const col = el?.closest<HTMLElement>("[data-cal-col]");
+      const cell = el?.closest<HTMLElement>("[data-cal-date]");
+      if (col) {
+        const r = col.getBoundingClientRect();
+        const min = Math.min(23 * 60, Math.max(0, snap(((ev.clientY - r.top) / HOUR_H) * 60 - 30)));
+        const start = atMinutes(new Date(Number(col.dataset.calCol)), min);
+        target = { kind: "time", start };
+        setTaskPreview({ start_at: start, end_at: start + 60 * MIN_MS, title: todo.title });
+        setDropDateKey(null);
+      } else if (cell?.dataset.calDate) {
+        target = { kind: "date", key: cell.dataset.calDate };
+        setTaskPreview(null);
+        setDropDateKey(cell.dataset.calDate);
+      } else {
+        target = null;
+        setTaskPreview(null);
+        setDropDateKey(null);
+      }
+    };
+    const end = (commit: boolean) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", esc, true);
+      setTaskDrag(null);
+      setTaskPreview(null);
+      setDropDateKey(null);
+      const t = target;
+      if (!commit || !active || !t) return;
+      if (t.kind === "time") {
+        void (async () => {
+          const ev = await createEvent({
+            title: todo.title, start_at: t.start, end_at: t.start + 60 * MIN_MS, todo_id: todo.id, subject_id: todo.subject_id,
+          });
+          await updateTodo(todo.id, { due_date: toDateKey(new Date(t.start)) });
+          setSelectedId(ev.id);
+        })();
+      } else {
+        void updateTodo(todo.id, { due_date: t.key });
+      }
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); end(false); } };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", esc, true);
+  };
+
+  const viewProps: CalViewProps = {
+    days: range.days,
+    events: visibleEvents,
+    tasks: dueTasks,
+    subjectById,
+    todoById,
+    selectedId,
+    draft,
+    taskPreview,
+    dropDateKey,
+    onSelect: setSelectedId,
+    onOpen: (ev) => { setDraft(null); setSelectedId(ev.id); setEditTarget({ kind: "edit", event: ev }); },
+    onDraft: setDraft,
+    onChangeTime: changeTime,
+    onToggleTask: toggleTask,
+    onPickDay: pickDay,
+  };
+
+  const closeDraft = useCallback(() => setDraft(null), []);
+  const todayVisible = range.days.some((d) => isSameDay(d, new Date())) && (view !== "month" || isSameDay(startOfMonth(anchor), startOfMonth(new Date())));
+
+  return (
+    <div className={s.root} data-task-drag={taskDrag ? "" : undefined}>
+      {sideOpen && (
+        <SidePanel
+          miniMonth={miniMonth}
+          onMiniMonth={setMiniMonth}
+          activeDays={view === "month" ? [] : range.days}
+          dotKeys={dotKeys}
+          onPickDay={jumpTo}
+          subjects={subjects}
+          hidden={hidden}
+          onToggleSubject={toggleSubject}
+          unscheduled={unscheduled}
+          subjectById={subjectById}
+          onTaskPointerDown={onTaskPointerDown}
+          draggingTaskId={taskDrag?.todo.id ?? null}
+        />
+      )}
+
+      <section className={s.main}>
+        <header className={s.header}>
+          <IconButton label={sideOpen ? "Hide side panel" : "Show side panel"} onClick={() => setSideOpen(!sideOpen)}>
+            {sideOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
+          </IconButton>
+          <Button size="sm" onClick={goToday} disabled={todayVisible} title="Today (T)">Today</Button>
+          <div className={s.navArrows}>
+            <IconButton label="Previous (←)" onClick={() => go(-1)}><ChevronLeft size={17} /></IconButton>
+            <IconButton label="Next (→)" onClick={() => go(1)}><ChevronRight size={17} /></IconButton>
+          </div>
+          <h1 className={s.rangeTitle}>{rangeTitle(view, anchor)}</h1>
+          <span className={s.grow} />
+          <IconButton label="New event (N)" onClick={newEventAtNextHalfHour}><Plus size={17} /></IconButton>
+          <RubberSegment options={VIEW_OPTIONS} value={view} onChange={setView} size="sm" label="Calendar view" />
+        </header>
+
+        <div className={s.body}>
+          {view === "month"
+            ? <MonthGrid {...viewProps} month={startOfMonth(anchor)} />
+            : <TimeGrid key={view} {...viewProps} />}
+        </div>
+      </section>
+
+      {draft && (
+        <QuickEditor draft={draft} subjects={subjects} onChange={setDraft} onSave={saveDraft} onClose={closeDraft}
+          onMore={(d) => { setDraft(null); setEditTarget({ kind: "new", draft: d }); }} />
+      )}
+
+      <EventModal target={editTarget} subjects={subjects} todoById={todoById}
+        onClose={() => setEditTarget(null)} onSave={saveModal} onDelete={removeEvent} />
+
+      {taskDrag && (
+        <div className={s.dragGhost} style={{ left: taskDrag.x + 12, top: taskDrag.y + 8 }} aria-hidden>
+          {taskDrag.todo.title}
+        </div>
+      )}
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div key={toast.id} className={s.toast} role="status"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}>
+            <span>{toast.message}</span>
+            {toast.undo && (
+              <button type="button" className={s.toastUndo}
+                onClick={() => { toast.undo?.(); setToast(null); window.clearTimeout(toastTimer.current); }}>Undo</button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
 }

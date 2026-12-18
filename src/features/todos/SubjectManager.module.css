@@ -1,0 +1,75 @@
+.list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.empty { color: var(--muted); font-size: var(--text-sm); padding: var(--space-2) 0; }
+
+.row { position: relative; border-radius: var(--radius-sm); background: var(--bg); }
+.row:hover { background: var(--surface); }
+.dragging { z-index: 1; background: var(--surface); box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.35); }
+.rowMain { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-1); }
+
+.handle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.handle:hover { color: var(--fg); }
+.dragging .handle { cursor: grabbing; }
+
+.dotBtn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+.dotBtn:hover, .dotBtn[aria-expanded="true"] { border-color: var(--line); }
+.bigDot { width: 12px; height: 12px; }
+
+.name {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  outline: none;
+  font-weight: 500;
+}
+.name:hover { border-color: var(--line); }
+.name:focus { border-color: var(--fg); background: var(--bg); }
+
+.del { flex: none; }
+.pickRow { padding: 0 var(--space-1) var(--space-2) 56px; }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+}
+.swatch > span { width: 12px; height: 12px; }
+.swatch:hover { border-color: var(--line); }
+.swatchOn { border-color: var(--fg); }
+
+.add { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.addRow { display: flex; align-items: center; gap: var(--space-2); }
+.addIcon { flex: none; color: var(--muted); }
+.add .swatches { padding-left: 23px; }

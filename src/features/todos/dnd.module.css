@@ -1,0 +1,43 @@
+.sortable { border-radius: var(--radius-sm); outline: none; touch-action: manipulation; }
+.sortable:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+/* The in-place card while its overlay is being dragged. */
+.ghost { opacity: 0.35; }
+.ghost > * { border: 1px dashed var(--muted); background: transparent; }
+
+.over { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+
+.addBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+/* Quiet until the cell is hovered or the button focused. */
+:hover > .addBtn, .addBtn:focus-visible { opacity: 1; }
+.addBtn:hover { border-color: var(--line); color: var(--fg); }
+.addFooter { justify-content: flex-start; padding: 0 var(--space-2); height: 32px; opacity: 1; font-size: var(--text-sm); }
+
+.addInput {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--fg);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: var(--text-sm);
+  outline: none;
+}
+.addInput::placeholder { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .addBtn { transition: none; }
+}

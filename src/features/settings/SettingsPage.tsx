@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { Button, Page, cx } from "../../components/ui";
+import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WheelPicker } from "../../components/reactbits";
 import { useTheme, type ThemePref } from "../../app/theme";
 import { SoundLibrary } from "../alarms/SoundLibrary";
@@ -19,9 +19,12 @@ const BLOCKER_OPTIONS: { value: BlockerMode; label: string }[] = [
 ];
 const DURATION_ITEMS: Record<FocusPhase, number[]> = {
   focus: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 75, 90, 120],
-  short: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20],
-  long: [5, 10, 15, 20, 25, 30, 45, 60],
+  // Breaks pick in 5-minute steps: 5, 10, … 60.
+  short: Array.from({ length: 12 }, (_, i) => (i + 1) * 5),
+  long: Array.from({ length: 12 }, (_, i) => (i + 1) * 5),
 };
+const MIN_MINUTES = 1;
+const MAX_MINUTES = 180;
 const LONG_EVERY_ITEMS = [2, 3, 4, 5, 6, 7, 8];
 
 /** Ensure the current value is selectable even if it was set elsewhere (e.g. the Focus quick-edit). */
@@ -42,8 +45,9 @@ export function SettingsPage() {
       <Section title="Focus">
         {(["focus", "short", "long"] as const).map((p) => (
           <Row key={p} label={p === "focus" ? "Focus length" : p === "short" ? "Short break" : "Long break"}>
-            <WheelPicker items={withValue(DURATION_ITEMS[p], f.durations[p])} value={f.durations[p]} suffix="min"
-              onChange={(v) => f.setDurations({ ...f.durations, [p]: v })} />
+            <DurationControl items={DURATION_ITEMS[p]} value={f.durations[p]}
+              label={p === "focus" ? "Focus length" : p === "short" ? "Short break length" : "Long break length"}
+              onChange={(v) => f.setPhaseMinutes(p, v)} />
           </Row>
         ))}
         <Row label="Long break every" hint="Focus sessions before a long break.">
@@ -83,6 +87,46 @@ export function SettingsPage() {
         </div>
       </Section>
     </Page>
+  );
+}
+
+/** Wheel of presets plus a "Custom…" number field (1–180). Custom values join the wheel. */
+function DurationControl({ items, value, onChange, label }: { items: number[]; value: number; onChange: (v: number) => void; label: string }) {
+  const [custom, setCustom] = useState<string | null>(null);
+  const [extras, setExtras] = useState<number[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (custom !== null) inputRef.current?.select(); }, [custom !== null]);
+
+  const wheelItems = withValue(Array.from(new Set([...items, ...extras])).sort((a, b) => a - b), value);
+  const n = custom === null ? NaN : parseInt(custom, 10);
+  const valid = Number.isFinite(n) && n >= MIN_MINUTES && n <= MAX_MINUTES;
+  const apply = () => {
+    if (!valid) return;
+    if (!items.includes(n)) setExtras((x) => (x.includes(n) ? x : [...x, n]));
+    if (n !== value) onChange(n);
+    setCustom(null);
+  };
+
+  return (
+    <div className={s.duration}>
+      {custom !== null ? (
+        <form className={s.customForm} onSubmit={(e) => { e.preventDefault(); apply(); }}>
+          <Input ref={inputRef} type="number" min={MIN_MINUTES} max={MAX_MINUTES} step={1} inputMode="numeric" autoFocus
+            className={s.customInput} value={custom} aria-label={`${label}, custom minutes (${MIN_MINUTES}–${MAX_MINUTES})`}
+            aria-invalid={custom !== "" && !valid ? true : undefined}
+            onChange={(e) => setCustom(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setCustom(null); } }} />
+          <span className={s.customUnit}>min</span>
+          <Button size="sm" variant="primary" type="submit" disabled={!valid}>Set</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => setCustom(null)}>Cancel</Button>
+        </form>
+      ) : (
+        <>
+          <WheelPicker items={wheelItems} value={value} suffix="min" label={label} onChange={onChange} />
+          <Button size="sm" variant="ghost" type="button" onClick={() => setCustom(String(value))}>Custom…</Button>
+        </>
+      )}
+    </div>
   );
 }
 

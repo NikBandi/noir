@@ -14,4 +14,8 @@ export interface ViewProps {
   onOpen: (id: string) => void;
   /** Subject currently filtered to (new tasks default to it), or null for All. */
   subjectFilter: string | null;
+  /** Top-level tasks completed in the last 7 days, after the same subject/tag filters (Done columns). */
+  recentDone?: Todo[];
+  /** Tag ids currently filtered to (new tasks get them, so they stay visible). Empty when tags are off. */
+  tagFilter?: string[];
 }

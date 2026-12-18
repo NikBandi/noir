@@ -1,6 +1,121 @@
-/** STUB — see the owning agent's brief. */
-import type { ViewProps } from "./types";
+/**
+ * Kanban 3: regroupable board. Group by Stage (To do / In progress / Done 7 days), Subject or Priority.
+ * Dropping a card into a column sets that field; cards reorder within a column.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DndContext, DragOverlay } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { ColorDot } from "../../../components/ui";
+import { RubberSegment } from "../../../components/reactbits";
+import { getSetting, setSetting } from "../../../lib/settings";
+import { STAGES, updateTodo, type Priority, type Stage, type Todo, type TodoInput } from "../repo";
+import { PriorityBars, TaskCard } from "../TaskCard";
+import {
+  byManualOrder, commitMove, createFromText, DropZone, InlineAdd, SortableTaskCard, useById, useKanbanDnd,
+  type Columns, type MoveResult,
+} from "../dnd";
+import type { GroupBy, ViewProps } from "./types";
+import s from "./Kanban.module.css";
 
-export function BoardView({ tasks }: ViewProps) {
-  return <div>Board: {tasks.length} tasks</div>;
+const NONE = "none";
+const GROUPS: { value: GroupBy; label: string }[] = [
+  { value: "stage", label: "Stage" }, { value: "subject", label: "Subject" }, { value: "priority", label: "Priority" },
+];
+const PRIORITY_COLS: { value: Priority; label: string }[] = [
+  { value: 1, label: "P1 · High" }, { value: 2, label: "P2 · Normal" }, { value: 3, label: "P3 · Low" },
+];
+
+interface Column { key: string; label: string; color?: string | null; priority?: Priority }
+
+export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recentDone = [], tagFilter = [] }: ViewProps) {
+  const [groupBy, setGroupBy] = useState<GroupBy>("stage");
+  useEffect(() => { void getSetting<GroupBy>("todos.groupBy", "stage").then((g) => { if (GROUPS.some((x) => x.value === g)) setGroupBy(g); }); }, []);
+  const changeGroup = (g: GroupBy) => { setGroupBy(g); void setSetting("todos.groupBy", g); };
+
+  // Done column only exists when grouping by stage.
+  const shown = useMemo(() => (groupBy === "stage" ? [...tasks, ...recentDone] : tasks), [groupBy, tasks, recentDone]);
+  const byId = useById(shown);
+
+  const cols: Column[] = useMemo(() => {
+    if (groupBy === "stage") return STAGES.map((st) => ({ key: st.value, label: st.value === "done" ? "Done · 7 days" : st.label }));
+    if (groupBy === "priority") return PRIORITY_COLS.map((p) => ({ key: String(p.value), label: p.label, priority: p.value }));
+    const subs = subjectFilter ? data.subjects.filter((x) => x.id === subjectFilter) : data.subjects;
+    const out: Column[] = subs.map((x) => ({ key: x.id, label: x.name, color: x.color }));
+    if (!out.length || shown.some((t) => !t.subject_id || !data.subjectById[t.subject_id])) out.push({ key: NONE, label: "No subject", color: null });
+    return out;
+  }, [groupBy, data.subjects, data.subjectById, subjectFilter, shown]);
+
+  const keyOf = useCallback((t: Todo): string => {
+    if (groupBy === "stage") return t.stage;
+    if (groupBy === "priority") return String(t.priority);
+    return t.subject_id && data.subjectById[t.subject_id] ? t.subject_id : NONE;
+  }, [groupBy, data.subjectById]);
+
+  const base: Columns = useMemo(() => {
+    const out: Columns = Object.fromEntries(cols.map((c) => [c.key, [] as string[]]));
+    for (const t of [...shown].sort(byManualOrder)) out[keyOf(t)]?.push(t.id);
+    return out;
+  }, [cols, shown, keyOf]);
+
+  const commit = useCallback(async (r: MoveResult) => {
+    const t = byId[r.id];
+    let patch: Promise<void> | null = null;
+    if (t && r.from !== r.to) {
+      if (groupBy === "stage") patch = updateTodo(r.id, { stage: r.to as Stage });
+      else if (groupBy === "priority") patch = updateTodo(r.id, { priority: Number(r.to) as Priority });
+      else patch = updateTodo(r.id, { subject_id: r.to === NONE ? null : r.to });
+    }
+    await commitMove(r, byId, patch);
+  }, [byId, groupBy]);
+
+  const { columns, activeId, contextProps, dropAnimation } = useKanbanDnd(base, commit, data.reload);
+  const active = activeId ? byId[activeId] : null;
+
+  const inputFor = (key: string): Omit<TodoInput, "title" | "tagIds"> => {
+    if (groupBy === "stage") return { stage: key as Stage, subjectId: subjectFilter };
+    if (groupBy === "priority") return { priority: Number(key) as Priority, subjectId: subjectFilter };
+    return { subjectId: key === NONE ? null : key };
+  };
+
+  return (
+    <DndContext {...contextProps}>
+      <div className={s.boardWrap}>
+        <div className={s.boardBar}>
+          <span className={s.hint}>Drop a card in a column to set its {groupBy}</span>
+          <RubberSegment size="sm" label="Group by" value={groupBy} onChange={changeGroup} options={GROUPS} />
+        </div>
+        <div className={s.boardScroll}>
+          <div className={s.board} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(260px, 1fr))` }}>
+            {cols.map((c) => {
+              const ids = columns[c.key] ?? [];
+              return (
+                <section key={c.key} className={s.column} aria-label={c.label}>
+                  <header className={s.colHead}>
+                    {c.priority ? <PriorityBars priority={c.priority} /> : c.color !== undefined && (c.color ? <ColorDot color={c.color} /> : <span className={s.noDot} />)}
+                    <span className={s.colName}>{c.label}</span>
+                    <span className={s.count}>{ids.length}</span>
+                  </header>
+                  <DropZone id={c.key} className={s.colBody} label={c.label}>
+                    <SortableContext id={c.key} items={ids} strategy={verticalListSortingStrategy}>
+                      {ids.map((tid) => byId[tid] && (
+                        <SortableTaskCard key={tid} task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen}
+                          hideSubject={groupBy === "subject"} />
+                      ))}
+                    </SortableContext>
+                    {ids.length === 0 && <div className={s.emptyCol}>No tasks</div>}
+                  </DropZone>
+                  <div className={s.colFoot}>
+                    <InlineAdd variant="footer" label="Add task" onCreate={(title) => createFromText(title, inputFor(c.key), tagFilter)} />
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <DragOverlay dropAnimation={dropAnimation}>
+        {active ? <TaskCard task={active} data={data} showTags={showTags} onOpen={() => {}} hideSubject={groupBy === "subject"} dragging focusable={false} /> : null}
+      </DragOverlay>
+    </DndContext>
+  );
 }

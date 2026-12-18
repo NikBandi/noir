@@ -1,108 +1,107 @@
-.add {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: 44px;
-  padding: 0 var(--space-3);
-  border-bottom: 1px solid var(--line);
-  transition: border-color var(--dur-fast);
-}
-.add:focus-within { border-color: var(--fg); }
-.addIcon { flex: none; color: var(--muted); }
-.add:focus-within .addIcon { color: var(--fg); }
-.addInput, .subAddInput {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  outline: none;
-  padding: 0;
-}
-.addInput { font-size: var(--text-lg); }
-.addInput::placeholder, .subAddInput::placeholder { color: var(--muted); }
-.kbd {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--muted);
-}
-.add:focus-within .kbd { visibility: hidden; }
-
-.toolbar { display: flex; align-items: center; justify-content: flex-start; margin: var(--space-4) 0 var(--space-3); }
-
-/* Room on the left for the hover drag grip. */
-.list { margin-left: -4px; padding-left: 4px; padding-bottom: var(--space-8); }
-.group { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
-.item { position: relative; background: var(--bg); border-radius: var(--radius-sm); outline: none; }
-.kids { overflow: hidden; }
-.selected { background: var(--surface); box-shadow: inset 2px 0 0 var(--fg); }
-
-.subAdd {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 34px;
-  padding-left: calc(var(--space-6) + var(--space-2));
-}
-
-.toasts {
-  position: fixed;
-  left: calc(50% + var(--sidebar-w) / 2);
-  bottom: var(--space-5);
-  translate: -50% 0;
-  z-index: 30;
+.page {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  pointer-events: none;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) 0;
+  min-width: 0;
 }
-.toast {
-  pointer-events: auto;
+
+/* ---- header ---------------------------------------------------------------------------------- */
+
+.header { display: flex; align-items: center; gap: var(--space-5); min-width: 0; }
+.title { margin: 0; font-size: var(--text-2xl); font-weight: 700; letter-spacing: -0.02em; flex: none; }
+.subjects {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  max-width: min(520px, 80vw);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-radius: var(--radius);
-  background: var(--inverse-bg);
-  color: var(--inverse-fg);
-  font-size: var(--text-sm);
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.4);
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
 }
-.toastMsg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toastMsg b { font-weight: 600; }
-.toastAction {
+.viewSwitch { flex: none; margin-left: auto; }
+
+.pill {
   flex: none;
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--inverse-fg);
-  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: transparent;
-  font-weight: 600;
-  color: inherit;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--strong-muted);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
 }
-.toastAction:hover { background: var(--inverse-fg); color: var(--inverse-bg); }
-.toastClose {
+.pill:hover { background: var(--surface); color: var(--fg); }
+.pillOn, .pillOn:hover { background: var(--inverse-bg); color: var(--inverse-fg); }
+.pillCount { font-family: var(--font-mono); font-size: 11px; opacity: 0.6; }
+.manage { color: var(--muted); border-color: var(--line); border-style: dashed; }
+
+/* ---- toolbar --------------------------------------------------------------------------------- */
+
+.toolbar { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.tagSlot { flex: 1; min-width: 0; }
+
+.tagBar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px 2px; }
+.tagEmpty { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.tagBtn {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
+  display: inline-flex;
   padding: 0;
   border: 0;
+  border-radius: 6px;
+  background: transparent;
+  opacity: 0.75;
+  transition: opacity var(--dur-fast), box-shadow var(--dur-fast);
+}
+.tagBtn:hover { opacity: 1; }
+.tagOn { opacity: 1; box-shadow: 0 0 0 1.5px var(--fg); }
+.tagCount { margin-left: 3px; font-family: var(--font-mono); font-size: 10px; opacity: 0.7; }
+.tagClear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.tagClear:hover { color: var(--fg); background: var(--surface); }
+
+.tagsToggle {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: inherit;
-  opacity: 0.6;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  transition: border-color var(--dur-fast), color var(--dur-fast);
 }
-.toastClose:hover { opacity: 1; }
+.tagsToggle:hover { border-color: var(--fg); color: var(--fg); }
+.tagsToggleOn { color: var(--fg); }
+.toggleState { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+
+/* ---- body ------------------------------------------------------------------------------------ */
+
+.main { flex: 1; min-height: 0; display: flex; gap: var(--space-4); }
+.viewArea { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 
 @media (prefers-reduced-motion: reduce) {
-  .add, .toastAction { transition: none; }
+  .pill, .tagBtn, .tagsToggle { transition: none; }
 }

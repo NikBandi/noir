@@ -1,15 +1,83 @@
-.sidebar { width: var(--sidebar-w); flex: none; height: 100%; border-right: 1px solid var(--line);
+.sidebar { width: var(--sidebar-w); flex: none; height: 100%; border-right: 1px solid var(--line); overflow: hidden;
   display: flex; flex-direction: column; padding: var(--space-5) var(--space-3) var(--space-4); }
-.brand { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.35em; font-size: var(--text-lg); padding: 0 var(--space-3); margin-bottom: var(--space-6); }
-.nav { display: flex; flex-direction: column; gap: 2px; }
-.item { display: flex; align-items: center; gap: var(--space-3); height: 34px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm);
-  background: transparent; text-align: left; color: var(--strong-muted); transition: background var(--dur-fast), color var(--dur-fast); }
+.ready { transition: width var(--dur) var(--ease-out), padding var(--dur) var(--ease-out); }
+.collapsed { width: 60px; padding-left: var(--space-2); padding-right: var(--space-2); }
+
+/* ---- brand + collapse toggle ---- */
+.brandRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: 0 0 0 var(--space-3); margin-bottom: var(--space-6); min-height: 28px; }
+.collapsed .brandRow { flex-direction: column; padding: 0; gap: var(--space-3); margin-bottom: var(--space-5); }
+.brand { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.35em; font-size: var(--text-lg); white-space: nowrap; }
+.collapsed .brand { letter-spacing: 0; }
+.collapseBtn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast); }
+.collapseBtn:hover { background: var(--surface); color: var(--fg); }
+
+/* ---- tooltip trigger wrapper: let the wrapped button fill its row ---- */
+.tip { display: flex; }
+.tip > .item, .tip > .lockIn, .tip > .showHidden { flex: 1; min-width: 0; }
+
+/* ---- nav ---- */
+.nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.li { position: relative; list-style: none; border-radius: var(--radius-sm); background: var(--bg); }
+
+.item { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 34px; padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--strong-muted);
+  white-space: nowrap; overflow: hidden; transition: background var(--dur-fast), color var(--dur-fast), padding var(--dur) var(--ease-out); }
 .item svg { width: 16px; height: 16px; flex: none; }
 .item:hover { background: var(--surface); color: var(--fg); }
 .active, .active:hover { background: var(--fg); color: var(--bg); font-weight: 600; }
+.collapsed .item { padding: 0 14px; }
+
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-fast); }
+.collapsed .label { opacity: 0; pointer-events: none; }
+
+/* Subtle grip: only on hover, only in the expanded sidebar. */
+.grip { display: inline-flex; flex: none; margin-right: -6px; opacity: 0; color: currentColor; cursor: grab; transition: opacity var(--dur-fast); }
+.grip svg { width: 14px; height: 14px; }
+.li:hover .grip { opacity: 0.45; }
+.collapsed .grip { display: none; }
+.li:active .grip { cursor: grabbing; }
+
+/* ---- hidden items ---- */
+.hiddenBox { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-3); }
+.showHidden { position: relative; display: flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: var(--text-xs);
+  white-space: nowrap; overflow: hidden; transition: background var(--dur-fast), color var(--dur-fast); }
+.showHidden svg { width: 14px; height: 14px; flex: none; }
+.showHidden:hover { background: var(--surface); color: var(--fg); }
+.collapsed .showHidden { padding: 0 15px; }
+.badge { position: absolute; top: 2px; right: 8px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px;
+  background: var(--fg); color: var(--bg); font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; }
+.hiddenItem { color: var(--muted); }
+.restore { display: inline-flex; flex: none; opacity: 0; transition: opacity var(--dur-fast); }
+.restore svg { width: 14px; height: 14px; }
+.hiddenItem:hover .restore { opacity: 0.7; }
+.collapsed .restore { display: none; }
+.showAll { align-self: flex-start; margin-left: var(--space-3); padding: 2px 0; border: 0; background: transparent; color: var(--muted);
+  font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 2px; }
+.showAll:hover { color: var(--fg); }
+
+/* ---- footer ---- */
 .spacer { flex: 1; }
 .divider { height: 1px; background: var(--line); margin: var(--space-3) var(--space-2); }
+.collapsed .divider { margin: var(--space-3) var(--space-1); }
 .lockIn { margin: var(--space-3) var(--space-2) 0; height: 44px; border: 0; border-radius: var(--radius); background: var(--fg); color: var(--bg);
-  font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: var(--space-2); transition: transform var(--dur-fast); }
+  font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  white-space: nowrap; overflow: hidden; transition: transform var(--dur-fast), margin var(--dur) var(--ease-out); }
 .lockIn:active { transform: scale(0.97); }
+.collapsed .lockIn { margin: var(--space-3) 0 0; padding: 0; }
 .timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.collapsed .timer { font-size: 11px; letter-spacing: -0.02em; }
+
+/* ---- context menu ---- */
+.menu { position: fixed; z-index: 1000; min-width: 160px; padding: var(--space-1); border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--bg); box-shadow: 0 8px 24px -8px rgb(0 0 0 / 25%); }
+.menuItem { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 30px; padding: 0 var(--space-2);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); text-align: left; font-size: var(--text-sm); }
+.menuItem:hover, .menuItem:focus-visible { background: var(--surface); outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ready, .item, .label, .grip, .lockIn, .restore, .collapseBtn, .showHidden { transition: none; }
+}

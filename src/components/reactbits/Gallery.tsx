@@ -7,6 +7,9 @@ import { TimeWheel, WheelPicker, type TimeValue } from "./TimeWheel";
 import { BellToggle } from "./BellToggle";
 import { HoldButton } from "./HoldButton";
 import { RubberSegment } from "./RubberSegment";
+import { SwipeRow } from "./SwipeRow";
+import { WarmTooltip, WarmTooltipGroup } from "./WarmTooltip";
+import { Archive, Bold, CalendarClock, Italic, Link2, Strikethrough, Underline } from "lucide-react";
 import styles from "./Gallery.module.css";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -34,6 +37,8 @@ export function Gallery() {
   const [mode, setMode] = useState<"focus" | "short" | "long">("focus");
   const [view, setView] = useState<"day" | "week" | "month">("week");
   const [filter, setFilter] = useState<"all" | "today" | "upcoming" | "done">("all");
+  const [rows, setRows] = useState(["Write the weekly review", "Book dentist", "Reply to Sam", "Water the plants"]);
+  const [swipeLog, setSwipeLog] = useState("Drag a row left, or focus it and press ArrowLeft.");
 
   const toggleTheme = (t: "light" | "dark") => {
     setTheme(t);
@@ -121,6 +126,58 @@ export function Gallery() {
             { value: "done", label: "Done" },
           ]}
         />
+      </Section>
+
+      <Section title="Swipe Row" note={swipeLog}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, width: 380, maxWidth: "100%" }}>
+          {rows.map((title) => (
+            <SwipeRow
+              key={title}
+              label={title}
+              commitLabel="Release to complete"
+              onCommit={() => { setRows((r) => r.filter((t) => t !== title)); setSwipeLog(`Completed "${title}"`); }}
+              actions={[
+                { id: "complete", label: "Complete" },
+                { id: "snooze", label: "Tomorrow", icon: <CalendarClock size={18} />, onSelect: () => setSwipeLog(`Moved "${title}" to tomorrow`) },
+                { id: "archive", label: "Archive", icon: <Archive size={18} />, onSelect: () => setSwipeLog(`Archived "${title}"`) },
+              ]}
+            >
+              <span style={{ fontWeight: 500 }}>{title}</span>
+            </SwipeRow>
+          ))}
+          {rows.length === 0 && (
+            <button type="button" onClick={() => setRows(["Write the weekly review", "Book dentist", "Reply to Sam", "Water the plants"])}>
+              Reset rows
+            </button>
+          )}
+          <SwipeRow label="Disabled row" actions={[{ id: "complete", label: "Complete" }]} disabled>
+            <span>Disabled</span>
+          </SwipeRow>
+        </div>
+      </Section>
+
+      <Section title="Warm Tooltip" note="Hover one button and wait; then sweep across the others: they open instantly and the bubble glides.">
+        <WarmTooltipGroup>
+          {[
+            { label: "Bold", shortcut: "Ctrl+B", Icon: Bold },
+            { label: "Italic", shortcut: "Ctrl+I", Icon: Italic },
+            { label: "Underline", shortcut: "Ctrl+U", Icon: Underline },
+            { label: "Strikethrough", shortcut: "Ctrl+Shift+X", Icon: Strikethrough },
+            { label: "Insert link", shortcut: "Ctrl+K", Icon: Link2 },
+          ].map(({ label, shortcut, Icon }) => (
+            <WarmTooltip key={label} content={label} shortcut={shortcut}>
+              <button type="button" aria-label={label} style={{ width: 36, height: 36, display: "grid", placeItems: "center" }}>
+                <Icon size={16} />
+              </button>
+            </WarmTooltip>
+          ))}
+        </WarmTooltipGroup>
+        <WarmTooltip content="Standalone, side right" side="right">
+          <button type="button">Right</button>
+        </WarmTooltip>
+        <WarmTooltip content="Below, no arrow" side="bottom" arrow={false}>
+          <button type="button">Bottom</button>
+        </WarmTooltip>
       </Section>
     </div>
   );

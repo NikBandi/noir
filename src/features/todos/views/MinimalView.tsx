@@ -1,6 +1,119 @@
-/** STUB — see the owning agent's brief. */
+/**
+ * Minimal view: one clean centered column of Swipe Rows. A full swipe completes; the drawer offers
+ * Complete / Priority (cycles) / Delete (5 s undo). Tasks completed today sink under a divider.
+ * The list always ends with an empty row: type + Enter adds and keeps you there for the next one.
+ */
+import { useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Check, Flag, Trash2 } from "lucide-react";
+import { Checkbox, cx } from "../../../components/ui";
+import { SwipeRow } from "../../../components/reactbits";
+import { startOfDayMs, todayKey } from "../../../lib/dates";
+import { createTodo, deleteTodo, restoreTodos, setTodoDone, updateTodo, type Priority, type Todo } from "../repo";
+import { DueChip, TaskMeta, useUndoToast } from "../detailBits";
+import { PriorityBars } from "../TaskCard";
 import type { ViewProps } from "./types";
+import s from "./MinimalView.module.css";
 
-export function MinimalView({ tasks }: ViewProps) {
-  return <div>Minimal: {tasks.length} tasks</div>;
+const nextPriority = (p: Priority): Priority => (p === 3 ? 1 : ((p + 1) as Priority));
+
+export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, recentDone, tagFilter }: ViewProps) {
+  const reduce = useReducedMotion();
+  const today = todayKey();
+  const toast = useUndoToast(5000);
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const active = [...tasks].sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order);
+  const dayStart = startOfDayMs();
+  const doneToday = (recentDone ?? data.tasks.filter((t) => t.done && (!subjectFilter || t.subject_id === subjectFilter)))
+    .filter((t) => (t.done_at ?? 0) >= dayStart)
+    .sort((a, b) => (b.done_at ?? 0) - (a.done_at ?? 0));
+
+  const complete = (t: Todo) => void setTodoDone(t.id, true);
+  const remove = async (t: Todo) => {
+    const ids = await deleteTodo(t.id);
+    toast.show(`Deleted “${t.title}”`, () => void restoreTodos(ids));
+  };
+
+  const add = async () => {
+    const title = draft.trim();
+    if (!title) return;
+    setDraft("");
+    await createTodo({ title, subjectId: subjectFilter, tagIds: tagFilter?.length ? tagFilter : undefined });
+    inputRef.current?.focus();
+  };
+
+  const rowMotion = reduce
+    ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
+    : { layout: "position" as const, initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, height: 0 } };
+
+  return (
+    <div className={s.wrap}>
+      <ul className={s.list} aria-label="Tasks">
+        <AnimatePresence initial={false}>
+          {active.map((t) => (
+            <motion.li key={t.id} className={s.item} {...rowMotion} transition={{ duration: 0.2 }}>
+              <SwipeRow
+                label={t.title}
+                height={48}
+                commitLabel="Release to complete"
+                onCommit={() => complete(t)}
+                actions={[
+                  { id: "complete", label: "Complete", icon: <Check size={16} />, onSelect: () => complete(t) },
+                  { id: "priority", label: `P${nextPriority(t.priority)}`, icon: <Flag size={16} />, onSelect: () => void updateTodo(t.id, { priority: nextPriority(t.priority) }) },
+                  { id: "delete", label: "Delete", icon: <Trash2 size={16} />, onSelect: () => void remove(t) },
+                ]}
+              >
+                <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} />
+              </SwipeRow>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+
+        <li className={cx(s.item, s.addRow)}>
+          <span className={s.placeholderBox} aria-hidden />
+          <input ref={inputRef} className={s.addInput} value={draft} placeholder={active.length ? "Add a task" : "Nothing to do. Add a task"}
+            aria-label="Add a task"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); void add(); }
+              else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
+            }} />
+        </li>
+      </ul>
+
+      {doneToday.length > 0 && (
+        <>
+          <div className={s.divider} role="separator"><span>Done today · {doneToday.length}</span></div>
+          <ul className={s.list} aria-label="Completed today">
+            <AnimatePresence initial={false}>
+              {doneToday.map((t) => (
+                <motion.li key={t.id} className={cx(s.item, s.doneItem)} {...rowMotion} transition={{ duration: 0.2 }}>
+                  <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} />
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        </>
+      )}
+      {toast.node}
+    </div>
+  );
+}
+
+function Row({ task, data, showTags, today, onOpen }: { task: Todo; data: ViewProps["data"]; showTags: boolean; today: string; onOpen: (id: string) => void }) {
+  return (
+    <div className={cx(s.row, task.done && s.rowDone)} role="button" tabIndex={0}
+      onClick={() => onOpen(task.id)}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(task.id); }}>
+      <Checkbox checked={task.done} onChange={(v) => void setTodoDone(task.id, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
+      <span className={s.title}>{task.title}</span>
+      <span className={s.trail}>
+        <TaskMeta task={task} data={data} showTags={showTags} />
+        {!task.done && <DueChip task={task} today={today} />}
+        <PriorityBars priority={task.priority} />
+      </span>
+    </div>
+  );
 }
