@@ -172,3 +172,13 @@
 .asleep .track, .asleep .captionRow, .asleep .dots, .asleep .controls, .asleep .overlayTodo,
 .asleep .overlayClose, .asleep .overlayHint, .asleep .overlayLock { opacity: 0; pointer-events: none; transition: opacity 1200ms var(--ease-out); }
 .asleep { cursor: none; }
+
+/* Lock-in view: the clock digits sit at the exact center of the screen. Rows 1fr / auto / 1fr keep the
+   middle row centered no matter what's above or below; the progress line + caption hang under the digits
+   (absolute) so they don't push the clock off-center. */
+.overlayInner { position: absolute; inset: 0; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; gap: 0; padding: 0; }
+.overlayTop { align-self: end; padding-bottom: var(--space-6); }
+.overlayBottom { align-self: start; display: flex; flex-direction: column; align-items: center; gap: var(--space-5); padding-top: 96px; }
+.overlay .timerWrap { position: relative; }
+.overlay .timerWrap > .track { position: absolute; top: calc(100% + var(--space-3)); left: 50%; translate: -50% 0; }
+.overlay .timerWrap > .captionRow { position: absolute; top: calc(100% + var(--space-3) + 2px + var(--space-3)); left: 50%; translate: -50% 0; white-space: nowrap; }

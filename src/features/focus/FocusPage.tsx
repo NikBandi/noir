@@ -435,10 +435,9 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             initial={reduce ? false : { opacity: 0, y: 14, filter: "blur(6px)" }}
             animate={ready || reduce ? { opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5 } } : undefined}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.16 } }}>
-            {f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}
+            <div className={s.overlayTop}>{f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}</div>
             <TimerDisplay big />
-            <SessionDots />
-            <Controls large />
+            <div className={s.overlayBottom}><SessionDots /><Controls large /></div>
           </motion.div>
           <span className={s.overlayHint}><X size={11} /> Esc to exit · Space to pause</span>
         </motion.div>
