@@ -4,7 +4,7 @@
  *
  * Folder rows are drop targets with three zones: the top and bottom quarter reorder (land before /
  * after that folder as a sibling), the middle nests. Notes always go *into* the folder. The empty
- * space of the tree is the root.
+ * space of the tree and the "All notes" row are the root (drop there to take a note out of its folder).
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -32,7 +32,7 @@ export const useDropHint = () => useContext(HintCtx);
 /** Folder rows win over the root zone they sit in. */
 const collide: CollisionDetection = (args) => {
   const hits = pointerWithin(args);
-  const folder = hits.filter((h) => h.id !== "root");
+  const folder = hits.filter((h) => !String(h.id).startsWith("root"));
   return folder.length ? [folder[folder.length - 1]] : hits;
 };
 
@@ -61,7 +61,7 @@ export function NotesDnd({ folders, onExpand, children }: {
     const drop = over?.data.current as DropData | undefined;
     let next: DropHint | null = null;
     if (data && over && drop) {
-      if (drop.type === "root") next = { target: "root", zone: "inside" };
+      if (drop.type === "root") next = data.type === "note" && !data.folderId ? null : { target: "root", zone: "inside" };
       else if (data.type === "note") next = data.folderId === drop.id ? null : { target: drop.id, zone: "inside" };
       else if (!descendantIds(folders, data.id).has(drop.id)) {
         const start = e.activatorEvent as PointerEvent;
@@ -157,6 +157,7 @@ export function useFolderDnd(folder: Folder) {
   return { ref, listeners: drag.listeners, isDragging: drag.isDragging };
 }
 
-export function useRootDrop() {
-  return useDroppable({ id: "root", data: { type: "root" } satisfies DropData });
+/** A drop target meaning "no folder / top level". Several can exist (ids must start with "root"). */
+export function useRootDrop(id = "root") {
+  return useDroppable({ id, data: { type: "root" } satisfies DropData });
 }

@@ -13,11 +13,14 @@ import { AlarmsPage } from "./features/alarms/AlarmsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { ContextMenuProvider } from "./app/contextMenu";
 import { installAppLockdown } from "./app/appLockdown";
+import { purgeOldTrash } from "./features/notes/repo";
 import { MotionLevelProvider } from "./app/motionLevel";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { dur, ease, spring } from "./lib/motion";
 
 installAppLockdown();
+// Notes trash keeps 30 days.
+purgeOldTrash().catch(console.error);
 
 function ScreenFor({ route }: { route: ReturnType<typeof useNav>["route"] }) {
   switch (route) {

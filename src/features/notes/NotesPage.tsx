@@ -1,22 +1,28 @@
 /** Notes: notebooks + folder tree | note list | editor, filling the whole window. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { Button, EmptyState } from "../../components/ui";
+import { Button, EmptyState, Modal } from "../../components/ui";
 import { toast } from "../../app/contextMenu";
 import { getSetting, setSetting } from "../../lib/settings";
 import { listSubjects, type Subject } from "../todos/subjects";
 import { onTodosChanged } from "../todos/repo";
 import {
-  createFolder, createNote, deleteFolder, deleteNote, folderNoteCounts, getNote, listFolders, listNoteStubs, listNotes,
-  noteCounts, onNotesChanged, renameFolder, restoreFolder, restoreNote, setNotePinned,
-  type Folder, type Note, type NoteCounts, type NoteFilter, type NoteStub, type NoteSummary,
+  createFolder, createNote, deleteFolder, deleteNote, emptyTrash, folderDeleteStats, folderNoteCounts, getNote, listFolders,
+  listNoteStubs, listNotes, listTrash, noteCounts, onNotesChanged, purgeTrashItem, renameFolder, restoreFolder, restoreNote,
+  setNotePinned,
+  type Folder, type Note, type NoteCounts, type NoteFilter, type NoteStub, type NoteSummary, type TrashItem,
 } from "./repo";
 import { uniqueName } from "./folders";
 import { NotesDnd } from "./dnd";
 import { NotebookPane, type TreeActions } from "./NotebookPane";
 import { NoteList } from "./NoteList";
 import { NoteEditor } from "./NoteEditor";
+import { TrashList, TrashPreview } from "./Trash";
 import s from "./notes.module.css";
+
+interface Confirm { title: string; body: string; action: string; run: () => void }
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const EMPTY_COUNTS: NoteCounts = { all: 0, pinned: 0, unfiled: 0, bySubject: {} };
 
@@ -34,7 +40,10 @@ function isBlankBody(content: string): boolean {
 export function NotesPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [counts, setCounts] = useState<NoteCounts>(EMPTY_COUNTS);
+  /** View filter (all / pinned / subject / no subject). Combines with the folder filter below. */
   const [filter, setFilter] = useState<NoteFilter>({ kind: "all" });
+  /** Selected folder: narrows the list to it and its subfolders. null = every folder. */
+  const [folderId, setFolderIdState] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [current, setCurrent] = useState<Note | null>(null);
@@ -45,30 +54,43 @@ export function NotesPage() {
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [stubs, setStubs] = useState<NoteStub[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [showNotes, setShowNotes] = useState(true);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  /** "Recently deleted" replaces the list (and the editor shows a read-only preview). */
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trash, setTrash] = useState<TrashItem[]>([]);
+  const [trashSel, setTrashSel] = useState<TrashItem | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const reqId = useRef(0);
 
   // ---- loading ----------------------------------------------------------------------------------------
   const loadList = useCallback(async () => {
     const id = ++reqId.current;
-    const [list, c, fs, fc, st] = await Promise.all([listNotes(filter, search), noteCounts(), listFolders(), folderNoteCounts(), listNoteStubs()]);
+    const [list, c, fs, fc, st, tr] = await Promise.all([
+      listNotes(filter, search, folderId), noteCounts(), listFolders(), folderNoteCounts(), listNoteStubs(), listTrash(),
+    ]);
     if (id !== reqId.current) return;
+    setTrash(tr);
+    setTrashSel((sel) => (sel && tr.some((x) => x.id === sel.id) ? sel : null));
     setNotes(list);
     setCounts(c);
     setFolders(fs);
     setFolderCounts(fc);
     setStubs(st);
     setLoaded(true);
-  }, [filter, search]);
+  }, [filter, search, folderId]);
 
   useEffect(() => { loadList().catch(console.error); }, [loadList]);
   useEffect(() => onNotesChanged(() => { loadList().catch(console.error); }), [loadList]);
 
+  const setFolderId = useCallback((id: string | null) => {
+    setFolderIdState(id);
+    setSetting("notes.folderId", id).catch(console.error);
+  }, []);
+
   // A deleted folder can't stay selected.
   useEffect(() => {
-    if (loaded && filter.kind === "folder" && !folders.some((f) => f.id === filter.id)) setFilter({ kind: "all" });
-  }, [loaded, filter, folders]);
+    if (loaded && folderId && !folders.some((f) => f.id === folderId)) setFolderId(null);
+  }, [loaded, folderId, folders, setFolderId]);
 
   useEffect(() => {
     const loadSubjects = () => listSubjects().then(setSubjects).catch(console.error);
@@ -80,16 +102,17 @@ export function NotesPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [lastId, col, exp, show] = await Promise.all([
+      const [lastId, col, exp, fid] = await Promise.all([
         getSetting<string | null>("notes.lastId", null),
         getSetting("notes.collapsed", false),
         getSetting<string[]>("notes.expandedFolders", []),
-        getSetting("notes.treeShowNotes", true),
+        getSetting<string | null>("notes.folderId", null),
       ]);
       if (!alive) return;
       setCollapsed(col);
       setExpanded(new Set(Array.isArray(exp) ? exp : []));
-      setShowNotes(show);
+      // Validated against the live folder list once it loads (see the effect above).
+      if (typeof fid === "string") setFolderIdState((cur) => cur ?? fid);
       if (lastId) {
         const n = await getNote(lastId);
         if (alive && n) setCurrent((c) => c ?? n);
@@ -121,15 +144,15 @@ export function NotesPage() {
     });
   }, []);
 
-  const create = useCallback(async (folderId?: string | null) => {
-    const inFolder = folderId !== undefined ? folderId : filter.kind === "folder" ? filter.id : null;
+  const create = useCallback(async (target?: string | null) => {
+    const inFolder = target !== undefined ? target : folderId;
     const n = await createNote({ subjectId: filter.kind === "subject" ? filter.id : null, folderId: inFolder });
     if (inFolder) setExpand(inFolder, true);
     setSearch("");
     setFocusTitle(true);
     setCurrent(n);
     setSetting("notes.lastId", n.id).catch(console.error);
-  }, [filter, setExpand]);
+  }, [filter, folderId, setExpand]);
 
   const remove = useCallback(async (id: string) => {
     const idx = notes.findIndex((n) => n.id === id);
@@ -152,30 +175,65 @@ export function NotesPage() {
   }, [notes, stubs, current?.id, openNote]);
 
   const treeActions: TreeActions = useMemo(() => ({
-    onOpenNote: (id) => { open(id).catch(console.error); },
     onNewNote: (folderId) => { create(folderId).catch(console.error); },
     onNewFolder: (parentId) => {
       createFolder(uniqueName(folders, parentId), parentId)
-        .then((f) => { if (parentId) setExpand(parentId, true); setRenamingId(f.id); })
+        .then((f) => { if (parentId) setExpand(parentId, true); setFolderId(f.id); setRenamingId(f.id); })
         .catch(console.error);
     },
     onRenameFolder: (id, name) => { renameFolder(id, name).catch(console.error); },
     onDeleteFolder: (id) => {
       const name = folders.find((f) => f.id === id)?.name ?? "folder";
-      deleteFolder(id)
-        .then((del) => toast(`Deleted folder “${name}”`, { undo: () => void restoreFolder(del) }))
-        .catch(console.error);
+      const run = () => {
+        deleteFolder(id)
+          .then(async (del) => {
+            toast(`Deleted folder “${name}”`, { undo: () => void restoreFolder(del) });
+            // The open note may have gone with it.
+            const open = currentIdRef.current;
+            if (open && !(await getNote(open))) openNote(null);
+          })
+          .catch(console.error);
+      };
+      folderDeleteStats(id).then((st) => {
+        if (!st.folders && !st.notes) { run(); return; } // empty: nothing to lose, undo toast is enough
+        const what = [st.folders && plural(st.folders, "folder"), st.notes && plural(st.notes, "note")].filter(Boolean).join(", ");
+        setConfirm({
+          title: `Delete “${name}” and everything in it?`,
+          body: `${what}. You can restore them from Recently deleted.`,
+          action: "Delete",
+          run,
+        });
+      }).catch(console.error);
     },
-    onDeleteNote: (id) => { remove(id).catch(console.error); },
-  }), [folders, open, create, remove, setExpand]);
+  }), [folders, create, setExpand, setFolderId, openNote]);
+
+  // ---- trash --------------------------------------------------------------------------------------------
+  const restoreItem = useCallback((it: TrashItem) => {
+    (it.kind === "folder" ? restoreFolder(it.id) : restoreNote(it.id))
+      .then(() => toast(`Restored “${it.name || "Untitled"}”`))
+      .catch(console.error);
+  }, []);
+  const purgeItem = useCallback((it: TrashItem) => {
+    setConfirm({
+      title: `Delete “${it.name || "Untitled"}” forever?`,
+      body: it.kind === "folder" ? "The folder and everything in it will be gone for good. This can't be undone." : "This can't be undone.",
+      action: "Delete forever",
+      run: () => { purgeTrashItem(it.kind, it.id).catch(console.error); },
+    });
+  }, []);
+  const askEmptyTrash = () => setConfirm({
+    title: "Empty Recently deleted?",
+    body: `${plural(trash.length, "item")} will be deleted forever. This can't be undone.`,
+    action: "Empty trash",
+    run: () => { emptyTrash().catch(console.error); },
+  });
+
+  /** Any navigation in the sidebar leaves the trash. */
+  const pickFilter = useCallback((f: NoteFilter) => { setTrashOpen(false); setFilter(f); }, []);
+  const pickFolder = useCallback((id: string | null) => { setTrashOpen(false); setFolderId(id); }, [setFolderId]);
 
   const toggleCollapsed = () => {
     setCollapsed((c) => { setSetting("notes.collapsed", !c).catch(console.error); return !c; });
-  };
-
-  const toggleShowNotes = (v: boolean) => {
-    setShowNotes(v);
-    setSetting("notes.treeShowNotes", v).catch(console.error);
   };
 
   // Leaving a note that never got a title or any body text: drop it silently instead of littering the list.
@@ -199,6 +257,7 @@ export function NotesPage() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyN") {
         e.preventDefault();
+        setTrashOpen(false);
         create().catch(console.error);
       }
     };
@@ -206,7 +265,7 @@ export function NotesPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [create]);
 
-  const empty = loaded && counts.all === 0 && !current && folders.length === 0;
+  const empty = loaded && counts.all === 0 && !current && folders.length === 0 && !trashOpen;
   // The open note may have been moved since it was loaded; the stub list is current.
   const currentFolderId = current ? (stubs.find((n) => n.id === current.id)?.folder_id ?? current.folder_id) : null;
 
@@ -218,16 +277,17 @@ export function NotesPage() {
           subjects={subjects}
           counts={counts}
           filter={filter}
-          onFilter={setFilter}
+          onFilter={pickFilter}
+          folderId={folderId}
+          onFolder={pickFolder}
+          trashOpen={trashOpen}
+          trashCount={trash.length}
+          onTrash={() => setTrashOpen(true)}
           onToggle={toggleCollapsed}
           folders={folders}
           folderCounts={folderCounts}
-          stubs={stubs}
-          selectedNoteId={current?.id ?? null}
           expanded={expanded}
           onExpand={setExpand}
-          showNotes={showNotes}
-          onShowNotes={toggleShowNotes}
           renamingId={renamingId}
           setRenamingId={setRenamingId}
           actions={treeActions}
@@ -240,6 +300,35 @@ export function NotesPage() {
               <span className={s.emptyKbd}><kbd>Ctrl</kbd> <kbd>N</kbd></span>
             </EmptyState>
           </div>
+        ) : trashOpen ? (
+          <>
+            <TrashList
+              items={trash}
+              selectedId={trashSel?.id ?? null}
+              onSelect={setTrashSel}
+              onRestore={restoreItem}
+              onPurge={purgeItem}
+              onEmpty={askEmptyTrash}
+              collapsed={collapsed}
+              onExpand={toggleCollapsed}
+            />
+            <section className={s.editorPane}>
+              {trashSel?.kind === "note" ? (
+                <TrashPreview key={trashSel.id} id={trashSel.id} onRestore={() => restoreItem(trashSel)} onPurge={() => purgeItem(trashSel)} />
+              ) : (
+                <div className={s.emptyWrap}>
+                  <EmptyState title={trashSel ? `“${trashSel.name || "Untitled"}”` : "Recently deleted"}>
+                    <p className={s.emptyHint}>
+                      {trashSel
+                        ? "Restoring a folder brings back everything that was deleted with it."
+                        : "Select a note to preview it. Restore puts things back where they were."}
+                    </p>
+                    {trashSel && <Button variant="primary" onClick={() => restoreItem(trashSel)}>Restore</Button>}
+                  </EmptyState>
+                </div>
+              )}
+            </section>
+          </>
         ) : (
           <>
             <NoteList
@@ -254,6 +343,9 @@ export function NotesPage() {
               collapsed={collapsed}
               onExpand={toggleCollapsed}
               filter={filter}
+              onFilter={pickFilter}
+              folderId={folderId}
+              onFolder={(id) => { pickFolder(id); if (id) setExpand(id, true); }}
               onDelete={(id) => { remove(id).catch(console.error); }}
               onTogglePin={(id, pinned) => {
                 setNotePinned(id, pinned)
@@ -270,7 +362,7 @@ export function NotesPage() {
                   folders={folders}
                   folderId={currentFolderId}
                   onOpenFolder={(id) => {
-                    setFilter(id ? { kind: "folder", id } : { kind: "all" });
+                    setFolderId(id);
                     if (id) setExpand(id, true);
                   }}
                   autoFocusTitle={focusTitle}
@@ -287,6 +379,17 @@ export function NotesPage() {
           </>
         )}
       </NotesDnd>
+      <Modal
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title={confirm?.title ?? ""}
+        footer={<>
+          <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button variant="primary" autoFocus onClick={() => { const c = confirm; setConfirm(null); c?.run(); }}>{confirm?.action}</Button>
+        </>}
+      >
+        <p className={s.confirmBody}>{confirm?.body}</p>
+      </Modal>
     </div>
   );
 }

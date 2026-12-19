@@ -1,19 +1,22 @@
 /** Pane 2: search + note rows with arrow-key navigation. */
 import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUpRight, Copy, PanelLeftOpen, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Copy, FolderOpen, PanelLeftOpen, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { WarmTooltip } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
 import { deleteNote, restoreNote, setNotePinned, type Folder, type NoteFilter, type NoteSummary } from "./repo";
-import { moveToFolderItem } from "./folders";
+import { folderPath, moveToFolderItem } from "./folders";
 import { useDropHint, useNoteDrag } from "./dnd";
-import { motion } from "motion/react";
-import { spring, useReduceMotion } from "../../lib/motion";
+import { AnimatePresence, motion } from "motion/react";
+import { fade, spring, useReduceMotion } from "../../lib/motion";
 import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { highlight, relativeDate, snippet } from "./text";
 import s from "./notes.module.css";
 
-export function NoteList({ notes, subjects, folders, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand, filter, onDelete, onTogglePin }: {
+export function NoteList({
+  notes, subjects, folders, search, onSearch, selectedId, onSelect, onCreate, collapsed, onExpand,
+  filter, onFilter, folderId, onFolder, onDelete, onTogglePin,
+}: {
   notes: NoteSummary[];
   subjects: Subject[];
   folders: Folder[];
@@ -24,7 +27,12 @@ export function NoteList({ notes, subjects, folders, search, onSearch, selectedI
   onCreate: () => void;
   collapsed: boolean;
   onExpand: () => void;
+  /** View filter; combines (AND) with the folder. */
   filter: NoteFilter;
+  onFilter: (f: NoteFilter) => void;
+  /** Selected folder (null = all folders). */
+  folderId: string | null;
+  onFolder: (id: string | null) => void;
   /** Right-click Delete. Default: select a neighbour if needed, soft delete, undo toast. */
   onDelete?: (id: string) => void;
   /** Right-click Pin / Unpin. Default: write straight to the repo. */
@@ -34,12 +42,18 @@ export function NoteList({ notes, subjects, folders, search, onSearch, selectedI
   const searchRef = useRef<HTMLInputElement>(null);
   const subjectById = useMemo(() => new Map(subjects.map((x) => [x.id, x])), [subjects]);
 
-  const heading =
-    filter.kind === "all" ? "All notes" :
+  const reduce = useReduceMotion();
+  const viewLabel =
+    filter.kind === "all" ? null :
     filter.kind === "pinned" ? "Pinned" :
     filter.kind === "unfiled" ? "No subject" :
-    filter.kind === "folder" ? folders.find((f) => f.id === filter.id)?.name ?? "Notes" :
-    subjectById.get(filter.id)?.name ?? "Notes";
+    subjectById.get(filter.id)?.name ?? "Subject";
+  const viewColor = filter.kind === "subject" ? subjectById.get(filter.id)?.color : undefined;
+  const crumbs = useMemo(() => folderPath(folders, folderId), [folders, folderId]);
+  const folder = crumbs[crumbs.length - 1];
+  const heading = folder?.name ?? viewLabel ?? "All notes";
+  const scoped = !!folder || !!viewLabel;
+  const clearAll = () => { onFolder(null); onFilter({ kind: "all" }); };
 
   // Keep the selected row in view.
   useEffect(() => {
@@ -79,7 +93,9 @@ export function NoteList({ notes, subjects, folders, search, onSearch, selectedI
   ];
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); move(1); listRef.current?.focus(); }
+    // Esc steps out: the folder first, then the view filter.
+    if (e.key === "Escape" && scoped) { e.preventDefault(); if (folder) onFolder(null); else onFilter({ kind: "all" }); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); move(1); listRef.current?.focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); listRef.current?.focus(); }
     else if (e.key === "Home" && e.currentTarget === listRef.current) { e.preventDefault(); if (notes[0]) onSelect(notes[0].id); }
     else if (e.key === "End" && e.currentTarget === listRef.current) { e.preventDefault(); const l = notes[notes.length - 1]; if (l) onSelect(l.id); }
@@ -100,6 +116,46 @@ export function NoteList({ notes, subjects, folders, search, onSearch, selectedI
           </button>
         </WarmTooltip>
       </header>
+      <AnimatePresence initial={false}>
+        {scoped && (
+          <motion.nav
+            key="scope"
+            className={s.scope}
+            aria-label="Current filter"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, height: "auto" }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={reduce ? fade : spring.snappy}
+          >
+            <div className={s.scopeInner}>
+              <button type="button" className={s.crumb} onClick={clearAll} title="Show all notes">All notes</button>
+              {crumbs.map((f, i) => (
+                <span key={f.id} className={s.crumbSeg}>
+                  <ChevronRight size={11} className={s.crumbSep} aria-hidden />
+                  {i === crumbs.length - 1 ? (
+                    <span className={cx(s.crumb, s.crumbCurrent)} aria-current="location">{f.name}</span>
+                  ) : (
+                    <button type="button" className={s.crumb} onClick={() => onFolder(f.id)}>{f.name}</button>
+                  )}
+                </span>
+              ))}
+              {viewLabel && (
+                <span className={s.chip}>
+                  {viewColor && <ColorDot color={viewColor} />}
+                  <span className={s.chipLabel}>{viewLabel}</span>
+                  <button type="button" className={s.chipX} aria-label={`Remove ${viewLabel} filter`} onClick={() => onFilter({ kind: "all" })}>
+                    <X size={11} />
+                  </button>
+                </span>
+              )}
+              <span className={s.scopeFill} />
+              <button type="button" className={s.scopeClear} onClick={clearAll} aria-label="Clear filters" title="Clear filters (Esc)">
+                <X size={13} />
+              </button>
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
       <div className={s.searchBox}>
         <Search size={14} className={s.searchIcon} />
         <input
@@ -130,7 +186,16 @@ export function NoteList({ notes, subjects, folders, search, onSearch, selectedI
         onKeyDown={onKey}
       >
         {notes.length === 0 && (
-          <div className={s.rowsEmpty}>{search ? `No notes match “${search}”` : "Nothing here yet"}</div>
+          search ? <div className={s.rowsEmpty}>No notes match “{search}”</div>
+          : folder ? (
+            <div className={s.rowsEmpty}>
+              <FolderOpen size={20} className={s.emptyIcon} />
+              <div>{viewLabel ? `No ${viewLabel} notes in this folder` : "This folder is empty"}</div>
+              <button type="button" className={s.emptyAction} onClick={onCreate}><Plus size={14} /> New note here</button>
+              <button type="button" className={s.emptyLink} onClick={clearAll}>Back to all notes</button>
+            </div>
+          )
+          : <div className={s.rowsEmpty}>Nothing here yet</div>
         )}
         {notes.map((n) => {
           const sub = n.subject_id ? subjectById.get(n.subject_id) : undefined;

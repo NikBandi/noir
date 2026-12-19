@@ -27,9 +27,7 @@ export type NoteFilter =
   | { kind: "all" }
   | { kind: "pinned" }
   | { kind: "unfiled" }
-  | { kind: "subject"; id: string }
-  /** A folder and everything nested under it. */
-  | { kind: "folder"; id: string };
+  | { kind: "subject"; id: string };
 
 export type NotePatch = Partial<Pick<Note, "title" | "content" | "plain_text" | "subject_id" | "folder_id" | "pinned" | "todo_id" | "event_id">>;
 
@@ -69,14 +67,17 @@ export function emitNotesChanged() { listeners.forEach((fn) => fn()); }
 /** Escape LIKE wildcards; pair with `ESCAPE '\'`. */
 const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
-/** Live notes in a notebook, optionally filtered by a search over title + plain_text. Pinned first, then most recent. */
-export function listNotes(filter: NoteFilter = { kind: "all" }, search = ""): Promise<NoteSummary[]> {
+/**
+ * Live notes matching a view filter AND (optionally) a folder (that folder and everything nested under it),
+ * optionally narrowed by a search over title + plain_text. Pinned first, then most recent.
+ */
+export function listNotes(filter: NoteFilter = { kind: "all" }, search = "", folderId: string | null = null): Promise<NoteSummary[]> {
   return serial(async () => {
     const where = ["deleted_at IS NULL"];
     const args: unknown[] = [];
     let cte = "";
-    if (filter.kind === "folder") {
-      args.push(filter.id);
+    if (folderId) {
+      args.push(folderId);
       cte = `WITH RECURSIVE sub(id) AS (SELECT $1 UNION SELECT f.id FROM note_folders f JOIN sub ON f.parent_id = sub.id WHERE f.deleted_at IS NULL) `;
       where.push("folder_id IN (SELECT id FROM sub)");
     }
@@ -179,8 +180,15 @@ export async function deleteNote(id: string): Promise<void> {
   emitNotesChanged();
 }
 
+/** Undelete a note. If its folder is gone (deleted or purged), it comes back at the top level. */
 export async function restoreNote(id: string): Promise<void> {
-  await serial(async () => (await db()).execute("UPDATE notes SET deleted_at = NULL WHERE id = $1", [id]));
+  await serial(async () => {
+    const d = await db();
+    await d.execute("UPDATE notes SET deleted_at = NULL WHERE id = $1", [id]);
+    await d.execute(
+      "UPDATE notes SET folder_id = NULL WHERE id = $1 AND folder_id IS NOT NULL AND folder_id NOT IN (SELECT id FROM note_folders WHERE deleted_at IS NULL)",
+      [id]);
+  });
   emitNotesChanged();
 }
 
@@ -292,39 +300,174 @@ export async function moveFolder(id: string, parentId: string | null, beforeId: 
   return ok;
 }
 
-/** What `deleteFolder` changed, so `restoreFolder` can put it back exactly. */
-export interface DeletedFolder { id: string; noteIds: string[]; folderIds: string[] }
+/** What `deleteFolder` stamped: the folder and the shared `deleted_at` of its whole batch. */
+export interface DeletedFolder { id: string; at: number }
 
-/** Soft delete a folder; its notes and subfolders move up to its parent. Undo with `restoreFolder`. */
+/** Every folder id under `id` (inclusive), following parent links over all rows. Cycle-safe. */
+function subtreeIds(all: { id: string; parent_id: string | null }[], id: string, keep: (f: { id: string }) => boolean = () => true): string[] {
+  const out = [id];
+  const seen = new Set(out);
+  for (let i = 0; i < out.length; i++) {
+    for (const f of all) if (f.parent_id === out[i] && !seen.has(f.id) && keep(f)) { seen.add(f.id); out.push(f.id); }
+  }
+  return out;
+}
+
+const inList = (ids: string[], from = 1) => ids.map((_, i) => `$${i + from}`).join(", ");
+
+/** What deleting a folder would take with it: subfolders (not counting itself) and notes, recursively. */
+export function folderDeleteStats(id: string): Promise<{ folders: number; notes: number }> {
+  return serial(async () => {
+    const d = await db();
+    const all = await d.select<{ id: string; parent_id: string | null }[]>("SELECT id, parent_id FROM note_folders WHERE deleted_at IS NULL");
+    const ids = subtreeIds(all, id);
+    const rows = await d.select<{ n: number }[]>(
+      `SELECT COUNT(*) AS n FROM notes WHERE deleted_at IS NULL AND folder_id IN (${inList(ids)})`, ids);
+    return { folders: ids.length - 1, notes: rows[0]?.n ?? 0 };
+  });
+}
+
+/**
+ * Soft delete a folder with everything in it (subfolders and notes, recursively). The whole subtree gets
+ * one shared `deleted_at`, so `restoreFolder` brings back exactly that batch. Undo with `restoreFolder`.
+ */
 export async function deleteFolder(id: string): Promise<DeletedFolder> {
   const out = await serial(async () => {
     const d = await db();
-    const rows = await d.select<{ parent_id: string | null }[]>("SELECT parent_id FROM note_folders WHERE id = $1", [id]);
-    const parent = rows[0]?.parent_id ?? null;
-    const noteIds = (await d.select<{ id: string }[]>("SELECT id FROM notes WHERE folder_id = $1 AND deleted_at IS NULL", [id])).map((r) => r.id);
-    const folderIds = (await d.select<{ id: string }[]>("SELECT id FROM note_folders WHERE parent_id = $1 AND deleted_at IS NULL", [id])).map((r) => r.id);
+    const all = await d.select<{ id: string; parent_id: string | null }[]>("SELECT id, parent_id FROM note_folders WHERE deleted_at IS NULL");
+    const ids = subtreeIds(all, id);
     const t = now();
-    await d.execute("UPDATE notes SET folder_id = $1 WHERE folder_id = $2 AND deleted_at IS NULL", [parent, id]);
-    await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE parent_id = $3 AND deleted_at IS NULL", [parent, t, id]);
-    await d.execute("UPDATE note_folders SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
-    return { id, noteIds, folderIds };
+    await d.execute(`UPDATE notes SET deleted_at = $1 WHERE deleted_at IS NULL AND folder_id IN (${inList(ids, 2)})`, [t, ...ids]);
+    await d.execute(`UPDATE note_folders SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL AND id IN (${inList(ids, 2)})`, [t, ...ids]);
+    return { id, at: t };
   });
   emitNotesChanged();
   return out;
 }
 
-export async function restoreFolder(del: DeletedFolder): Promise<void> {
+/** The batch a deleted folder belongs to: it plus deleted descendants stamped with the same time. */
+async function folderBatch(id: string): Promise<{ at: number; ids: string[]; parent: string | null } | null> {
+  const d = await db();
+  const all = await d.select<{ id: string; parent_id: string | null; deleted_at: number | null }[]>(
+    "SELECT id, parent_id, deleted_at FROM note_folders");
+  const self = all.find((f) => f.id === id);
+  if (!self || self.deleted_at == null) return null;
+  const at = self.deleted_at;
+  const byId = new Map(all.map((f) => [f.id, f]));
+  const ids = subtreeIds(all, id, (f) => byId.get(f.id)?.deleted_at === at);
+  return { at, ids, parent: self.parent_id };
+}
+
+/** Restore a deleted folder's batch (subtree + notes). If its old parent is gone, it comes back at the top level. */
+export async function restoreFolder(del: DeletedFolder | string): Promise<void> {
+  const id = typeof del === "string" ? del : del.id;
   await serial(async () => {
     const d = await db();
+    const batch = await folderBatch(id);
+    if (!batch) return;
     const t = now();
-    await d.execute("UPDATE note_folders SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, del.id]);
-    for (const n of del.noteIds) await d.execute("UPDATE notes SET folder_id = $1 WHERE id = $2", [del.id, n]);
-    // A child moved since the delete (e.g. under a folder that is now the restored folder's ancestor) would
-    // form a cycle if pulled back in: leave it where it is.
-    for (const f of del.folderIds) {
-      if (await isWithin(del.id, f)) continue;
-      await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE id = $3", [del.id, t, f]);
+    const { at, ids } = batch;
+    await d.execute(`UPDATE notes SET deleted_at = NULL WHERE deleted_at = $1 AND folder_id IN (${inList(ids, 2)})`, [at, ...ids]);
+    await d.execute(`UPDATE note_folders SET deleted_at = NULL, updated_at = $1 WHERE id IN (${inList(ids, 2)})`, [t, ...ids]);
+    if (batch.parent) {
+      const p = await d.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM note_folders WHERE id = $1 AND deleted_at IS NULL", [batch.parent]);
+      // Parent gone, or re-parenting would close a cycle: land at the top level.
+      if (!p[0]?.n || await isWithin(batch.parent, id)) await d.execute("UPDATE note_folders SET parent_id = NULL WHERE id = $1", [id]);
     }
   });
   emitNotesChanged();
 }
+
+// ---- trash -------------------------------------------------------------------------------------------
+
+export const TRASH_DAYS = 30;
+
+export interface TrashItem {
+  kind: "note" | "folder";
+  id: string;
+  /** Note title or folder name. */
+  name: string;
+  deleted_at: number;
+  /** Where it lived: "Personal / Work", or "" for the top level. */
+  location: string;
+  /** Folders only: what comes back with it. */
+  folders?: number;
+  notes?: number;
+}
+
+/**
+ * Trashed notes and folders, newest first. A folder batch shows as one item (its root); notes that went
+ * with a folder are inside that item, not listed separately.
+ */
+export function listTrash(): Promise<TrashItem[]> {
+  return serial(async () => {
+    const d = await db();
+    const fs = await d.select<{ id: string; name: string; parent_id: string | null; deleted_at: number | null }[]>(
+      "SELECT id, name, parent_id, deleted_at FROM note_folders");
+    const notes = await d.select<{ id: string; title: string; folder_id: string | null; deleted_at: number }[]>(
+      "SELECT id, title, folder_id, deleted_at FROM notes WHERE deleted_at IS NOT NULL");
+    const byId = new Map(fs.map((f) => [f.id, f]));
+    const path = (id: string | null) => {
+      const out: string[] = [];
+      const seen = new Set<string>();
+      for (let cur = id ? byId.get(id) : undefined; cur && !seen.has(cur.id); cur = cur.parent_id ? byId.get(cur.parent_id) : undefined) {
+        seen.add(cur.id);
+        out.unshift(cur.name);
+      }
+      return out.join(" / ");
+    };
+    const items: TrashItem[] = [];
+    for (const f of fs) {
+      if (f.deleted_at == null) continue;
+      const parent = f.parent_id ? byId.get(f.parent_id) : undefined;
+      if (parent && parent.deleted_at === f.deleted_at) continue; // inside a batch
+      const ids = new Set(subtreeIds(fs, f.id, (x) => byId.get(x.id)?.deleted_at === f.deleted_at));
+      items.push({
+        kind: "folder", id: f.id, name: f.name, deleted_at: f.deleted_at, location: path(f.parent_id),
+        folders: ids.size - 1, notes: notes.filter((n) => n.deleted_at === f.deleted_at && n.folder_id && ids.has(n.folder_id)).length,
+      });
+    }
+    for (const n of notes) {
+      const folder = n.folder_id ? byId.get(n.folder_id) : undefined;
+      if (folder && folder.deleted_at === n.deleted_at) continue; // went with its folder
+      items.push({ kind: "note", id: n.id, name: n.title, deleted_at: n.deleted_at, location: path(n.folder_id) });
+    }
+    return items.sort((a, b) => b.deleted_at - a.deleted_at);
+  });
+}
+
+/** A note whether or not it's deleted (for the read-only trash preview). */
+export function getNoteAny(id: string): Promise<(Note & { deleted_at: number | null }) | null> {
+  return serial(async () => {
+    const rows = await (await db()).select<(NoteRow & { deleted_at: number | null })[]>(
+      `SELECT ${ALL_COLS}, deleted_at FROM notes WHERE id = $1`, [id]);
+    return rows[0] ? toNote(rows[0]) : null;
+  });
+}
+
+/** Permanently delete a trashed note, or a trashed folder with its batch. */
+export async function purgeTrashItem(kind: "note" | "folder", id: string): Promise<void> {
+  await serial(async () => {
+    const d = await db();
+    if (kind === "note") { await d.execute("DELETE FROM notes WHERE id = $1 AND deleted_at IS NOT NULL", [id]); return; }
+    const batch = await folderBatch(id);
+    if (!batch) return;
+    await d.execute(`DELETE FROM notes WHERE deleted_at = $1 AND folder_id IN (${inList(batch.ids, 2)})`, [batch.at, ...batch.ids]);
+    await d.execute(`DELETE FROM note_folders WHERE id IN (${inList(batch.ids)})`, batch.ids);
+  });
+  emitNotesChanged();
+}
+
+/** Permanently delete everything in the trash, or only what was deleted before `before`. */
+export async function emptyTrash(before?: number): Promise<void> {
+  await serial(async () => {
+    const d = await db();
+    const cut = before ?? Number.MAX_SAFE_INTEGER;
+    await d.execute("DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < $1", [cut]);
+    await d.execute("DELETE FROM note_folders WHERE deleted_at IS NOT NULL AND deleted_at < $1", [cut]);
+  });
+  emitNotesChanged();
+}
+
+/** Drop trash older than TRASH_DAYS. Run once at app start. */
+export const purgeOldTrash = () => emptyTrash(now() - TRASH_DAYS * 86_400_000);
