@@ -82,9 +82,9 @@ export function SidePanel(p: SidePanelProps) {
       <AccountsGroup accounts={p.accounts} calendars={p.calendars} />
 
       <section className={cx(s.sideSection, s.sideTasks)}>
-        <h3 className={s.sideLabel}>Unscheduled tasks <span className={s.count}>{p.unscheduled.length}</span></h3>
+        <h3 className={s.sideLabel}>Unscheduled <span className={s.count}>{p.unscheduled.length}</span></h3>
         {p.unscheduled.length === 0 ? (
-          <p className={s.quiet}>Nothing waiting. Enjoy the quiet. Tasks without a due date land here.</p>
+          <p className={s.quiet}>Nothing waiting</p>
         ) : (
           <ul className={s.taskList}>
             {p.unscheduled.map((t) => {

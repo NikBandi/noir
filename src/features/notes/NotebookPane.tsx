@@ -237,8 +237,8 @@ export function NotebookPane({
           {!node?.children.length && kids.length === 0 && (
             <div className={s.rowsEmpty}>
               <FolderIcon size={20} className={s.emptyIcon} />
-              <div>This folder is empty</div>
-              <button type="button" className={s.emptyAction} onClick={() => actions.onNewNote(view.id)}><FilePlus size={14} /> New note here</button>
+              <div>Empty folder</div>
+              <button type="button" className={s.emptyAction} onClick={() => actions.onNewNote(view.id)}><FilePlus size={14} /> New note</button>
             </div>
           )}
         </Level>
@@ -350,7 +350,7 @@ function rowArrows(e: KeyboardEvent) {
 function LevelTools({ folderId, actions }: { folderId: string | null; actions: TreeActions }) {
   return (
     <>
-      <button type="button" className={s.treeTool} title={folderId ? "New note in this folder" : "New note"} aria-label="New note"
+      <button type="button" className={s.treeTool} title="New note" aria-label="New note"
         onClick={() => actions.onNewNote(folderId)}>
         <FilePlus size={14} />
       </button>

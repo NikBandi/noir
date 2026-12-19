@@ -196,7 +196,6 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
           <button type="button" className={s.trayHead} aria-expanded={trayOpen} onClick={() => setTrayOpen((o) => !o)}>
             <ChevronDown size={14} className={cx(s.trayChev, !trayOpen && s.trayChevClosed)} />
             No date <span className={s.colCount}>{columns[NODATE].length}</span>
-            {!trayOpen && <span className={s.trayHint}>Drop here to unschedule</span>}
           </button>
           {trayOpen && (
             <SortableContext id={NODATE} items={columns[NODATE]} strategy={rectSortingStrategy}>
@@ -206,7 +205,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
                     <TaskCard task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen} compact focusable={false} />
                   </SortableCard>
                 ))}
-                {!columns[NODATE].length && <span className={s.trayEmpty}>Everything is scheduled. Drag a card here to clear its date.</span>}
+                {!columns[NODATE].length && <span className={s.trayEmpty}>All scheduled</span>}
               </div>
             </SortableContext>
           )}

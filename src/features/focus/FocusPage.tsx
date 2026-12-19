@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
-import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer, X } from "lucide-react";
+import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
@@ -38,7 +38,7 @@ export function FocusPage() {
   return (
     <Page
       title="Focus"
-      subtitle={f.locked ? <span className={s.lockNote}><Lock size={12} /> Strict session — blocker locked</span> : "Lock in on one thing."}
+      subtitle={f.locked ? <span className={s.lockNote}><Lock size={12} /> Strict</span> : undefined}
       actions={<FocusHeaderActions />}
     >
       <div className={s.stage}>
@@ -255,7 +255,6 @@ function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current
               <Check size={14} /> Done
             </button>
           </div>
-          <span className={s.editorHint}>Scroll or use arrows · Enter to set · Esc to cancel</span>
         </div>
       ) : (
         <form className={s.editorBody} onSubmit={(e) => { e.preventDefault(); if (typedValid) finish(n); }}>
@@ -277,7 +276,7 @@ function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current
             </button>
           </div>
           <span id="focus-minutes-hint" className={cx(s.editorHint, typedInvalid && s.editorHintError)}>
-            {typedInvalid ? `${MIN_MINUTES}–${MAX_MINUTES} minutes` : "Enter to set · Esc for the wheel"}
+            {typedInvalid ? `${MIN_MINUTES}–${MAX_MINUTES} minutes` : ""}
           </span>
         </form>
       )}
@@ -361,7 +360,7 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       <Input autoFocus placeholder="Search todos" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className={s.pickList} role="listbox" aria-label="Todos">
         {todos === null ? null : shown.length === 0 ? (
-          <EmptyState title={todos.length ? "No matches" : "All clear"}>{todos.length ? "Try another search." : "Nothing on your list. Enjoy the quiet."}</EmptyState>
+          <EmptyState title={todos.length ? "No matches" : "All clear"} />
         ) : shown.map((t) => (
           <button key={t.id} type="button" role="option" aria-selected={t.id === f.todoId}
             className={cx(s.pickItem, t.id === f.todoId && s.pickItemOn)} onClick={() => choose(t.id)}>
@@ -439,7 +438,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             <TimerDisplay big />
             <div className={s.overlayBottom}><SessionDots /><Controls large /></div>
           </motion.div>
-          <span className={s.overlayHint}><X size={11} /> Esc to exit · Space to pause</span>
+          <span className={s.overlayHint}><kbd>Esc</kbd></span>
         </motion.div>
       )}
     </AnimatePresence>

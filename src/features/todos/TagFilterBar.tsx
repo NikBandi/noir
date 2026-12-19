@@ -18,7 +18,7 @@ export const TagFilterBar = forwardRef<HTMLDivElement, TagFilterBarProps>(({ tag
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   return (
     <div ref={ref} className={s.tagBar} role="group" aria-label="Filter by tag">
-      {visible.length === 0 && <span className={s.tagEmpty}>No tags yet · type #tag when adding a task</span>}
+      {visible.length === 0 && <span className={s.tagEmpty}>No tags</span>}
       {visible.map((t) => {
         const on = selected.includes(t.id);
         return (

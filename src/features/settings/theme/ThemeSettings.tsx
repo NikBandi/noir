@@ -273,7 +273,7 @@ export function ThemeSettings() {
 
   const doExport = async () => {
     const str = exportTheme(draft ? { ...draft.base, name: draft.name, colors: draft.colors } : t.theme);
-    try { await navigator.clipboard.writeText(str); setMsg("Theme code copied to clipboard."); }
+    try { await navigator.clipboard.writeText(str); setMsg("Copied"); }
     catch { setImporting(true); setCode(str); setMsg("Copy the code from the box."); }
   };
   const doImport = () => {

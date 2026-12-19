@@ -20,14 +20,14 @@ export function EditorSetting() {
   const searching = !!useSettingsQuery();
   return (
     <>
-      <SettingRow id="smooth-caret" hint="The text cursor glides to its new position as you type, in notes and text fields.">
+      <SettingRow id="smooth-caret">
           <button type="button" role="switch" aria-checked={on} aria-label="Smooth caret"
             className={cx(s.switch, on && s.switchOn)} onClick={() => setSmoothCaret(!on)}>
             <span className={s.knob} />
           </button>
       </SettingRow>
       {(on || searching) && (
-        <SettingRow id="caret-smoothness" hint="How much the caret trails behind as it glides. Off moves it instantly.">
+        <SettingRow id="caret-smoothness">
           <RubberSegment label="Caret smoothness" size="sm" options={SMOOTHNESS} value={smoothness} onChange={setCaretSmoothness} />
         </SettingRow>
       )}

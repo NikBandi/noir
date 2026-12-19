@@ -17,8 +17,8 @@ import { fmtAgo, useCalendarAccounts, useSyncStatus, useTicker } from "./useSync
 import a from "./Accounts.module.css";
 
 const INFO: Record<RemoteProvider, { title: string; hint: string; steps: SetupStep[] }> = {
-  google: { title: "Google Calendar", hint: "Two-way sync with your Google calendars.", steps: GOOGLE_STEPS },
-  outlook: { title: "Outlook", hint: "Outlook.com, Hotmail, and work or school Microsoft 365 accounts.", steps: OUTLOOK_STEPS },
+  google: { title: "Google Calendar", hint: "Two-way sync", steps: GOOGLE_STEPS },
+  outlook: { title: "Outlook", hint: "Outlook.com and Microsoft 365", steps: OUTLOOK_STEPS },
 };
 
 const message = (e: unknown) => (e instanceof SyncError || e instanceof Error ? e.message : String(e));
@@ -48,7 +48,6 @@ export function AccountsSettings() {
         <div className={a.defaultRow}>
           <div>
             <div className={a.label}>New events go to</div>
-            <div className={a.hint}>The calendar picked by default when you create an event.</div>
           </div>
           <div className={a.defaultPicker}>
             <CalendarPicker choices={choices} value={data.defaultCalendarId} label="Default calendar"

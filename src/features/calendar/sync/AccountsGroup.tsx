@@ -19,7 +19,7 @@ export function AccountsGroup({ accounts, calendars }: { accounts: AccountRow[];
               <span className={cx(s.srcSwatch, a.provider === "google" ? s.srcGoogle : s.srcOutlook)} aria-hidden />
               <span className={s.ellipsis}>{a.email || a.display_name}</span>
             </div>
-            {cals.length === 0 && <p className={s.quiet}>No calendars yet.</p>}
+            {cals.length === 0 && <p className={s.quiet}>No calendars</p>}
             {cals.map((c) => (
               <button key={c.id} type="button" className={cx(s.subjectRow, !c.visible && s.subjectOff)} aria-pressed={c.visible}
                 title={c.can_write ? c.name : `${c.name} (read-only)`}

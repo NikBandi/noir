@@ -42,9 +42,7 @@ export function DoneView({ data, subjectFilter, tagFilter, onOpen }: DoneViewPro
       </label>
 
       {!data.loading && !groups.length && (
-        <EmptyState title={q ? "No matches" : "Nothing finished yet"}>
-          {q ? "Try a different search." : "Finished tasks gather here, one small win at a time."}
-        </EmptyState>
+        <EmptyState title={q ? "No matches" : "Nothing finished yet"} />
       )}
 
       {groups.map((g) => (

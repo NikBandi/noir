@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useShortcut } from "../../app/shortcuts";
 import { Bell, ChevronRight, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
@@ -70,19 +71,9 @@ export function SettingsPage() {
   const toggle = (id: SectionId) => updateOpen((s) => { if (s.has(id)) s.delete(id); else s.add(id); return s; });
 
   // Ctrl+F or "/" focuses search.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const editable = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-      if (((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") || (e.key === "/" && !editable && !e.ctrlKey && !e.metaKey)) {
-        e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const focusSearch = () => { searchRef.current?.focus(); searchRef.current?.select(); };
+  useShortcut({ id: "settings.search", keys: "Mod+F", label: "Search settings", group: "Settings", scope: "settings", allowInInputs: true, run: focusSearch });
+  useShortcut({ id: "settings.search.slash", keys: "/", label: "Search settings", group: "Settings", scope: "settings", hidden: true, run: focusSearch });
 
   // Deep links (see openSettings.ts).
   useEffect(() => {
@@ -114,14 +105,14 @@ export function SettingsPage() {
   const body: Record<SectionId, ReactNode> = {
     appearance: (
       <>
-        <SettingRow id="sidebar-mode" hint="Auto-hide gives content the full window; move the pointer to the left edge (or press Ctrl+\) to peek.">
+        <SettingRow id="sidebar-mode" hint="Peek from the left edge or Ctrl+\.">
           <SidebarModeSetting />
         </SettingRow>
         <ThemeSettings />
       </>
     ),
     motion: (
-      <SettingRow id="motion-level" hint="Reduced keeps gentle fades; Off makes everything instant."><MotionSetting /></SettingRow>
+      <SettingRow id="motion-level"><MotionSetting /></SettingRow>
     ),
     editor: <EditorSetting />,
     "ui-sounds": <SoundsSetting />,
@@ -134,13 +125,13 @@ export function SettingsPage() {
               onChange={(v) => f.setPhaseMinutes(p, v)} />
           </SettingRow>
         ))}
-        <SettingRow id="long-every" hint="Focus sessions before a long break.">
+        <SettingRow id="long-every">
           <WheelPicker items={withValue(LONG_EVERY_ITEMS, f.longEvery)} value={f.longEvery} suffix="sessions" onChange={f.setLongEvery} />
         </SettingRow>
-        <SettingRow id="auto-start" hint="Begin the break (or next focus) as soon as a phase ends.">
+        <SettingRow id="auto-start">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
         </SettingRow>
-        <SettingRow id="default-blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
+        <SettingRow id="default-blocker" hint="Strict needs a 3-second hold to end early.">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
         </SettingRow>
       </>
@@ -149,8 +140,7 @@ export function SettingsPage() {
     blocklist: <BlocklistSettings onCountChange={sum.setBlockCount} />,
     accounts: <SettingBlock id="calendar-accounts"><AccountsSettings /></SettingBlock>,
     startup: (
-      <SettingRow id="start-with-windows"
-        hint="Alarms only ring while Noir is running. Turn this on to have Noir start quietly in the tray when you sign in to Windows, so your alarms are ready without opening it.">
+      <SettingRow id="start-with-windows" hint="Alarms only ring while Noir is running.">
         <Switch checked={!!sum.autostart} onChange={(v) => void sum.setAutostart(v)} label="Start Noir with Windows" />
       </SettingRow>
     ),

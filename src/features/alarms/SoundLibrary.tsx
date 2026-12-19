@@ -53,7 +53,7 @@ export function SoundLibrary() {
     <div>
       <div className={s.libHeader}>
         <span className={s.libTitle}>Alarm sounds</span>
-        <Button size="sm" onClick={add} disabled={busy}><Plus size={14} /> Add custom sound…</Button>
+        <Button size="sm" onClick={add} disabled={busy}><Plus size={14} /> Add sound…</Button>
       </div>
       <div className={s.library}>
         {sounds.map((o) => {

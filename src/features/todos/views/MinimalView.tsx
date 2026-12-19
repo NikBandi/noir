@@ -71,7 +71,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
   return (
     <div className={s.wrap}>
-      {active.length === 0 && doneToday.length > 0 && <p className={cx(s.allClear, "m-enter")}>All clear. Enjoy the quiet.</p>}
+      {active.length === 0 && doneToday.length > 0 && <p className={cx(s.allClear, "m-enter")}>All clear</p>}
       <ul className={s.list} aria-label="Tasks">
         <AnimatePresence initial={false}>
           {active.map((t) => (
@@ -96,8 +96,8 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
         <li className={cx(s.item, s.addRow)}>
           <span className={s.placeholderBox} aria-hidden />
-          <input ref={inputRef} className={s.addInput} value={draft} placeholder={active.length ? "Add a task" : "Nothing here yet. Add a task whenever you like"}
-            aria-label="Add a task"
+          <input ref={inputRef} className={s.addInput} value={draft} placeholder="Add a task"
+            aria-label="Add a task" data-add-task
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;

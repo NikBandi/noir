@@ -53,7 +53,7 @@ export function SubjectManager({ open, onClose, subjects }: SubjectManagerProps)
         <SortableContext items={list.map((x) => x.id)} strategy={verticalListSortingStrategy}>
           <ul className={s.list}>
             {list.map((x) => <SubjectRow key={x.id} subject={x} />)}
-            {list.length === 0 && <li className={s.empty}>No subjects yet.</li>}
+            {list.length === 0 && <li className={s.empty}>No subjects</li>}
           </ul>
         </SortableContext>
       </DndContext>

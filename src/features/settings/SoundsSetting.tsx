@@ -18,7 +18,7 @@ export function SoundsSetting() {
   const q = useSettingsQuery();
   return (
     <>
-      <SettingRow id="sfx-enabled" hint="Soft, warm sounds when you complete, add or delete things, and a gentle chime when a focus session ends. Alarms are unaffected.">
+      <SettingRow id="sfx-enabled" hint="Alarms are unaffected.">
           <button type="button" role="switch" aria-checked={on} aria-label="UI sounds (lofi)"
             className={cx(s.switch, on && s.switchOn)} onClick={() => setSfxEnabled(!on)}>
             <span className={s.knob} />

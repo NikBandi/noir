@@ -27,7 +27,7 @@ export function TrashRows({ items, selectedId, onSelect, onRestore, onPurge }: {
     <>
       <p className={s.trashHint}>Items are deleted forever after {TRASH_DAYS} days.</p>
       <div className={s.paneRows} role="listbox" aria-label="Recently deleted">
-        {items.length === 0 && <div className={s.rowsEmpty}>The trash is empty</div>}
+        {items.length === 0 && <div className={s.rowsEmpty}>Empty</div>}
         {items.map((it) => (
           <div
             key={`${it.kind}:${it.id}`}
@@ -80,7 +80,7 @@ export function TrashPreview({ id, onRestore, onPurge }: { id: string; onRestore
   return (
     <div className={e.wrap}>
       <div className={s.trashBanner} role="status">
-        <span>This note is in Recently deleted.</span>
+        <span>Deleted note</span>
         <Button size="sm" variant="primary" onClick={onRestore}><RotateCcw size={14} /> Restore</Button>
         <Button size="sm" variant="ghost" onClick={onPurge}>Delete forever</Button>
       </div>

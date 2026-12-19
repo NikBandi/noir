@@ -130,7 +130,7 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
         <CalendarPicker choices={calendars} value={draft.calendar_id ?? defaultCalendarId} onChange={(id) => onChange({ ...draft, calendar_id: id })} />
       )}
       <div className={s.popActions}>
-        <Button size="sm" variant="ghost" onClick={() => onMore(draft)}>More options</Button>
+        <Button size="sm" variant="ghost" onClick={() => onMore(draft)}>More</Button>
         <Button size="sm" variant="primary" onClick={() => onSave(draft)}>Save</Button>
       </div>
     </motion.div>
@@ -288,7 +288,7 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, cale
         </Field>
       )}
       {readOnly && (
-        <p className={s.readOnlyNote}><Lock size={13} /> This calendar is read-only, so changes can't be saved.</p>
+        <p className={s.readOnlyNote}><Lock size={13} /> Read-only calendar</p>
       )}
 
       <Field label="Subject">

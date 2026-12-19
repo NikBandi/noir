@@ -104,7 +104,7 @@ export function DetailReminder({ task, today }: { task: Todo; today: string }) {
           <TimeWheel value={time} onChange={onTime} minuteStep={5} label="Reminder time" />
         </motion.div>
       )}
-      {on && passed && <div className={s.hint}>That time has already passed. Pick a later time or a due date.</div>}
+      {on && passed && <div className={s.hint}>That time has passed.</div>}
       {err && <div className={cx(s.hint, s.hintStrong)} role="alert">{err}</div>}
     </div>
   );

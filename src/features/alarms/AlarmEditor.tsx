@@ -180,7 +180,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
             ))}
           </div>
         )}
-        {noDays && <div className={s.caption} role="status">Pick at least one day, or choose Once.</div>}
+        {noDays && <div className={s.caption} role="status">Pick a day, or choose Once.</div>}
       </Field>
 
       <Field label="Sound">

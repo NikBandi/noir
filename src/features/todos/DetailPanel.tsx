@@ -266,7 +266,7 @@ function SubjectPicker({ task, data }: { task: Todo; data: TaskData }) {
               </button>
             </li>
           ))}
-          {!data.subjects.length && <li className={s.menuEmpty}>No subjects yet</li>}
+          {!data.subjects.length && <li className={s.menuEmpty}>No subjects</li>}
         </ul>
       )}
     </div>

@@ -4,6 +4,7 @@
  * Keys: 1–4 switch views (except while a task card is focused: there 1–3 set its stage), / jumps to the
  * tag filter, Esc closes the panel.
  */
+import { useShortcut } from "../../app/shortcuts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ellipsis, Tags } from "lucide-react";
 import { ColorDot, cx } from "../../components/ui";
@@ -30,9 +31,6 @@ const VIEWS: { value: TodoView; label: string }[] = [
 ];
 const VIEW_COMPONENTS = { lanes: LanesView, board: BoardView, week: WeekView, minimal: MinimalView };
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 /** Focus is on a task card / row (or inside one, e.g. its stage buttons). */
 const onTaskCard = (el: EventTarget | null) => el instanceof Element && !!el.closest("[data-task-focus]");
@@ -98,26 +96,32 @@ export function TodosPage() {
   // Keyboard: 1–4 views, / tag filter, Esc closes the panel.
   const openRef = useRef(openId);
   openRef.current = openId;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      if (document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape" && openRef.current) {
-        if (isDragging()) return;
-        e.preventDefault(); setOpenId(null); return;
-      }
-      const n = Number(e.key);
-      // On a focused card, 1–3 set its stage (StageActions); don't switch views from a card at all.
-      if (n >= 1 && n <= VIEWS.length && !e.shiftKey && !onTaskCard(e.target)) { e.preventDefault(); setView(VIEWS[n - 1].value); return; }
-      if (e.key === "/") {
-        const first = tagBarRef.current?.querySelector<HTMLButtonElement>("button");
-        if (first) { e.preventDefault(); first.focus(); }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // On a focused card, 1–3 set its stage (StageActions); don't switch views from a card at all.
+  const viewKey = (i: number) => (e: KeyboardEvent) => { if (onTaskCard(e.target)) return false; setView(VIEWS[i].value); };
+  const sc = { group: "Todos", scope: "todos" } as const;
+  useShortcut({ ...sc, id: "todos.view.1", keys: "1", label: `${VIEWS[0].label} view`, run: viewKey(0) });
+  useShortcut({ ...sc, id: "todos.view.2", keys: "2", label: `${VIEWS[1].label} view`, run: viewKey(1) });
+  useShortcut({ ...sc, id: "todos.view.3", keys: "3", label: `${VIEWS[2].label} view`, run: viewKey(2) });
+  useShortcut({ ...sc, id: "todos.view.4", keys: "4", label: `${VIEWS[3].label} view`, run: viewKey(3) });
+  useShortcut({
+    ...sc, id: "todos.tags", keys: "/", label: "Jump to the tag filter",
+    run: () => { const first = tagBarRef.current?.querySelector<HTMLButtonElement>("button"); if (!first) return false; first.focus(); },
+  });
+  useShortcut({
+    ...sc, id: "todos.close", keys: "Escape", label: "Close the task panel",
+    when: () => !!openRef.current && !isDragging(), run: () => setOpenId(null),
+  });
+  useShortcut({
+    ...sc, id: "todos.new", keys: "Mod+N", label: "New todo", allowInInputs: true,
+    run: () => {
+      if (tab !== "active") setTab("active");
+      // The add row of the current view: a button that opens an input, or the input itself.
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>("main [data-add-task]:not([inert] *)");
+        if (el instanceof HTMLInputElement) el.focus(); else el?.click();
+      });
+    },
+  });
 
   const props: ViewProps = { data, tasks, showTags, onOpen: setOpenId, subjectFilter, recentDone, tagFilter: activeTagFilter };
   const View = VIEW_COMPONENTS[view];

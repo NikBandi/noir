@@ -85,7 +85,6 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
     <DndContext {...contextProps}>
       <div className={cx(s.boardWrap, activeId && s.dragging)}>
         <div className={s.boardBar}>
-          <span className={s.hint}>Drop a card in a column to set its {groupBy}</span>
           <RubberSegment size="sm" label="Group by" value={groupBy} onChange={changeGroup} options={GROUPS} />
         </div>
         <div className={s.boardScroll}>

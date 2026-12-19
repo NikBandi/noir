@@ -1,4 +1,5 @@
 /** Notes: drill-down navigation pane | editor, filling the whole window. */
+import { useShortcut } from "../../app/shortcuts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelLeftOpen, Plus } from "lucide-react";
 import { Button, EmptyState, IconButton, Modal } from "../../components/ui";
@@ -228,7 +229,7 @@ export function NotesPage() {
   const purgeItem = useCallback((it: TrashItem) => {
     setConfirm({
       title: `Delete “${it.name || "Untitled"}” forever?`,
-      body: it.kind === "folder" ? "The folder and everything in it will be gone for good. This can't be undone." : "This can't be undone.",
+      body: it.kind === "folder" ? "The folder and its contents will be deleted forever." : "This can't be undone.",
       action: "Delete forever",
       run: () => { purgeTrashItem(it.kind, it.id).catch(console.error); },
     });
@@ -261,16 +262,10 @@ export function NotesPage() {
   }, [currentId]);
 
   // Ctrl+N anywhere on this screen (by physical key, so it works on non-Latin layouts too).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyN") {
-        e.preventDefault();
-        create().catch(console.error);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [create]);
+  useShortcut({
+    id: "notes.new", keys: "Mod+N", label: "New note", group: "Notes", scope: "notes", allowInInputs: true,
+    run: () => { create().catch(console.error); },
+  });
 
   const empty = loaded && counts.all === 0 && !current && folders.length === 0 && !trashOpen;
   // The open note may have been moved since it was loaded; the stub list is current.
@@ -289,7 +284,7 @@ export function NotesPage() {
     />
   ) : (
     <div className={s.emptyWrap}>
-      <EmptyState title="Pick a note, or start a fresh one">
+      <EmptyState title="No note open">
         <Button onClick={() => create()}><Plus size={16} /> New note</Button>
       </EmptyState>
     </div>
@@ -300,11 +295,6 @@ export function NotesPage() {
   ) : (
     <div className={s.emptyWrap}>
       <EmptyState title={trashSel ? `“${trashSel.name || "Untitled"}”` : "Recently deleted"}>
-        <p className={s.emptyHint}>
-          {trashSel
-            ? "Restoring a folder brings back everything that was deleted with it."
-            : "Select a note to preview it. Restore puts things back where they were."}
-        </p>
         {trashSel && <Button variant="primary" onClick={() => restoreItem(trashSel)}>Restore</Button>}
       </EmptyState>
     </div>
@@ -340,7 +330,6 @@ export function NotesPage() {
           {empty ? (
             <div className={s.emptyWrap}>
               <EmptyState title="No notes yet">
-                <p className={s.emptyHint}>Nothing here yet. Enjoy the quiet, or jot something down. Everything saves on its own.</p>
                 <Button variant="primary" onClick={() => create()}><Plus size={16} /> New note</Button>
                 <span className={s.emptyKbd}><kbd>Ctrl</kbd> <kbd>N</kbd></span>
               </EmptyState>

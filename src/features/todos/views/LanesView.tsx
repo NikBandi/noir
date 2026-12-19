@@ -77,7 +77,6 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
       <div className={cx(s.lanesWrap, activeId && s.dragging)}>
         <div className={s.lanesInner}>
           <div className={s.lanesBar}>
-            <span className={s.hint}>Drag cards between panels · Space to pick up, arrows to move · 1 2 3 set a focused card's stage</span>
             <Button size="sm" variant="ghost" onClick={() => saveCollapsed(allCollapsed ? [] : lanes.map((l) => l.key))}>
               {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
               {allCollapsed ? "Expand all" : "Collapse all"}

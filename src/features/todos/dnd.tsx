@@ -303,13 +303,13 @@ export function InlineAdd({ onCreate, label = "Add task", variant = "quiet" }: {
 
   if (!open) {
     return (
-      <button type="button" className={cx(s.addBtn, variant === "footer" && s.addFooter)} onClick={() => setOpen(true)} aria-label={label}>
+      <button type="button" className={cx(s.addBtn, variant === "footer" && s.addFooter)} onClick={() => setOpen(true)} aria-label={label} data-add-task>
         <Plus size={14} />{variant === "footer" && <span>{label}</span>}
       </button>
     );
   }
   return (
-    <input ref={ref} className={s.addInput} value={value} placeholder="Task name, #tag · Enter" aria-label={label}
+    <input ref={ref} className={s.addInput} value={value} placeholder="Task name, #tag · Enter" aria-label={label} data-add-task
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {
         e.stopPropagation();

@@ -59,7 +59,7 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
         {status?.helperInstalled ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
         <div className={s.helperText}>
           {status == null ? "Checking blocker helper…" : status.helperInstalled ? (
-            <>Website blocking is ready. <span className={s.muted}>Noir edits only its own section of the hosts file.</span></>
+            <>Website blocking is ready.</>
           ) : (
             <>Websites can't be blocked yet — the blocker helper isn't installed. Apps are still blocked.
               {!status.helperBundled && <span className={s.muted}> (Not available in this build.)</span>}
@@ -82,7 +82,7 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
       {sessionOn && (
         <div className={s.active} role="status">
           <span className={s.dot} /> Blocking active ({blocker.mode}) — {status?.sitesActive.length ?? 0} sites, {status?.appsActive.length ?? 0} apps
-          {locked && <span className={s.lockNote}><Lock size={11} /> Strict: the list is locked until the session ends.</span>}
+          {locked && <span className={s.lockNote}><Lock size={11} /> Locked until the session ends</span>}
         </div>
       )}
       {note && <p className={s.note}>{note}</p>}
@@ -140,7 +140,7 @@ function ListEditor({ kind, title, placeholder, items, onAdd, onRemove, onError,
         <Button size="sm" type="submit">Add</Button>
       </form>
       {children}
-      {items.length === 0 ? <p className={s.empty}>Nothing blocked yet. Add a site or app when you want a quieter hour.</p> : (
+      {items.length === 0 ? <p className={s.empty}>Nothing blocked</p> : (
         <ul className={s.chips}>
           {items.map((i) => (
             <li key={i.id} className={s.chip}>
