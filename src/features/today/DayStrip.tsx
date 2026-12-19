@@ -36,6 +36,11 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
   const todayIdx = dayIndex(today);
   const selIdx = dayIndex(selected);
 
+  // Glide the highlight only when the selected day changes, never on resize (e.g. sidebar toggling).
+  const prevSelForHl = useRef(selIdx);
+  const selChanged = prevSelForHl.current !== selIdx;
+  useEffect(() => { prevSelForHl.current = selIdx; }, [selIdx]);
+
   const viewportRef = useRef<HTMLDivElement>(null);
   const [dayW, setDayW] = useState(120);
   useLayoutEffect(() => {
@@ -238,7 +243,7 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
         <motion.div className={s.stripTrack} style={{ x }}>
           {/* One indicator inside the moving track: it glides between days and travels with the scroll. */}
           <motion.span className={s.stripSel} aria-hidden initial={false}
-            animate={{ x: selIdx * dayW }} transition={reduce ? { duration: 0 } : spring.default}
+            animate={{ x: selIdx * dayW }} transition={reduce || !selChanged ? { duration: 0 } : spring.default}
             style={{ width: dayW }} />
           {Array.from({ length: count }, (_, k) => {
             const i = first + k;
