@@ -44,8 +44,13 @@ url = "2"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_IO"] }
 
 [profile.release]
-codegen-units = 1
-lto = true
+# Tuned for fast iteration on a many-core machine: parallel codegen + thin LTO keep the app fast
+# while cutting build time a lot vs fat LTO / 1 codegen unit. Incremental makes frontend-only
+# changes (which only touch the `noir` crate) rebuild in seconds.
+codegen-units = 16
+lto = "thin"
 opt-level = 3
-panic = "abort"
+incremental = true
+# unwind (not abort) so the audio thread's catch_unwind can recover from a decoder panic.
+panic = "unwind"
 strip = true

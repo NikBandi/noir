@@ -45,8 +45,7 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": [
-      "nsis",
-      "msi"
+      "nsis"
     ],
     "icon": [
       "icons/32x32.png",
