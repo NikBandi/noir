@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { setAutoFullscreen, useAutoFullscreen } from "../focus/autoFullscreen";
 import { useShortcut } from "../../app/shortcuts";
 import { Bell, ChevronRight, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
@@ -130,6 +131,9 @@ export function SettingsPage() {
         </SettingRow>
         <SettingRow id="auto-start">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
+        </SettingRow>
+        <SettingRow id="focus-fullscreen" hint="Starting or resuming focus zooms into full screen.">
+          <FocusFullscreenSwitch />
         </SettingRow>
         <SettingRow id="default-blocker" hint="Strict needs a 3-second hold to end early.">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
@@ -331,4 +335,9 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       <span className={s.knob} />
     </button>
   );
+}
+
+function FocusFullscreenSwitch() {
+  const on = useAutoFullscreen();
+  return <Switch checked={on} onChange={setAutoFullscreen} label="Auto full screen" />;
 }

@@ -60,6 +60,7 @@ export const SETTINGS_INDEX = {
   "long-break": { section: "focus", label: "Long break", keywords: "pomodoro duration minutes rest" },
   "long-every": { section: "focus", label: "Long break every", keywords: "sessions interval pomodoro" },
   "auto-start": { section: "focus", label: "Auto-start next phase", keywords: "automatic continue break" },
+  "focus-fullscreen": { section: "focus", label: "Auto full screen", keywords: "fullscreen immersive lock in zoom resume" },
   "default-blocker": { section: "focus", label: "Default blocker", keywords: "strict soft block mode distraction" },
   "sound-library": { section: "sounds", label: "Sound library", keywords: "alarm ringtone tone import audio custom" },
   "blocker-helper": { section: "blocklist", label: "Blocker helper", keywords: "install admin hosts test website blocking" },

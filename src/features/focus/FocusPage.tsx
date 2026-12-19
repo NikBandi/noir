@@ -8,7 +8,7 @@ import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isLockInViewOpen, setAutoFullscreen, setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
+import { isLockInViewOpen, setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -47,7 +47,6 @@ export function FocusPage() {
         </div>
 
         <TimerDisplay editable />
-        <SessionDots />
         <Controls />
 
         <button type="button" className={s.todoChip} onClick={() => setPickTodo(true)}>
@@ -67,35 +66,20 @@ export function FocusPage() {
 /** Header row: today's stats · blocker mode · auto full screen toggle · full screen. */
 function FocusHeaderActions() {
   const f = useFocus();
-  const autoFull = useAutoFullscreen();
   const hint = f.blockerMode === "strict" ? "Strict: ending early takes a 3-second hold" : f.blockerMode === "soft" ? "Soft: can be turned off any time" : "No blocking";
   return (
     <div className={s.headerActions}>
-      <div className={s.headerStats}>
-        <Stat value={f.stats.sessions} label={f.stats.sessions === 1 ? "session" : "sessions"} />
-        <span className={s.statDivider} />
-        <Stat value={f.stats.minutes} label="min" />
-      </div>
       <div className={s.headerBlocker} title={hint}>
         <span className={s.blockerLabel}>Blocker {f.locked && <Lock size={11} aria-label="locked" />}</span>
         <div inert={f.locked} className={cx(s.segWrap, f.locked && s.disabled)}>
           <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
         </div>
       </div>
-      <WarmTooltip side="bottom" content={autoFull ? "Auto full screen: on — starting or resuming focus zooms in" : "Auto full screen: off"}>
-        <button type="button" className={cx(s.autoToggle, autoFull && s.autoOn)} aria-pressed={autoFull}
-          onClick={() => setAutoFullscreen(!autoFull)}>
-          <Maximize2 size={13} /> Auto
-        </button>
-      </WarmTooltip>
       <Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>
     </div>
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
-  return <div className={s.stat}><span className={cx(s.statValue, "mono")}>{value}</span><span className={s.statLabel}>{label}</span></div>;
-}
 
 function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: boolean }) {
   const f = useFocus();
@@ -284,15 +268,6 @@ function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current
   );
 }
 
-function SessionDots() {
-  const { cycle, longEvery } = useFocus();
-  const filled = Math.min(cycle, longEvery);
-  return (
-    <div className={s.dots} aria-label={`${filled} of ${longEvery} sessions before a long break`} role="img">
-      {Array.from({ length: longEvery }, (_, i) => <span key={i} className={cx(s.dot, i < filled && s.dotOn)} />)}
-    </div>
-  );
-}
 
 function Controls({ large }: { large?: boolean }) {
   const f = useFocus();
@@ -436,7 +411,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.16 } }}>
             <div className={s.overlayTop}>{f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}</div>
             <TimerDisplay big />
-            <div className={s.overlayBottom}><SessionDots /><Controls large /></div>
+            <div className={s.overlayBottom}><Controls large /></div>
           </motion.div>
           <span className={s.overlayHint}><kbd>Esc</kbd></span>
         </motion.div>
