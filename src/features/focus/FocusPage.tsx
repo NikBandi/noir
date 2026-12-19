@@ -8,7 +8,7 @@ import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { setLockInView, useAutoFullscreen, useLockInView } from "./autoFullscreen";
+import { setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -359,22 +359,38 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+/**
+ * The immersive lock-in view. Opening "zooms" out of the button that started it: a clip-path grows from that
+ * button's rect to the whole window (spring, no bounce) while the OS window goes full screen underneath, so
+ * the resize is hidden inside the motion; the timer then rises in. Closing reverses it back into a small
+ * pill. No scale transforms (they shimmer text) — the zoom is the clip, the content only fades/rises.
+ */
 function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   const f = useFocus();
   const reduce = useReduceMotion();
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  useEffect(() => { if (open) setOrigin(zoomOrigin()); }, [open]);
+  const o = origin ?? zoomOrigin();
+  // Plain px on every side so motion can interpolate the two inset() strings value-by-value.
+  const right = Math.max(0, innerWidth - (o.x + o.w)), bottom = Math.max(0, innerHeight - (o.y + o.h));
+  const from = `inset(${o.y}px ${right}px ${bottom}px ${o.x}px round ${o.r}px)`;
+  const full = "inset(0px 0px 0px 0px round 0px)";
   return (
     <AnimatePresence>
       {open && (
         <motion.div className={s.overlay} role="dialog" aria-modal="true" aria-label="Lock-in view"
-          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-          transition={{ duration: reduce ? 0 : 0.25 }}>
+          initial={reduce ? { opacity: 0 } : { clipPath: from }}
+          animate={reduce ? { opacity: 1 } : { clipPath: full }}
+          exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0 } }}
+          transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.6, bounce: 0 }}>
           {!f.locked && (
             <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
           )}
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
-            initial={reduce ? false : { y: 6 }} animate={{ y: 0 }}
-            transition={spring.default}>
+            initial={reduce ? false : { opacity: 0, y: 14, filter: "blur(6px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5, delay: 0.18 } }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.16 } }}>
             {f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}
             <TimerDisplay big />
             <SessionDots />
