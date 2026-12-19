@@ -4,17 +4,19 @@
  * Keys: L lock in (or open the running session), N new task, Esc back to today in the timeline.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, max as maxDate, min as minDate, parseISO, startOfWeek } from "date-fns";
+import { addDays, parseISO } from "date-fns";
 import { useNav } from "../../app/nav";
 import { startOfDayMs, toDateKey } from "../../lib/dates";
 import { useFocus } from "../focus/FocusContext";
 import { useTaskData } from "../todos/useTaskData";
 import { eventsOnDay, isTyping, useEventsRange, useNow } from "./data";
-import { Header, WeekStrip } from "./Header";
+import { Header } from "./Header";
+import { DayStrip } from "./DayStrip";
 import { FocusHero } from "./FocusHero";
 import { TasksCard } from "./TasksCard";
 import { Timeline } from "./Timeline";
 import { InProgress, QuickNote, UpNext } from "./Side";
+import { cx } from "../../components/ui";
 import s from "./Today.module.css";
 
 const at = (i: number) => ({ ["--i" as string]: i });
@@ -27,16 +29,22 @@ export function TodayPage() {
   const { go } = useNav();
   const addRef = useRef<HTMLInputElement>(null);
 
-  const [selected, setSelected] = useState(today);
-  useEffect(() => { setSelected(today); }, [today]); // midnight rollover
+  // The selected day is *derived*: null means "follow today", so it rolls over at midnight by construction. Only an
+  // explicit pick of another day pins it (picking today again un-pins). Previously this was a copy of `today` re-synced
+  // by an effect, which left the timeline on yesterday whenever the clock tick was late (hidden/suspended webview) or a
+  // day had been previewed.
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ?? today;
+  const setSelected = (key: string) => setPicked(key === toDateKey(new Date()) ? null : key);
 
-  // One events query covering this week and the next 3 days.
+  // Today + the next 3 days (header summary, Up next); the selected day is queried on its own.
   const [fromMs, toMs] = useMemo(() => {
     const d = parseISO(today);
-    const monday = startOfWeek(d, { weekStartsOn: 1 });
-    return [startOfDayMs(minDate([monday, d])), startOfDayMs(maxDate([addDays(monday, 7), addDays(d, 4)]))];
+    return [startOfDayMs(d), startOfDayMs(addDays(d, 4))];
   }, [today]);
   const events = useEventsRange(fromMs, toMs);
+  const selFrom = startOfDayMs(parseISO(selected));
+  const selEventsRaw = useEventsRange(selFrom, startOfDayMs(addDays(parseISO(selected), 1)));
 
   const { open, doneToday, doing, candidates } = useMemo(() => {
     const dayStart = startOfDayMs(parseISO(today));
@@ -51,7 +59,7 @@ export function TodayPage() {
   }, [data.tasks, today]);
 
   const todayEvents = useMemo(() => (events ? eventsOnDay(events, parseISO(today)) : null), [events, today]);
-  const selectedEvents = useMemo(() => (events ? eventsOnDay(events, parseISO(selected)) : null), [events, selected]);
+  const selectedEvents = useMemo(() => (selEventsRaw ? eventsOnDay(selEventsRaw, parseISO(selected)) : null), [selEventsRaw, selected]);
   const selectedDue = useMemo(
     () => (selected === today ? [] : data.tasks.filter((t) => t.due_date === selected)),
     [data.tasks, selected, today]);
@@ -72,7 +80,7 @@ export function TodayPage() {
         e.preventDefault();
         addRef.current?.focus();
       } else if (e.key === "Escape") {
-        setSelected(toDateKey(new Date()));
+        setPicked(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -84,19 +92,27 @@ export function TodayPage() {
       <div className={s.inner}>
         <div className={s.top}>
           <Header now={nowDate} openToday={open.length} eventsToday={todayEvents?.length ?? 0} focusMinutes={f.stats.minutes} />
-          <WeekStrip now={nowDate} tasks={data.tasks} events={events ?? []} selected={selected} onSelect={setSelected} />
+          <DayStrip now={nowDate} tasks={data.tasks} selected={selected} onSelect={setSelected} />
         </div>
 
         <div className={s.grid}>
-          <div className={s.aFocus}><FocusHero data={data} candidates={candidates} style={at(2)} /></div>
-          <div className={s.aTasks}><TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} /></div>
-          <div className={s.aTime}>
-            <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
-              data={data} onBackToToday={() => setSelected(today)} style={at(4)} />
+          {/* Columns are `display: contents` below the wide breakpoint (grid areas place the cards), and flex stacks above it
+              so small cards size to content while the list-like cards (tasks, timeline, note) take the remaining height. */}
+          <div className={s.colA}>
+            <div className={s.aFocus}><FocusHero data={data} candidates={candidates} style={at(2)} /></div>
+            <div className={s.aDoing}><InProgress data={data} tasks={doing} style={at(5)} /></div>
+            <div className={cx(s.aNote, s.grow)}><QuickNote style={at(7)} /></div>
           </div>
-          <div className={s.aDoing}><InProgress data={data} tasks={doing} style={at(5)} /></div>
-          <div className={s.aNext}><UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} /></div>
-          <div className={s.aNote}><QuickNote style={at(7)} /></div>
+          <div className={s.colB}>
+            <div className={cx(s.aTasks, s.grow)}><TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} /></div>
+            <div className={s.aNext}><UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} /></div>
+          </div>
+          <div className={s.colC}>
+            <div className={cx(s.aTime, s.grow)}>
+              <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
+                data={data} onBackToToday={() => setPicked(null)} style={at(4)} />
+            </div>
+          </div>
         </div>
       </div>
     </div>

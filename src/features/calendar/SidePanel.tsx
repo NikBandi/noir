@@ -84,7 +84,7 @@ export function SidePanel(p: SidePanelProps) {
       <section className={cx(s.sideSection, s.sideTasks)}>
         <h3 className={s.sideLabel}>Unscheduled tasks <span className={s.count}>{p.unscheduled.length}</span></h3>
         {p.unscheduled.length === 0 ? (
-          <p className={s.quiet}>Nothing waiting. Tasks without a due date show up here.</p>
+          <p className={s.quiet}>Nothing waiting. Enjoy the quiet. Tasks without a due date land here.</p>
         ) : (
           <ul className={s.taskList}>
             {p.unscheduled.map((t) => {

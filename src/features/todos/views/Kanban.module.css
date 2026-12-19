@@ -75,6 +75,15 @@
 }
 .panel:hover .emptyHint, .dragging .emptyHint { border-color: var(--line); color: var(--muted); }
 .panel[data-over] .emptyHint { border-color: var(--muted); color: var(--fg); }
+/* Every task here is done: a quiet line instead of the hidden drop hint (still a drop target while dragging). */
+.allClear {
+  grid-column: 1 / -1; display: grid; place-items: center; min-height: 40px;
+  border: 1px dashed transparent; border-radius: var(--radius-sm);
+  font-size: var(--text-xs); color: var(--muted); letter-spacing: 0.02em;
+  transition: border-color var(--dur-fast);
+}
+.dragging .allClear { border-color: var(--line); }
+.panel[data-over] .allClear { border-color: var(--muted); }
 
 /* In progress: full-contrast glyph and a 2px accent along the top edge. */
 .colDoing .stageIcon { color: var(--fg); }

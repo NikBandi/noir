@@ -1,10 +1,10 @@
 /**
  * Drag notes onto folders and folders into / between folders (pointer sensor: native HTML5 DnD
- * doesn't work in WebView2). Wraps the notebook tree and the note list so either can be a source.
+ * doesn't work in WebView2). Wraps the navigation pane.
  *
  * Folder rows are drop targets with three zones: the top and bottom quarter reorder (land before /
  * after that folder as a sibling), the middle nests. Notes always go *into* the folder. The empty
- * space of the tree and the "All notes" row are the root (drop there to take a note out of its folder).
+ * space of the current level and the back button are "whole" targets (always into: that folder, or the root).
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -21,7 +21,7 @@ export type DragData =
   | { type: "note"; id: string; title: string; folderId: string | null }
   | { type: "folder"; id: string; name: string };
 
-type DropData = { type: "folder"; id: string } | { type: "root" };
+type DropData = { type: "folder"; id: string; whole?: boolean } | { type: "root" };
 
 export type DropZone = "inside" | "before" | "after";
 export interface DropHint { target: string | "root"; zone: DropZone }
@@ -40,10 +40,10 @@ const EXPAND_DELAY = 600;
 /** Spring-loaded folders add rows mid-drag; keep measuring them. */
 const MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 
-export function NotesDnd({ folders, onExpand, children }: {
+export function NotesDnd({ folders, onSpring, children }: {
   folders: Folder[];
-  /** Hovering a collapsed folder while dragging opens it. */
-  onExpand: (folderId: string) => void;
+  /** Hovering a folder (or the back button) while dragging navigates into it. */
+  onSpring: (folderId: string | null) => void;
   children: ReactNode;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -61,8 +61,15 @@ export function NotesDnd({ folders, onExpand, children }: {
     const drop = over?.data.current as DropData | undefined;
     let next: DropHint | null = null;
     if (data && over && drop) {
-      if (drop.type === "root") next = data.type === "note" && !data.folderId ? null : { target: "root", zone: "inside" };
+      const parentOf = (id: string) => folders.find((f) => f.id === id)?.parent_id ?? null;
+      if (drop.type === "root") {
+        const already = data.type === "note" ? !data.folderId : parentOf(data.id) === null;
+        next = already ? null : { target: "root", zone: "inside" };
+      }
       else if (data.type === "note") next = data.folderId === drop.id ? null : { target: drop.id, zone: "inside" };
+      else if (drop.whole) {
+        next = descendantIds(folders, data.id).has(drop.id) || parentOf(data.id) === drop.id ? null : { target: drop.id, zone: "inside" };
+      }
       else if (!descendantIds(folders, data.id).has(drop.id)) {
         const start = e.activatorEvent as PointerEvent;
         const y = start.clientY + e.delta.y;
@@ -76,14 +83,15 @@ export function NotesDnd({ folders, onExpand, children }: {
       hintRef.current = next;
       setHint(next);
     }
-    // Spring-load collapsed folders.
-    const hoverId = next && next.target !== "root" && next.zone === "inside" ? next.target : null;
+    // Spring-load: hovering a folder row (or the back button) navigates there. Not the level's own empty space.
+    const springy = !!over && !String(over.id).startsWith("root-level");
+    const hoverId = next && springy && next.zone === "inside" ? next.target : null;
     if (hoverId !== expandFor.current) {
       window.clearTimeout(expandTimer.current);
       expandFor.current = hoverId;
-      if (hoverId) expandTimer.current = window.setTimeout(() => onExpand(hoverId), EXPAND_DELAY);
+      if (hoverId) expandTimer.current = window.setTimeout(() => onSpring(hoverId === "root" ? null : hoverId), EXPAND_DELAY);
     }
-  }, [folders, onExpand]);
+  }, [folders, onSpring]);
 
   const reset = () => {
     window.clearTimeout(expandTimer.current);
@@ -122,7 +130,6 @@ export function NotesDnd({ folders, onExpand, children }: {
       const before = h.zone === "before" ? target.id : sibs[i + 1]?.id ?? null;
       op = moveFolder(data.id, target.parent_id, before);
     }
-    if (h.zone === "inside" && target) onExpand(target.id);
     op.catch(console.error);
   };
 
@@ -158,6 +165,14 @@ export function useFolderDnd(folder: Folder) {
 }
 
 /** A drop target meaning "no folder / top level". Several can exist (ids must start with "root"). */
-export function useRootDrop(id = "root") {
-  return useDroppable({ id, data: { type: "root" } satisfies DropData });
+export function useRootDrop(id = "root", disabled = false) {
+  return useDroppable({ id, disabled, data: { type: "root" } satisfies DropData });
+}
+
+/** "Into this folder" over a whole area (a level's empty space, the back button). The id must start with "root". */
+export function useWholeDrop(id: string, folderId: string | null, disabled = false) {
+  return useDroppable({
+    id, disabled,
+    data: (folderId ? { type: "folder", id: folderId, whole: true } : { type: "root" }) satisfies DropData,
+  });
 }

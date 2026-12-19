@@ -16,7 +16,15 @@ export function useNow(ms: number): Date {
       setT(new Date());
       iv = window.setInterval(() => setT(new Date()), ms);
     }, ms - (Date.now() % ms));
-    return () => { window.clearTimeout(first); window.clearInterval(iv); };
+    // Timers are throttled or frozen while the window is hidden/minimized; catch up the moment it is shown again.
+    const resync = () => { if (document.visibilityState === "visible") setT(new Date()); };
+    document.addEventListener("visibilitychange", resync);
+    window.addEventListener("focus", resync);
+    return () => {
+      window.clearTimeout(first); window.clearInterval(iv);
+      document.removeEventListener("visibilitychange", resync);
+      window.removeEventListener("focus", resync);
+    };
   }, [ms]);
   return t;
 }

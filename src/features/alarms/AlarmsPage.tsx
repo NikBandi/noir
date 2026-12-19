@@ -143,7 +143,7 @@ export function AlarmsPage() {
 
       {view === "cards" && alarms && alarms.length === 0 && (
         <EmptyState title="No alarms yet">
-          Create one to get a gentle nudge at the right time.
+          Nothing here yet. Enjoy the quiet, or set one for a gentle nudge later.
           <div style={{ marginTop: "var(--space-4)" }}>
             <Button onClick={() => openEditor(null)}><Plus size={16} /> New alarm</Button>
           </div>

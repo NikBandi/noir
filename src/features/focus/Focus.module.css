@@ -115,3 +115,36 @@
 }
 .setTimeBtn:hover { color: var(--fg); border-color: var(--fg); }
 @media (prefers-reduced-motion: reduce) { .setTimeBtn, .typeBtn, .editorBtn { transition: none; } }
+
+/* ---- rolling digits ---- */
+.roll { display: inline-flex; }
+.rollSlot { position: relative; display: inline-block; overflow: hidden; }
+.rollChar { display: inline-block; }
+
+/* ---- breathing indicator: the one gentle loop, only while a session runs ---- */
+.captionRow { position: relative; }
+.breath {
+  position: absolute; left: -14px; top: 50%; margin-top: -3px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.35;
+  animation: breathe 6s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { opacity: 0.3; transform: scale(0.85); }
+  50% { opacity: 0.75; transform: scale(1); }
+}
+.captionDone { color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .breath { animation: none; opacity: 0.5; } }
+:global(html[data-motion="reduced"]) .breath, :global(html[data-motion="off"]) .breath { animation: none; opacity: 0.5; transform: none; }
+
+/* ---- cycle dots: the fill grows in softly ---- */
+.dot { position: relative; transition: none; }
+.dotOn { background: transparent; }
+.dot::after {
+  content: ""; position: absolute; inset: -1.5px; border-radius: 50%; background: var(--accent);
+  opacity: 0; transform: scale(0.4);
+  transition: opacity 200ms var(--ease-out-strong), transform 240ms var(--ease-out-strong);
+}
+.dotOn::after { opacity: 1; transform: scale(1); }
+.dotOn { border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .dot::after { transform: none; } }
+:global(html[data-motion="reduced"]) .dot::after { transform: none; }

@@ -117,7 +117,7 @@
   width: 20px; height: 20px; border-radius: 50%; padding: 0; border: 2px solid var(--bg); background: var(--chip);
   box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur-fast);
 }
-.swatch:hover { transform: scale(1.12); }
+.swatch:hover { transform: scale(1.06); }
 .swatchOn { box-shadow: 0 0 0 2px var(--fg); }
 :global([data-mono]) .swatch { background: var(--fg); }
 
@@ -153,7 +153,12 @@
 .subTitle, .subInput { flex: 1; min-width: 0; height: 28px; border: 0; padding: 0; background: transparent; outline: none; font-size: var(--text-md); }
 .subTitle:focus, .subInput:focus { box-shadow: 0 1px 0 var(--line); }
 .subInput::placeholder { color: var(--muted); }
-.subDone { color: var(--muted); text-decoration: line-through; }
+.subTitle { transition: color 220ms var(--ease-standard); }
+.subDone { color: var(--muted); }
+.subTitleWrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.subStrike { position: absolute; left: 0; top: 50%; transform: translateY(-50%); max-width: 100%; overflow: hidden;
+  white-space: pre; pointer-events: none; color: transparent; font-size: var(--text-md); line-height: 1.2; }
+.subStrike :global(.m-strike) { background-image: linear-gradient(var(--muted), var(--muted)); }
 .subPlaceholder { flex: none; width: 18px; height: 18px; border: 1.5px dashed var(--muted); border-radius: 5px; }
 .subX { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 5px; padding: 0; background: transparent; color: var(--muted); opacity: 0; }
 .subX:hover { background: var(--surface); color: var(--fg); }

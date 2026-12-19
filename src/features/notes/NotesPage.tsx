@@ -1,7 +1,7 @@
-/** Notes: notebooks + folder tree | note list | editor, filling the whole window. */
+/** Notes: drill-down navigation pane | editor, filling the whole window. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
-import { Button, EmptyState, Modal } from "../../components/ui";
+import { PanelLeftOpen, Plus } from "lucide-react";
+import { Button, EmptyState, IconButton, Modal } from "../../components/ui";
 import { toast } from "../../app/contextMenu";
 import { getSetting, setSetting } from "../../lib/settings";
 import { listSubjects, type Subject } from "../todos/subjects";
@@ -9,16 +9,16 @@ import { onTodosChanged } from "../todos/repo";
 import {
   createFolder, createNote, deleteFolder, deleteNote, emptyTrash, folderDeleteStats, folderNoteCounts, getNote, listFolders,
   listNoteStubs, listNotes, listTrash, noteCounts, onNotesChanged, purgeTrashItem, renameFolder, restoreFolder, restoreNote,
-  setNotePinned,
-  type Folder, type Note, type NoteCounts, type NoteFilter, type NoteStub, type NoteSummary, type TrashItem,
+  setNotePinned, updateNote,
+  type Folder, type Note, type NoteCounts, type NoteStub, type NoteSummary, type TrashItem,
 } from "./repo";
 import { uniqueName } from "./folders";
 import { NotesDnd } from "./dnd";
-import { NotebookPane, type TreeActions } from "./NotebookPane";
-import { NoteList } from "./NoteList";
+import { NotebookPane, type PaneView, type TreeActions } from "./NotebookPane";
 import { NoteEditor } from "./NoteEditor";
-import { TrashList, TrashPreview } from "./Trash";
+import { TrashPreview } from "./Trash";
 import s from "./notes.module.css";
+import { sfx } from "../../lib/sfx";
 
 interface Confirm { title: string; body: string; action: string; run: () => void }
 
@@ -40,10 +40,8 @@ function isBlankBody(content: string): boolean {
 export function NotesPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [counts, setCounts] = useState<NoteCounts>(EMPTY_COUNTS);
-  /** View filter (all / pinned / subject / no subject). Combines with the folder filter below. */
-  const [filter, setFilter] = useState<NoteFilter>({ kind: "all" });
-  /** Selected folder: narrows the list to it and its subfolders. null = every folder. */
-  const [folderId, setFolderIdState] = useState<string | null>(null);
+  /** What the navigation pane shows: the main level, a folder, a filtered list, or the trash. */
+  const [view, setViewState] = useState<PaneView>({ kind: "main" });
   const [search, setSearch] = useState("");
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [current, setCurrent] = useState<Note | null>(null);
@@ -53,20 +51,24 @@ export function NotesPage() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [stubs, setStubs] = useState<NoteStub[]>([]);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  /** "Recently deleted" replaces the list (and the editor shows a read-only preview). */
-  const [trashOpen, setTrashOpen] = useState(false);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const [trashSel, setTrashSel] = useState<TrashItem | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  /** Bumped to remount the editor when the open note's title changes from outside it (tree rename). */
+  const [editorRev, setEditorRev] = useState(0);
   const reqId = useRef(0);
+  const trashOpen = view.kind === "trash" && !search.trim();
+  /** The folder level being shown (new notes / folders land here). */
+  const folderId = view.kind === "folder" ? view.id : null;
+  const filter = view.kind === "filter" && !search.trim() ? view.filter : ({ kind: "all" } as const);
+  const filterKey = filter.kind === "subject" ? `subject:${filter.id}` : filter.kind;
 
   // ---- loading ----------------------------------------------------------------------------------------
   const loadList = useCallback(async () => {
     const id = ++reqId.current;
     const [list, c, fs, fc, st, tr] = await Promise.all([
-      listNotes(filter, search, folderId), noteCounts(), listFolders(), folderNoteCounts(), listNoteStubs(), listTrash(),
+      listNotes(filter, search), noteCounts(), listFolders(), folderNoteCounts(), listNoteStubs(), listTrash(),
     ]);
     if (id !== reqId.current) return;
     setTrash(tr);
@@ -77,20 +79,23 @@ export function NotesPage() {
     setFolderCounts(fc);
     setStubs(st);
     setLoaded(true);
-  }, [filter, search, folderId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- filterKey stands for filter
+  }, [filterKey, search]);
 
   useEffect(() => { loadList().catch(console.error); }, [loadList]);
   useEffect(() => onNotesChanged(() => { loadList().catch(console.error); }), [loadList]);
 
-  const setFolderId = useCallback((id: string | null) => {
-    setFolderIdState(id);
-    setSetting("notes.folderId", id).catch(console.error);
+  /** Navigate the pane. Folder levels are remembered across launches; filters and the trash are not. */
+  const setView = useCallback((v: PaneView) => {
+    setViewState(v);
+    setSearch("");
+    setSetting("notes.folderId", v.kind === "folder" ? v.id : null).catch(console.error);
   }, []);
 
-  // A deleted folder can't stay selected.
+  // A deleted folder can't stay open.
   useEffect(() => {
-    if (loaded && folderId && !folders.some((f) => f.id === folderId)) setFolderId(null);
-  }, [loaded, folderId, folders, setFolderId]);
+    if (loaded && folderId && !folders.some((f) => f.id === folderId)) setView({ kind: "main" });
+  }, [loaded, folderId, folders, setView]);
 
   useEffect(() => {
     const loadSubjects = () => listSubjects().then(setSubjects).catch(console.error);
@@ -102,17 +107,15 @@ export function NotesPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [lastId, col, exp, fid] = await Promise.all([
+      const [lastId, col, fid] = await Promise.all([
         getSetting<string | null>("notes.lastId", null),
         getSetting("notes.collapsed", false),
-        getSetting<string[]>("notes.expandedFolders", []),
         getSetting<string | null>("notes.folderId", null),
       ]);
       if (!alive) return;
       setCollapsed(col);
-      setExpanded(new Set(Array.isArray(exp) ? exp : []));
       // Validated against the live folder list once it loads (see the effect above).
-      if (typeof fid === "string") setFolderIdState((cur) => cur ?? fid);
+      if (typeof fid === "string") setViewState((cur) => (cur.kind === "main" ? { kind: "folder", id: fid } : cur));
       if (lastId) {
         const n = await getNote(lastId);
         if (alive && n) setCurrent((c) => c ?? n);
@@ -134,31 +137,24 @@ export function NotesPage() {
     if (n) openNote(n);
   }, [current?.id, openNote]);
 
-  const setExpand = useCallback((id: string, isOpen: boolean) => {
-    setExpanded((prev) => {
-      if (prev.has(id) === isOpen) return prev;
-      const next = new Set(prev);
-      if (isOpen) next.add(id); else next.delete(id);
-      setSetting("notes.expandedFolders", [...next]).catch(console.error);
-      return next;
-    });
-  }, []);
-
   const create = useCallback(async (target?: string | null) => {
     const inFolder = target !== undefined ? target : folderId;
     const n = await createNote({ subjectId: filter.kind === "subject" ? filter.id : null, folderId: inFolder });
-    if (inFolder) setExpand(inFolder, true);
-    setSearch("");
+    sfx("pop");
+    // Reveal it: show its folder level (filter views already list it).
+    if (view.kind !== "filter" || inFolder) setView(inFolder ? { kind: "folder", id: inFolder } : { kind: "main" });
+    else setSearch("");
     setFocusTitle(true);
     setCurrent(n);
     setSetting("notes.lastId", n.id).catch(console.error);
-  }, [filter, folderId, setExpand]);
+  }, [filter, folderId, view.kind, setView]);
 
   const remove = useCallback(async (id: string) => {
     const idx = notes.findIndex((n) => n.id === id);
     const next = notes[idx + 1] ?? notes[idx - 1] ?? null;
     const title = stubs.find((n) => n.id === id)?.title ?? "";
     await deleteNote(id);
+    sfx("whoosh");
     if (current?.id === id) {
       if (next && next.id !== id) openNote(await getNote(next.id));
       else openNote(null);
@@ -178,7 +174,7 @@ export function NotesPage() {
     onNewNote: (folderId) => { create(folderId).catch(console.error); },
     onNewFolder: (parentId) => {
       createFolder(uniqueName(folders, parentId), parentId)
-        .then((f) => { if (parentId) setExpand(parentId, true); setFolderId(f.id); setRenamingId(f.id); })
+        .then((f) => { setView(parentId ? { kind: "folder", id: parentId } : { kind: "main" }); setRenamingId(f.id); })
         .catch(console.error);
     },
     onRenameFolder: (id, name) => { renameFolder(id, name).catch(console.error); },
@@ -205,7 +201,23 @@ export function NotesPage() {
         });
       }).catch(console.error);
     },
-  }), [folders, create, setExpand, setFolderId, openNote]);
+    onOpenNote: (id) => { open(id).catch(console.error); },
+    onRenameNote: (id, title) => {
+      updateNote(id, { title })
+        .then(async () => {
+          if (currentIdRef.current !== id) return;
+          const n = await getNote(id);
+          if (n && currentIdRef.current === id) { setCurrent(n); setEditorRev((r) => r + 1); }
+        })
+        .catch(console.error);
+    },
+    onTogglePin: (id, pinned) => {
+      setNotePinned(id, pinned)
+        .then(() => setCurrent((c) => (c && c.id === id ? { ...c, pinned } : c)))
+        .catch(console.error);
+    },
+    onDeleteNote: (id) => { remove(id).catch(console.error); },
+  }), [folders, create, setView, openNote, open, remove]);
 
   // ---- trash --------------------------------------------------------------------------------------------
   const restoreItem = useCallback((it: TrashItem) => {
@@ -227,10 +239,6 @@ export function NotesPage() {
     action: "Empty trash",
     run: () => { emptyTrash().catch(console.error); },
   });
-
-  /** Any navigation in the sidebar leaves the trash. */
-  const pickFilter = useCallback((f: NoteFilter) => { setTrashOpen(false); setFilter(f); }, []);
-  const pickFolder = useCallback((id: string | null) => { setTrashOpen(false); setFolderId(id); }, [setFolderId]);
 
   const toggleCollapsed = () => {
     setCollapsed((c) => { setSetting("notes.collapsed", !c).catch(console.error); return !c; });
@@ -257,7 +265,6 @@ export function NotesPage() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyN") {
         e.preventDefault();
-        setTrashOpen(false);
         create().catch(console.error);
       }
     };
@@ -269,115 +276,77 @@ export function NotesPage() {
   // The open note may have been moved since it was loaded; the stub list is current.
   const currentFolderId = current ? (stubs.find((n) => n.id === current.id)?.folder_id ?? current.folder_id) : null;
 
+  const editor = current ? (
+    <NoteEditor
+      key={`${current.id}:${editorRev}`}
+      note={current}
+      subjects={subjects}
+      folders={folders}
+      folderId={currentFolderId}
+      onOpenFolder={(id) => setView(id ? { kind: "folder", id } : { kind: "main" })}
+      autoFocusTitle={focusTitle}
+      onDelete={(id) => { remove(id).catch(console.error); }}
+    />
+  ) : (
+    <div className={s.emptyWrap}>
+      <EmptyState title="Pick a note, or start a fresh one">
+        <Button onClick={() => create()}><Plus size={16} /> New note</Button>
+      </EmptyState>
+    </div>
+  );
+
+  const trashPreview = trashSel?.kind === "note" ? (
+    <TrashPreview key={trashSel.id} id={trashSel.id} onRestore={() => restoreItem(trashSel)} onPurge={() => purgeItem(trashSel)} />
+  ) : (
+    <div className={s.emptyWrap}>
+      <EmptyState title={trashSel ? `“${trashSel.name || "Untitled"}”` : "Recently deleted"}>
+        <p className={s.emptyHint}>
+          {trashSel
+            ? "Restoring a folder brings back everything that was deleted with it."
+            : "Select a note to preview it. Restore puts things back where they were."}
+        </p>
+        {trashSel && <Button variant="primary" onClick={() => restoreItem(trashSel)}>Restore</Button>}
+      </EmptyState>
+    </div>
+  );
+
   return (
     <div className={s.root}>
-      <NotesDnd folders={folders} onExpand={(id) => setExpand(id, true)}>
+      <NotesDnd folders={folders} onSpring={(id) => setView(id ? { kind: "folder", id } : { kind: "main" })}>
         <NotebookPane
           collapsed={collapsed}
+          onToggle={toggleCollapsed}
           subjects={subjects}
           counts={counts}
-          filter={filter}
-          onFilter={pickFilter}
-          folderId={folderId}
-          onFolder={pickFolder}
-          trashOpen={trashOpen}
-          trashCount={trash.length}
-          onTrash={() => setTrashOpen(true)}
-          onToggle={toggleCollapsed}
+          view={view}
+          onView={setView}
+          search={search}
+          onSearch={setSearch}
+          notes={notes}
           folders={folders}
           folderCounts={folderCounts}
-          expanded={expanded}
-          onExpand={setExpand}
+          openNoteId={trashOpen ? null : current?.id ?? null}
           renamingId={renamingId}
           setRenamingId={setRenamingId}
           actions={treeActions}
+          trash={{ items: trash, selectedId: trashSel?.id ?? null, onSelect: setTrashSel, onRestore: restoreItem, onPurge: purgeItem, onEmpty: askEmptyTrash }}
         />
-        {empty ? (
-          <div className={s.emptyWrap}>
-            <EmptyState title="No notes yet">
-              <p className={s.emptyHint}>Capture lecture notes, meeting minutes, ideas. Everything autosaves.</p>
-              <Button variant="primary" onClick={() => create()}><Plus size={16} /> New note</Button>
-              <span className={s.emptyKbd}><kbd>Ctrl</kbd> <kbd>N</kbd></span>
-            </EmptyState>
-          </div>
-        ) : trashOpen ? (
-          <>
-            <TrashList
-              items={trash}
-              selectedId={trashSel?.id ?? null}
-              onSelect={setTrashSel}
-              onRestore={restoreItem}
-              onPurge={purgeItem}
-              onEmpty={askEmptyTrash}
-              collapsed={collapsed}
-              onExpand={toggleCollapsed}
-            />
-            <section className={s.editorPane}>
-              {trashSel?.kind === "note" ? (
-                <TrashPreview key={trashSel.id} id={trashSel.id} onRestore={() => restoreItem(trashSel)} onPurge={() => purgeItem(trashSel)} />
-              ) : (
-                <div className={s.emptyWrap}>
-                  <EmptyState title={trashSel ? `“${trashSel.name || "Untitled"}”` : "Recently deleted"}>
-                    <p className={s.emptyHint}>
-                      {trashSel
-                        ? "Restoring a folder brings back everything that was deleted with it."
-                        : "Select a note to preview it. Restore puts things back where they were."}
-                    </p>
-                    {trashSel && <Button variant="primary" onClick={() => restoreItem(trashSel)}>Restore</Button>}
-                  </EmptyState>
-                </div>
-              )}
-            </section>
-          </>
-        ) : (
-          <>
-            <NoteList
-              notes={notes}
-              subjects={subjects}
-              folders={folders}
-              search={search}
-              onSearch={setSearch}
-              selectedId={current?.id ?? null}
-              onSelect={(id) => { open(id).catch(console.error); }}
-              onCreate={() => { create().catch(console.error); }}
-              collapsed={collapsed}
-              onExpand={toggleCollapsed}
-              filter={filter}
-              onFilter={pickFilter}
-              folderId={folderId}
-              onFolder={(id) => { pickFolder(id); if (id) setExpand(id, true); }}
-              onDelete={(id) => { remove(id).catch(console.error); }}
-              onTogglePin={(id, pinned) => {
-                setNotePinned(id, pinned)
-                  .then(() => setCurrent((c) => (c && c.id === id ? { ...c, pinned } : c)))
-                  .catch(console.error);
-              }}
-            />
-            <section className={s.editorPane}>
-              {current ? (
-                <NoteEditor
-                  key={current.id}
-                  note={current}
-                  subjects={subjects}
-                  folders={folders}
-                  folderId={currentFolderId}
-                  onOpenFolder={(id) => {
-                    setFolderId(id);
-                    if (id) setExpand(id, true);
-                  }}
-                  autoFocusTitle={focusTitle}
-                  onDelete={(id) => { remove(id).catch(console.error); }}
-                />
-              ) : (
-                <div className={s.emptyWrap}>
-                  <EmptyState title="No note selected">
-                    <Button onClick={() => create()}><Plus size={16} /> New note</Button>
-                  </EmptyState>
-                </div>
-              )}
-            </section>
-          </>
-        )}
+        <section className={s.editorPane}>
+          {collapsed && (
+            <span className={s.paneReveal}>
+              <IconButton label="Show sidebar" size="sm" onClick={toggleCollapsed}><PanelLeftOpen size={16} /></IconButton>
+            </span>
+          )}
+          {empty ? (
+            <div className={s.emptyWrap}>
+              <EmptyState title="No notes yet">
+                <p className={s.emptyHint}>Nothing here yet. Enjoy the quiet, or jot something down. Everything saves on its own.</p>
+                <Button variant="primary" onClick={() => create()}><Plus size={16} /> New note</Button>
+                <span className={s.emptyKbd}><kbd>Ctrl</kbd> <kbd>N</kbd></span>
+              </EmptyState>
+            </div>
+          ) : trashOpen ? trashPreview : editor}
+        </section>
       </NotesDnd>
       <Modal
         open={!!confirm}

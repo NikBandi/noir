@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useReduceMotion } from "../../lib/motion";
+import { spring, useReduceMotion } from "../../lib/motion";
 import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer, X } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
-import { PHASE_LABEL, formatClock, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
+import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
 import s from "./Focus.module.css";
 
@@ -100,6 +100,9 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
   const phaseName = PHASE_LABEL[f.phase].toLowerCase();
   useEffect(() => { if (!editable) setEditing(false); }, [editable]);
   useEffect(() => { setEditing(false); }, [f.phase]);
+  const justDone = useJustCompleted();
+  const caption = justDone ? (justDone === "focus" ? "Session complete" : "Break's over")
+    : f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase];
   return (
     <div className={s.timerWrap}>
       {editable && editing ? (
@@ -112,16 +115,23 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
         <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "mono")}
           onClick={() => setEditing(true)}
           aria-label={`${clock}. Set ${phaseName} length`} title="Click to set time">
-          {clock}
+          <RollingClock value={clock} />
         </button>
       ) : (
-        <div className={cx(s.timer, big && s.timerBig, f.status === "paused" && s.timerPaused, "mono")} role="timer" aria-live="off">{clock}</div>
+        <div className={cx(s.timer, big && s.timerBig, f.status === "paused" && s.timerPaused, "mono")} role="timer" aria-live="off" aria-label={clock}><RollingClock value={clock} /></div>
       )}
       <div className={s.track} aria-hidden>
         <div className={cx(s.fill, reduce && s.noAnim)} style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
       </div>
       <div className={s.captionRow}>
-        <div className={s.phaseCaption}>{f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase]}</div>
+        {f.status === "running" && !justDone && <span className={s.breath} aria-hidden />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={caption} className={cx(s.phaseCaption, justDone && s.captionDone)}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            transition={{ duration: justDone ? 0.24 : 0.15, ease: "easeOut" }}>
+            {caption}
+          </motion.div>
+        </AnimatePresence>
         {editable && !editing && (
           <button type="button" className={s.setTimeBtn} onClick={() => setEditing(true)} aria-label={`Set ${phaseName} length`}>
             <Timer size={12} /> Set time
@@ -129,6 +139,46 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
         )}
       </div>
     </div>
+  );
+}
+
+/** The phase that just ran to its end, for ~4 s after it does (null otherwise). */
+function useJustCompleted(): FocusPhase | null {
+  const [phase, setPhase] = useState<FocusPhase | null>(null);
+  useEffect(() => {
+    let t = 0;
+    const off = onFocusPhaseComplete((p) => {
+      setPhase(p);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setPhase(null), 4000);
+    });
+    return () => { off(); window.clearTimeout(t); };
+  }, []);
+  return phase;
+}
+
+/**
+ * Clock digits that roll softly: each character is its own slot, keyed by its value, so only the
+ * digits that change move (a small vertical slide + fade). Reduced motion keeps just the fade.
+ */
+function RollingClock({ value }: { value: string }) {
+  const reduce = useReduceMotion();
+  return (
+    <span className={s.roll} aria-hidden>
+      {value.split("").map((ch, i) => (
+        <span key={`${value.length}-${i}`} className={s.rollSlot}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span key={ch} className={s.rollChar}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              transition={reduce ? { duration: 0.15 } : spring.snappy}>
+              {ch}
+            </motion.span>
+          </AnimatePresence>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -179,8 +229,8 @@ function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current
 
   return (
     <motion.div className={s.editor} role="group" aria-label={`Set ${PHASE_LABEL[phase].toLowerCase()} length`}
-      initial={reduce ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
-      transition={{ type: "spring", stiffness: 320, damping: 28 }}>
+      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}
+      transition={spring.snappy}>
       {typed === null ? (
         <div className={s.editorBody} onKeyDown={onWheelKeyDown}>
           <div ref={wheelRef}>
@@ -304,7 +354,7 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       <Input autoFocus placeholder="Search todos" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className={s.pickList} role="listbox" aria-label="Todos">
         {todos === null ? null : shown.length === 0 ? (
-          <EmptyState title={todos.length ? "No matches" : "Nothing to do"}>{todos.length ? "Try another search." : "Add a todo first."}</EmptyState>
+          <EmptyState title={todos.length ? "No matches" : "All clear"}>{todos.length ? "Try another search." : "Nothing on your list. Enjoy the quiet."}</EmptyState>
         ) : shown.map((t) => (
           <button key={t.id} type="button" role="option" aria-selected={t.id === f.todoId}
             className={cx(s.pickItem, t.id === f.todoId && s.pickItemOn)} onClick={() => choose(t.id)}>
@@ -331,8 +381,8 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
           )}
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
-            initial={reduce ? false : { scale: 0.97, y: 8 }} animate={{ scale: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 260, damping: 26 }}>
+            initial={reduce ? false : { scale: 0.99, y: 6 }} animate={{ scale: 1, y: 0 }}
+            transition={spring.default}>
             {f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}
             <TimerDisplay big />
             <SessionDots />

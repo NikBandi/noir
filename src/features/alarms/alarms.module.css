@@ -7,9 +7,17 @@
   padding: var(--space-4) var(--space-5);
   border: 1px solid var(--line); border-radius: var(--radius-lg);
   background: var(--bg); cursor: pointer; text-align: left; width: 100%;
-  transition: border-color var(--dur-fast), background var(--dur-fast);
+  transition: border-color var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard),
+    transform 180ms var(--ease-out-strong);
 }
-.card:hover { border-color: var(--fg); }
+.card:hover { border-color: color-mix(in srgb, var(--fg) 45%, var(--line)); }
+/* Lift 1px and brighten slightly; no shadow. */
+@media (hover: hover) {
+  .card:hover { transform: translateY(-1px); background-color: color-mix(in srgb, var(--bg) 97%, var(--fg)); }
+}
+.card:active { transform: translateY(0); }
+:global(html[data-motion="reduced"]) .card:hover { transform: none; }
+@media (prefers-reduced-motion: reduce) { .card:hover { transform: none; } }
 .card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cardOff .time, .cardOff .meta { color: var(--muted); }
 
@@ -44,7 +52,7 @@
   transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
 }
 .day:hover { border-color: var(--fg); }
-.day:active { transform: scale(0.94); }
+.day:active { transform: scale(var(--press-scale)); }
 .day[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
 .sounds { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }

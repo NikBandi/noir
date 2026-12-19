@@ -110,7 +110,9 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
                           hideSubject={groupBy === "subject"} />
                       ))}
                     </SortableContext>
-                    {ids.length === 0 && <div className={s.emptyHint}>Drop a task here</div>}
+                    {ids.length === 0 && (c.stage !== "done" && recentDone.some((t) => groupBy === "stage" || keyOf(t) === c.key)
+                      ? <div className={cx(s.allClear, "m-enter")}>All clear</div>
+                      : <div className={s.emptyHint}>Drop a task here</div>)}
                   </div>
                 </DropZone>
               );

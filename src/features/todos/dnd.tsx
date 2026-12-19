@@ -20,6 +20,7 @@ import { ensureTag } from "./subjects";
 import { TaskCard, taskAriaLabel, type TaskCardProps } from "./TaskCard";
 import { handleStageKey } from "./StageActions";
 import s from "./dnd.module.css";
+import { sfx } from "../../lib/sfx";
 
 /** container id → ordered task ids. */
 export type Columns = Record<string, string[]>;
@@ -266,6 +267,7 @@ export async function createFromText(raw: string, input: Omit<TodoInput, "title"
   const tagIds = new Set(extraTags);
   for (const t of tags) tagIds.add((await ensureTag(t)).id);
   await createTodo({ ...input, title, tagIds: [...tagIds] });
+  sfx("pop");
 }
 
 /**

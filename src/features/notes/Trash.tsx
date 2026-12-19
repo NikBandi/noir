@@ -1,7 +1,7 @@
-/** "Recently deleted": the trash list (pane 2) and a read-only preview of a trashed note (pane 3). */
+/** "Recently deleted": the trash rows (in the navigation pane) and a read-only preview of a trashed note (editor area). */
 import { useEffect, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { FileText, Folder as FolderIcon, PanelLeftOpen, RotateCcw, Trash2 } from "lucide-react";
+import { FileText, Folder as FolderIcon, RotateCcw, Trash2 } from "lucide-react";
 import { Button, IconButton, cx } from "../../components/ui";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
 import { TRASH_DAYS, getNoteAny, type Note, type TrashItem } from "./repo";
@@ -12,34 +12,22 @@ import e from "./editor.module.css";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-export function TrashList({ items, selectedId, onSelect, onRestore, onPurge, onEmpty, collapsed, onExpand }: {
+export function TrashRows({ items, selectedId, onSelect, onRestore, onPurge }: {
   items: TrashItem[];
   selectedId: string | null;
   onSelect: (item: TrashItem) => void;
   onRestore: (item: TrashItem) => void;
   onPurge: (item: TrashItem) => void;
-  onEmpty: () => void;
-  collapsed: boolean;
-  onExpand: () => void;
 }) {
   const menu = (it: TrashItem): MenuItem[] => [
     { label: "Restore", icon: <RotateCcw />, onSelect: () => onRestore(it) },
     { label: "Delete forever", icon: <Trash2 />, danger: true, onSelect: () => onPurge(it) },
   ];
   return (
-    <section className={s.listPane}>
-      <header className={s.listHeader}>
-        {collapsed && <IconButton label="Show notebooks" size="sm" onClick={onExpand}><PanelLeftOpen size={16} /></IconButton>}
-        <h2 className={s.listTitle}>Recently deleted</h2>
-        {items.length > 0 && (
-          <button type="button" className={s.newBtn} onClick={onEmpty}>
-            <Trash2 size={14} /> <span>Empty</span>
-          </button>
-        )}
-      </header>
+    <>
       <p className={s.trashHint}>Items are deleted forever after {TRASH_DAYS} days.</p>
-      <div className={s.rows} role="listbox" aria-label="Recently deleted">
-        {items.length === 0 && <div className={s.rowsEmpty}>Nothing in the trash</div>}
+      <div className={s.paneRows} role="listbox" aria-label="Recently deleted">
+        {items.length === 0 && <div className={s.rowsEmpty}>The trash is empty</div>}
         {items.map((it) => (
           <div
             key={`${it.kind}:${it.id}`}
@@ -67,7 +55,7 @@ export function TrashList({ items, selectedId, onSelect, onRestore, onPurge, onE
           </div>
         ))}
       </div>
-    </section>
+    </>
   );
 }
 

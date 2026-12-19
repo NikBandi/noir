@@ -12,6 +12,7 @@ import { cx } from "../../components/ui";
 import { WarmTooltip, WarmTooltipGroup } from "../../components/reactbits";
 import { STAGES, updateTodo, type Stage, type Todo } from "./repo";
 import s from "./StageActions.module.css";
+import { sfx } from "../../lib/sfx";
 
 /** Circle = To do, half-filled circle = In progress, check circle = Done. */
 const ICONS: Record<Stage, (p: LucideProps) => ReactElement> = {
@@ -56,6 +57,7 @@ function refocusTask(id: string) {
 
 export async function setStage(task: Todo, stage: Stage, viaKeyboard: boolean) {
   if (task.stage === stage) return;
+  if (stage === "done") sfx("tick");
   await updateTodo(task.id, { stage });
   if (viaKeyboard) refocusTask(task.id);
 }

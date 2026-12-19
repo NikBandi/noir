@@ -92,10 +92,10 @@ export function useUndoToast(ms = 5000): { show: (message: string, undo?: () => 
     <AnimatePresence>
       {toast && (
         <motion.div key={toast.id} className={s.toast} role="status"
-          initial={reduce ? { opacity: 0, x: "-50%" } : { opacity: 0, y: 12, x: "-50%" }}
+          initial={reduce ? { opacity: 0, x: "-50%" } : { opacity: 0, y: 8, x: "-50%" }}
           animate={{ opacity: 1, y: 0, x: "-50%" }}
-          exit={reduce ? { opacity: 0, x: "-50%" } : { opacity: 0, y: 12, x: "-50%" }}
-          transition={{ type: "spring", stiffness: 500, damping: 34 }}>
+          exit={reduce ? { opacity: 0, x: "-50%" } : { opacity: 0, y: 8, x: "-50%" }}
+          transition={{ type: "spring", visualDuration: 0.22, bounce: 0 }}>
           <span className={s.toastText}>{toast.message}</span>
           {toast.undo && (
             <button type="button" className={s.toastUndo} onClick={() => { toast.undo?.(); dismiss(); }}>Undo</button>

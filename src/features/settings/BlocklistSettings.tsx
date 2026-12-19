@@ -133,7 +133,7 @@ function ListEditor({ kind, title, placeholder, items, onAdd, onRemove, onError,
         <Button size="sm" type="submit">Add</Button>
       </form>
       {children}
-      {items.length === 0 ? <p className={s.empty}>Nothing blocked yet.</p> : (
+      {items.length === 0 ? <p className={s.empty}>Nothing blocked yet. Add a site or app when you want a quieter hour.</p> : (
         <ul className={s.chips}>
           {items.map((i) => (
             <li key={i.id} className={s.chip}>

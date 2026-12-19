@@ -13,6 +13,7 @@ import type { TaskData } from "./useTaskData";
 import { handleStageKey, setStage, StageActions, StageIcon, stageLabel } from "./StageActions";
 import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { useFocus } from "../focus/FocusContext";
+import { sfx } from "../../lib/sfx";
 import s from "./TaskCard.module.css";
 
 export interface TaskCardProps {
@@ -68,6 +69,7 @@ export function taskContextItems(task: Todo, opts: {
 }): MenuItem[] {
   const remove = opts.onDelete ?? (async (t: Todo) => {
     const ids = await deleteTodo(t.id);
+    sfx("whoosh");
     toast(`Deleted “${t.title}”`, { undo: () => void restoreTodos(ids) });
   });
   return [
@@ -132,7 +134,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
         {dragging && <span className={s.handle} aria-hidden><GripVertical size={13} /></span>}
       </div>
       {!dragging && <StageActions task={task} size={compact ? "sm" : "md"} className={s.actions} />}
-      <div className={s.title}>{task.title}</div>
+      <div className={s.title}><span className="m-strike" data-done={task.done}>{task.title}</span></div>
       {(tags.length > 0 || showDue || hasSubs || focus > 0) && (
         <div className={s.foot}>
           {tags.map((t) => <Chip key={t.id} color={t.color} className={s.tag}>#{t.name}</Chip>)}

@@ -16,6 +16,7 @@ import { db, newId } from "../../lib/db";
 import { getSetting, setSetting } from "../../lib/settings";
 import { startOfDayMs } from "../../lib/dates";
 import { soundPlay } from "../../lib/native";
+import { isSfxEnabled, sfx } from "../../lib/sfx";
 import { cleanupBlocking, startBlocking, stopBlocking } from "./blocker";
 
 export type FocusPhase = "focus" | "short" | "long";
@@ -24,6 +25,13 @@ export type BlockerMode = "off" | "soft" | "strict";
 
 export interface FocusDurations { focus: number; short: number; long: number } // minutes
 export interface FocusStats { sessions: number; minutes: number }
+
+const completeSubs = new Set<(phase: FocusPhase) => void>();
+/** Fires when a phase runs to its end (not on stop / skip). Used for the quiet "Session complete" moment. */
+export function onFocusPhaseComplete(fn: (phase: FocusPhase) => void): () => void {
+  completeSubs.add(fn);
+  return () => { completeSubs.delete(fn); };
+}
 
 export const PHASE_LABEL: Record<FocusPhase, string> = { focus: "Focus", short: "Short break", long: "Long break" };
 
@@ -227,7 +235,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const cycle = e.phase === "focus" ? (e.cycle >= c.longEvery ? 0 : e.cycle) + 1 : e.phase === "long" ? 0 : e.cycle;
       const next = nextPhase(e.phase, cycle, c.longEvery);
 
-      soundPlay("builtin:soft").catch(logErr);
+      // Lofi UI sounds replace the built-in chime when enabled (alarms are separate and untouched).
+      if (isSfxEnabled()) sfx("chime");
+      else soundPlay("builtin:soft").catch(logErr);
+      completeSubs.forEach((fn) => { try { fn(e.phase); } catch (err) { logErr(err); } });
       const title = e.phase === "focus" ? "Focus session complete" : "Break's over";
       const body = e.phase === "focus"
         ? `${next === "long" ? "Long" : "Short"} break — ${c.durations[next]} min.`

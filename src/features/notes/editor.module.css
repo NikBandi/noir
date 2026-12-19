@@ -16,7 +16,7 @@
   transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
 }
 .tool:hover { background: var(--surface); color: var(--fg); }
-.tool:active { transform: scale(0.94); }
+.tool:active { transform: scale(0.96); }
 .tool:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
 .toolOn, .toolOn:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
 .toolSep { width: 1px; height: 16px; background: var(--line); margin: 0 6px; flex: none; }
@@ -40,11 +40,14 @@
 }
 .toolTrailing { margin-left: auto; display: flex; align-items: center; gap: var(--space-3); padding-left: var(--space-4); }
 
+/* Autosave: a tiny dot that fades in while saving and out once saved. Text is for screen readers only. */
 .saved {
-  font-size: var(--text-xs); color: var(--muted); min-width: 52px; text-align: right;
-  opacity: 0; transition: opacity var(--dur) var(--ease-out);
+  position: relative; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--muted); opacity: 0; transition: opacity 240ms var(--ease-standard);
 }
-.savedOn { opacity: 1; }
+.savedOn { opacity: 0.45; }
+.savedDone { opacity: 0.8; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------------------------------------------------------------- spelling menu ("Aa ✓") */
 .spellTool { width: auto; padding: 0 6px; gap: 1px; }
@@ -120,6 +123,8 @@
   padding: var(--space-7) var(--gutter) 0;
   scrollbar-gutter: stable both-edges;
   cursor: text;
+  /* Switching notes remounts the editor: its content fades in softly (opacity only, no layout jump). */
+  animation: m-fade 180ms var(--ease-out-strong);
 }
 .column {
   max-width: var(--col); margin: 0 auto; min-height: 100%;
@@ -409,7 +414,7 @@ li.foldCollapsed > div > p:first-of-type::after {
   transition: background var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast);
 }
 .swatch:hover { background: var(--surface); }
-.swatch:active { transform: scale(0.92); }
+.swatch:active { transform: scale(0.95); }
 .swatch:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
 .swatchOn, .swatchOn:hover { box-shadow: inset 0 0 0 1.5px var(--fg); }
 .swatchA { font-weight: 650; font-size: 14px; color: var(--fg); line-height: 1; }

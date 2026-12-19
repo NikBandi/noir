@@ -11,9 +11,16 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: border-color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast), opacity var(--dur-fast);
+  transition: border-color var(--dur-hover) var(--ease-standard), background-color var(--dur-hover) var(--ease-standard),
+    transform 180ms var(--ease-out-strong), opacity var(--dur-fast);
 }
 .card:hover { border-color: var(--line); }
+/* Hover: lift 1px and brighten the surface slightly. No shadow. */
+@media (hover: hover) {
+  .card:not(.dragging):hover { transform: translateY(-1px); background-color: color-mix(in srgb, var(--surface) 96%, var(--fg)); }
+}
+.card:not(.dragging):active { transform: translateY(0); }
+:global(html[data-motion="reduced"]) .card:not(.dragging):hover { transform: none; }
 .card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 .compact { gap: 3px; padding: 6px 8px 7px; }
@@ -91,7 +98,8 @@
 /* Done: outlined instead of filled, muted. Reads clearly on the tinted Done column. */
 .done { background: transparent; border-color: var(--line); }
 .done:hover { border-color: var(--muted); }
-.done .title { text-decoration: line-through; color: var(--muted); font-weight: 400; }
+.title { transition: color 220ms var(--ease-standard); }
+.done .title { color: var(--muted); font-weight: 400; }
 .done .barOn { background: var(--muted); }
 .done .meta, .done .foot { opacity: 0.7; }
 
@@ -105,5 +113,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .card, .actions { transition: none; }
+  .card:not(.dragging):hover { transform: none; }
   .dragging { transform: none; }
 }

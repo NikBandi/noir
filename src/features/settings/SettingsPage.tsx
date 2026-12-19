@@ -11,6 +11,7 @@ import { MotionSetting } from "./MotionSetting";
 import { BlocklistSettings } from "./BlocklistSettings";
 import { UpdatesSettings } from "./UpdatesSettings";
 import { EditorSetting } from "./EditorSetting";
+import { SoundsSetting } from "./SoundsSetting";
 import s from "./Settings.module.css";
 
 const BLOCKER_OPTIONS: { value: BlockerMode; label: string }[] = [
@@ -64,6 +65,8 @@ export function SettingsPage() {
       <Section title="Sounds">
         <SoundLibrary />
       </Section>
+
+      <Section title="UI sounds"><SoundsSetting /></Section>
 
       <Section title="Blocklist">
         <BlocklistSettings />

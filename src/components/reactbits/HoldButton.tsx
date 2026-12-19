@@ -138,10 +138,10 @@ export function HoldButton({
             : phase === "holding"
               ? { scale: 0.97 }
               : pop > 0 && phase === "done"
-                ? { scale: [0.97, 1.04, 1] }
+                ? { scale: [0.98, 1.01, 1] }
                 : { scale: 1 }
         }
-        transition={phase === "done" ? { duration: 0.36, ease: EASE_OUT } : { type: "spring", duration: 0.3, bounce: 0.35 }}
+        transition={phase === "done" ? { duration: 0.36, ease: EASE_OUT } : { type: "spring", duration: 0.25, bounce: 0 }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);

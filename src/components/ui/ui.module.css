@@ -8,7 +8,7 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
   border-radius: var(--radius-sm); border: 1px solid transparent; font-weight: 500;
   transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast); white-space: nowrap; }
-.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .sm { height: 28px; padding: 0 var(--space-3); font-size: var(--text-sm); }
 .md { height: 34px; padding: 0 var(--space-4); }
@@ -39,7 +39,7 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 .dialogTitle { margin: 0 0 var(--space-4); font-size: var(--text-xl); font-weight: 600; }
 .dialogFooter { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line); }
 
-.empty { text-align: center; color: var(--muted); padding: var(--space-8) var(--space-4); }
+.empty { animation: m-rise 240ms var(--ease-out-strong) both; text-align: center; color: var(--muted); padding: var(--space-8) var(--space-4); }
 .emptyTitle { color: var(--fg); font-weight: 600; margin-bottom: var(--space-1); }
 
 .label { display: block; font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: var(--space-2); }
@@ -55,7 +55,7 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 /* ---- motion (see styles/motion.css) ---- */
 .btn { transition-timing-function: var(--ease-standard); }
 .checkbox { transition: background var(--dur-quick) var(--ease-standard), transform var(--dur-instant) var(--ease-out-strong); }
-.checkbox:active { transform: scale(0.92); }
+.checkbox:active { transform: scale(0.95); }
 /* Tick draws itself in when checked. */
 .checkbox svg path, .checkbox svg polyline { stroke-dasharray: 24; animation: tick var(--dur-base) var(--ease-out-strong) both; }
 @keyframes tick { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
@@ -77,3 +77,5 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 :global(html[data-motion="reduced"]) .dialog[open] { animation-name: backdropIn; }
 :global(html[data-motion="reduced"]) .dialog[data-closing] { animation-name: backdropOut; }
 :global(html[data-motion="reduced"]) .checkbox:active { transform: none; }
+:global(html[data-motion="reduced"]) .empty { animation-name: m-fade; }
+.ghost { transition-duration: var(--dur-hover); }

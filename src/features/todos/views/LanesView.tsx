@@ -135,7 +135,9 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
                                     <SortableTaskCard key={tid} task={byId[tid]} data={data} showTags={showTags} onOpen={onOpen} hideSubject />
                                   ))}
                                 </SortableContext>
-                                {ids.length === 0 && <div className={s.emptyHint}>Drop a task here</div>}
+                                {ids.length === 0 && (st.value !== "done" && counts[2] > 0
+                                  ? <div className={cx(s.allClear, "m-enter")}>All clear</div>
+                                  : <div className={s.emptyHint}>Drop a task here</div>)}
                               </div>
                             </DropZone>
                           );

@@ -18,6 +18,8 @@ import { contextActions, toast } from "../../../app/contextMenu";
 import { useFocus } from "../../focus/FocusContext";
 import { handleStageKey, StageActions } from "../StageActions";
 import type { ViewProps } from "./types";
+import { useSettle } from "../useSettle";
+import { sfx } from "../../../lib/sfx";
 import s from "./MinimalView.module.css";
 
 const nextPriority = (p: Priority): Priority => (p === 3 ? 1 : ((p + 1) as Priority));
@@ -29,16 +31,21 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const active = [...tasks].sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order);
+  const { settling, hold } = useSettle();
+  // Just-completed rows stay put for a beat (tick + strike draw), then settle into "Done today".
+  const held = data.tasks.filter((t) => t.done && settling.has(t.id) && !tasks.some((x) => x.id === t.id));
+  const active = [...tasks, ...held].sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order);
   const dayStart = startOfDayMs();
   const doneToday = (recentDone ?? data.tasks.filter((t) => t.done && (!subjectFilter || t.subject_id === subjectFilter)))
-    .filter((t) => (t.done_at ?? 0) >= dayStart)
+    .filter((t) => (t.done_at ?? 0) >= dayStart && !settling.has(t.id))
     .sort((a, b) => (b.done_at ?? 0) - (a.done_at ?? 0));
 
-  const complete = (t: Todo) => void setTodoDone(t.id, true);
+  const complete = (t: Todo) => { if (t.done) return; hold(t.id); sfx("tick"); void setTodoDone(t.id, true); };
+  const toggle = (t: Todo, v: boolean) => (v ? complete(t) : void setTodoDone(t.id, false));
   const remove = async (t: Todo) => {
     try {
       const ids = await deleteTodo(t.id);
+      sfx("whoosh");
       toast(`Deleted “${t.title}”`, { undo: () => void restoreTodos(ids) });
     } catch (e) { console.error("Delete failed", e); toast("Couldn't delete the task"); }
   };
@@ -48,6 +55,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
     if (!title) return;
     setDraft("");
     await createTodo({ title, subjectId: subjectFilter, tagIds: tagFilter?.length ? tagFilter : undefined });
+    sfx("pop");
     inputRef.current?.focus();
   };
 
@@ -57,6 +65,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
   return (
     <div className={s.wrap}>
+      {active.length === 0 && doneToday.length > 0 && <p className={cx(s.allClear, "m-enter")}>All clear. Enjoy the quiet.</p>}
       <ul className={s.list} aria-label="Tasks">
         <AnimatePresence initial={false}>
           {active.map((t) => (
@@ -72,7 +81,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
                   { id: "delete", label: "Delete", icon: <Trash2 size={16} />, onSelect: () => void remove(t) },
                 ]}
               >
-                <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen}
+                <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} onToggle={toggle}
                     menu={() => taskContextItems(t, { onOpen, lockIn, onDelete: (x) => void remove(x) })} />
               </SwipeRow>
             </motion.li>
@@ -81,7 +90,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
         <li className={cx(s.item, s.addRow)}>
           <span className={s.placeholderBox} aria-hidden />
-          <input ref={inputRef} className={s.addInput} value={draft} placeholder={active.length ? "Add a task" : "Nothing to do. Add a task"}
+          <input ref={inputRef} className={s.addInput} value={draft} placeholder={active.length ? "Add a task" : "Nothing here yet. Add a task whenever you like"}
             aria-label="Add a task"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -99,7 +108,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
             <AnimatePresence initial={false}>
               {doneToday.map((t) => (
                 <motion.li key={t.id} className={cx(s.item, s.doneItem)} {...rowMotion} transition={spring.snappy}>
-                  <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen}
+                  <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen} onToggle={toggle}
                     menu={() => taskContextItems(t, { onOpen, lockIn, onDelete: (x) => void remove(x) })} />
                 </motion.li>
               ))}
@@ -111,12 +120,13 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
   );
 }
 
-function Row({ task, data, showTags, today, onOpen, menu }: {
+function Row({ task, data, showTags, today, onOpen, onToggle, menu }: {
   task: Todo; data: ViewProps["data"]; showTags: boolean; today: string; onOpen: (id: string) => void;
+  onToggle: (t: Todo, done: boolean) => void;
   menu: () => ReturnType<typeof taskContextItems>;
 }) {
   return (
-    <div className={cx(s.row, task.done && s.rowDone)} role="button" tabIndex={0}
+    <div className={cx(s.row, "m-row", task.done && s.rowDone)} role="button" tabIndex={0}
       data-task-focus={task.id} aria-label={taskAriaLabel(task, data, today)} aria-keyshortcuts="1 2 3 [ ]"
       onClick={() => onOpen(task.id)}
       {...contextActions(menu)}
@@ -125,8 +135,8 @@ function Row({ task, data, showTags, today, onOpen, menu }: {
         if (e.key === "Enter") onOpen(task.id);
         else handleStageKey(e, task);
       }}>
-      <Checkbox checked={task.done} onChange={(v) => void setTodoDone(task.id, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
-      <span className={s.title}>{task.title}</span>
+      <Checkbox checked={task.done} onChange={(v) => onToggle(task, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
+      <span className={s.title}><span className="m-strike" data-done={task.done}>{task.title}</span></span>
       <StageActions task={task} size="sm" className={s.quick} />
       <span className={s.trail}>
         <TaskMeta task={task} data={data} showTags={showTags} />

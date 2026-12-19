@@ -85,7 +85,7 @@
 
 .icon { display: inline-flex; }
 
-.action:active .glyph { transform: scale(0.92); }
+.action:active .glyph { transform: scale(0.95); }
 
 .block {
   position: absolute;

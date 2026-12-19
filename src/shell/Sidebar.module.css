@@ -72,7 +72,7 @@
 .lockIn { margin: var(--space-3) var(--space-2) 0; height: 44px; border: 0; border-radius: var(--radius); background: var(--fg); color: var(--bg);
   font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
   white-space: nowrap; overflow: hidden; transition: transform var(--dur-instant) var(--ease-out-strong), margin var(--dur-panel) var(--ease-drawer); }
-.lockIn:active { transform: scale(0.97); }
+.lockIn:active { transform: scale(var(--press-scale)); }
 .collapsed .lockIn { margin: var(--space-3) 0 0; padding: 0; }
 .timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .collapsed .timer { font-size: 11px; letter-spacing: -0.02em; }

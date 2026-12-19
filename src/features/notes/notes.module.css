@@ -1,4 +1,4 @@
-/* Notes: full-window three-pane layout. Monochrome tokens only. */
+/* Notes: full-window two-pane layout (navigation | editor). Monochrome tokens only. */
 .root {
   position: relative;
   display: flex;
@@ -11,19 +11,18 @@
 /* ---------------------------------------------------------------- pane 1: notebooks */
 .notebooks {
   flex: none;
-  width: 240px;
+  width: 280px;
   border-right: 1px solid var(--line);
   overflow: hidden;
   transition: width var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
 }
 .notebooksCollapsed { width: 0; border-right-color: transparent; }
-.nbInner { width: 240px; height: 100%; display: flex; flex-direction: column; }
+.nbInner { width: 280px; height: 100%; display: flex; flex-direction: column; }
 .nbHeader {
   display: flex; align-items: center; justify-content: space-between;
   height: 52px; padding: 0 var(--space-2) 0 var(--space-4); flex: none;
 }
 .nbTitle { font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.nbScroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: var(--space-4); }
 .nbList { flex: none; padding: 0 var(--space-2); display: flex; flex-direction: column; gap: 1px; }
 .nbItem {
   display: flex; align-items: center; gap: var(--space-3);
@@ -33,15 +32,11 @@
 }
 .nbItem:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); }
 :global(html[data-input="keyboard"]) .nbItem:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
-/* "All notes" while a filed note is dragged: the way out of a folder. */
-.nbDropReady { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); color: var(--fg); }
-.nbDropHot, .nbDropHot:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); color: var(--fg); }
-.nbActive, .nbActive:hover { background: var(--surface); color: var(--fg); font-weight: 500; }
 .nbIcon { width: 16px; display: inline-flex; justify-content: center; flex: none; }
 .nbLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nbCount { font-size: var(--text-xs); font-variant-numeric: tabular-nums; opacity: 0.7; }
 
-/* ---------------------------------------------------------------- folder tree (Obsidian-like) */
+/* ---------------------------------------------------------------- folder levels (Obsidian-like rows) */
 .treeHead {
   display: flex; align-items: center; gap: 2px; flex: none;
   padding: var(--space-4) var(--space-2) var(--space-1) var(--space-3);
@@ -55,12 +50,10 @@
 }
 .treeTool:hover { background: var(--surface); color: var(--fg); }
 :global(html[data-input="keyboard"]) .treeTool:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
-.treeToolOn { color: var(--fg); }
 .tree {
   flex: 1; min-height: 64px; padding: 0 var(--space-2);
   border-radius: 6px; transition: box-shadow var(--dur-fast);
 }
-.treeDropReady { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent); }
 .treeDropRoot { background: color-mix(in srgb, var(--fg) 6%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 40%, transparent); }
 .treeRow {
   position: relative;
@@ -72,44 +65,18 @@
 }
 .treeRow:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); }
 :global(html[data-input="keyboard"]) .treeRow:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
-.treeRowActive, .treeRowActive:hover { background: var(--surface); color: var(--fg); font-weight: 500; }
-.treeRowActive::before {
-  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--fg); opacity: 0.55;
-}
 .treeRowDragging { opacity: 0.4; }
-.treeNote { color: var(--muted); }
-/* Chevron: a 20x26 hit area (full row height) around a 13px glyph. */
-.chev {
-  width: 20px; height: 26px; flex: none; padding: 0; border: 0; border-radius: 4px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--muted);
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.chev:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
-.chev svg { transition: transform var(--dur-fast) var(--ease-out); }
-.chevOpen svg { transform: rotate(90deg); }
-.chevEmpty { visibility: hidden; }
+.treeUntitled { color: var(--muted); }
+.treePin { flex: none; display: inline-flex; color: var(--muted); opacity: 0.8; }
+.treeDivider { height: 1px; margin: 4px 6px; background: var(--line); }
 .treeIcon { flex: none; display: inline-flex; color: var(--muted); }
-.treeRowActive .treeIcon { color: var(--fg); }
 .treeName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .treeCount { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); opacity: 0.8; }
-.treeAdd {
-  display: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
-  align-items: center; justify-content: center; background: transparent; color: var(--muted);
-}
-.treeAdd:hover { background: var(--line); color: var(--fg); }
-.treeRow:hover .treeAdd { display: inline-flex; }
-.treeRow:hover .treeCount { display: none; }
 .treeRename {
   flex: 1; min-width: 0; height: 20px; padding: 0 4px; margin: 0;
   border: 0; border-radius: 4px; outline: none;
   background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-sm);
   box-shadow: inset 0 0 0 1px var(--fg);
-}
-/* Indent guide under an open folder's chevron. */
-.treeGroup { position: relative; }
-.treeGroup::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: var(--guide); width: 1px; background: var(--line);
 }
 .dropInside, .dropInside:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); }
 .dropBefore::after, .dropAfter::after {
@@ -132,42 +99,8 @@
   pointer-events: none; cursor: grabbing;
 }
 .dragGhost span { overflow: hidden; text-overflow: ellipsis; }
-.rowDragging { opacity: 0.4; }
 
-/* ---------------------------------------------------------------- pane 2: list */
-.listPane {
-  flex: none; width: 300px;
-  display: flex; flex-direction: column;
-  border-right: 1px solid var(--line);
-  min-height: 0;
-}
-.listHeader {
-  display: flex; align-items: center; gap: var(--space-2);
-  height: 52px; padding: 0 var(--space-3) 0 var(--space-4); flex: none;
-}
-.listTitle {
-  flex: 1; min-width: 0; margin: 0;
-  font-size: var(--text-lg); font-weight: 700; letter-spacing: -0.01em;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-/* Ghost icon+label button. */
-.newBtn {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 28px; padding: 0 var(--space-2) 0 6px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--muted);
-  font-size: var(--text-sm); font-weight: 500;
-  transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
-}
-.newBtn:hover { background: var(--surface); color: var(--fg); }
-.newBtn:active { transform: scale(0.96); }
-:global(html[data-input="keyboard"]) .newBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
-
-/* Breadcrumb + filter chips under the list title. */
-.scope { flex: none; overflow: hidden; }
-.scopeInner {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px;
-  padding: 0 var(--space-3) var(--space-2) var(--space-4); font-size: var(--text-xs); color: var(--muted);
-}
+/* ---------------------------------------------------------------- shared list bits */
 .crumbSeg { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .crumbSep { flex: none; opacity: 0.6; }
 .crumb {
@@ -177,22 +110,7 @@
 }
 button.crumb:hover { background: var(--surface); color: var(--fg); }
 .crumbCurrent { color: var(--fg); font-weight: 500; display: inline-flex; align-items: center; }
-.chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 20px; margin-left: 4px; padding: 0 2px 0 7px;
-  border-radius: 10px; background: var(--surface); color: var(--fg);
-}
-.chipLabel { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chipX, .scopeClear {
-  display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%;
-  background: transparent; color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast);
-}
-.chipX { width: 16px; height: 16px; }
-.scopeClear { width: 20px; height: 20px; }
-.chipX:hover, .scopeClear:hover { background: var(--line); color: var(--fg); }
-.scopeFill { flex: 1; }
-:global(html[data-input="keyboard"]) .crumb:focus-visible,
-:global(html[data-input="keyboard"]) .chipX:focus-visible,
-:global(html[data-input="keyboard"]) .scopeClear:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 0; }
+:global(html[data-input="keyboard"]) .crumb:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 0; }
 
 .searchBox { position: relative; margin: 0 var(--space-3) var(--space-2); flex: none; }
 .searchIcon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
@@ -212,9 +130,8 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
 }
 .searchClear:hover { background: var(--line); color: var(--fg); }
 
-.rows { flex: 1; overflow-y: auto; padding: var(--space-1) var(--space-2) var(--space-4); outline: none; }
-:global(html[data-input="keyboard"]) .rows:focus-visible .rowActive { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus-ring) 35%, transparent); }
 .rowsEmpty {
+  animation: m-rise 240ms var(--ease-out-strong) both;
   padding: var(--space-6) var(--space-4); color: var(--muted); font-size: var(--text-sm); text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
 }
@@ -225,9 +142,7 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
   transition: background var(--dur-fast), transform var(--dur-fast);
 }
 .emptyAction:hover { background: var(--surface); }
-.emptyAction:active { transform: scale(0.97); }
-.emptyLink { padding: 2px 4px; border: 0; background: transparent; color: var(--muted); font-size: var(--text-xs); }
-.emptyLink:hover { color: var(--fg); text-decoration: underline; }
+.emptyAction:active { transform: scale(var(--press-scale)); }
 
 /* ---------------------------------------------------------------- trash */
 .trashHint { margin: 0 var(--space-4) var(--space-2); font-size: var(--text-xs); color: var(--muted); flex: none; }
@@ -256,12 +171,6 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
 }
 .rowActive .rowTitle { color: var(--fg); }
 .untitled { opacity: 0.55; font-weight: 500; }
-.rowPin { flex: none; color: var(--muted); }
-.rowSnippet {
-  font-size: var(--text-sm); line-height: 1.45; color: var(--muted);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  overflow-wrap: anywhere;
-}
 .rowMeta {
   display: flex; align-items: center; gap: var(--space-3);
   font-size: var(--text-xs); color: var(--muted); margin-top: 2px;
@@ -272,8 +181,55 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
   border-radius: 2px; padding: 0 1px;
 }
 
-/* ---------------------------------------------------------------- pane 3 host */
-.editorPane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* ---------------------------------------------------------------- drill-down levels */
+.paneBody { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.paneView { display: flex; flex-direction: column; min-height: 100%; padding-bottom: var(--space-4); }
+.levelHead { display: flex; align-items: center; gap: 4px; flex: none; padding: var(--space-1) var(--space-2); }
+.levelTitle {
+  flex: 1; min-width: 0; margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--fg);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.levelIcon { flex: none; display: inline-flex; }
+.backBtn {
+  width: 26px; height: 26px; flex: none; padding: 0; border: 0; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--muted);
+  transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.backBtn:hover { background: var(--surface); color: var(--fg); }
+:global(html[data-input="keyboard"]) .backBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
+/* While dragging, Back is a drop target ("move up a level"). */
+.backReady { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); color: var(--fg); }
+.backHot, .backHot:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); }
+.paneCrumbs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; flex: none;
+  padding: 0 var(--space-3) var(--space-2); font-size: var(--text-xs); color: var(--muted);
+}
+.paneRows { flex: 1; padding: 0 var(--space-2); }
+.treeRow { padding-left: 8px; }
+.treeChevron { flex: none; color: var(--muted); opacity: 0; transition: opacity var(--dur-fast); }
+.treeRow:hover .treeChevron, .treeRow:focus-visible .treeChevron { opacity: 0.8; }
+.noteRow {
+  position: relative; display: flex; flex-direction: column; gap: 1px;
+  padding: 5px 8px; border-radius: 6px; color: var(--strong-muted);
+  cursor: default; user-select: none; outline: none; touch-action: none;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.noteRow:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); }
+:global(html[data-input="keyboard"]) .noteRow:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
+.noteRowActive, .noteRowActive:hover { background: var(--surface); color: var(--fg); }
+.noteRowActive .treeName { font-weight: 500; }
+.noteRowCompact { padding-top: 3px; padding-bottom: 3px; }
+.noteRowTop { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-sm); }
+.noteTime { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); opacity: 0.8; }
+.noteSnippet {
+  padding-left: 20px; font-size: var(--text-xs); line-height: 1.4; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.paneReveal { position: absolute; top: 12px; left: 12px; z-index: 5; }
+
+/* ---------------------------------------------------------------- editor host */
+.editorPane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---------------------------------------------------------------- empty */
 .emptyWrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
@@ -299,6 +255,6 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
 @keyframes popIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .notebooks, .chev, .chev svg { transition: none; }
+  .notebooks, .treeChevron { transition: none; }
   .pop { animation: none; }
 }

@@ -52,8 +52,8 @@ export function BellToggle({ checked, onChange, label, size = 22, disabled, clas
       data-on={checked || undefined}
       style={{ "--bell-size": `${size}px` } as CSSProperties}
       onClick={() => onChange(!checked)}
-      whileTap={reduce || disabled ? undefined : { scale: 0.88 }}
-      transition={{ type: "spring", duration: 0.35, bounce: 0.45 }}
+      whileTap={reduce || disabled ? undefined : { scale: 0.94 }}
+      transition={{ type: "spring", duration: 0.25, bounce: 0 }}
     >
       <svg
         viewBox="0 0 24 24"

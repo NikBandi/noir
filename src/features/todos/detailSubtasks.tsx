@@ -5,12 +5,22 @@ import { useReduceMotion } from "../../lib/motion";
 import { X } from "lucide-react";
 import { Checkbox, cx } from "../../components/ui";
 import { createTodo, deleteTodo, setTodoDone, updateTodo, type Todo } from "./repo";
+import { useSettle } from "./useSettle";
+import { sfx } from "../../lib/sfx";
+import { spring } from "../../lib/motion";
 import s from "./DetailPanel.module.css";
 
 export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[] }) {
   const reduce = useReduceMotion();
   const [draft, setDraft] = useState("");
-  const sorted = [...subtasks].sort((a, b) => Number(a.done) - Number(b.done) || a.sort_order - b.sort_order);
+  const { settling, hold } = useSettle();
+  // Done ones sink, but a just-checked one waits a beat so its tick and strike can draw first.
+  const sunk = (t: Todo) => Number(t.done && !settling.has(t.id));
+  const sorted = [...subtasks].sort((a, b) => sunk(a) - sunk(b) || a.sort_order - b.sort_order);
+  const toggle = (t: Todo, v: boolean) => {
+    if (v) { hold(t.id); sfx("tick"); }
+    void setTodoDone(t.id, v);
+  };
   const done = subtasks.filter((t) => t.done).length;
 
   const add = async () => {
@@ -18,6 +28,7 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
     if (!title) return;
     setDraft("");
     await createTodo({ title, parentId: task.id });
+    sfx("pop");
   };
 
   return (
@@ -30,8 +41,8 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
           {sorted.map((t) => (
             <motion.li key={t.id} layout={!reduce} className={s.subItem}
               initial={reduce ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}>
-              <SubtaskRow t={t} />
+              transition={reduce ? { duration: 0.15 } : spring.default}>
+              <SubtaskRow t={t} onToggle={toggle} />
             </motion.li>
           ))}
         </AnimatePresence>
@@ -50,7 +61,7 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
   );
 }
 
-function SubtaskRow({ t }: { t: Todo }) {
+function SubtaskRow({ t, onToggle }: { t: Todo; onToggle: (t: Todo, done: boolean) => void }) {
   const [title, setTitle] = useState(t.title);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { setTitle(t.title); }, [t.title]);
@@ -61,14 +72,18 @@ function SubtaskRow({ t }: { t: Todo }) {
   };
   return (
     <>
-      <Checkbox checked={t.done} onChange={(v) => void setTodoDone(t.id, v)} label={t.done ? `Mark ${t.title} not done` : `Complete ${t.title}`} />
+      <Checkbox checked={t.done} onChange={(v) => onToggle(t, v)} label={t.done ? `Mark ${t.title} not done` : `Complete ${t.title}`} />
+      <span className={s.subTitleWrap}>
       <input ref={ref} className={cx(s.subTitle, t.done && s.subDone)} value={title} aria-label="Subtask title"
         onChange={(e) => setTitle(e.target.value)} onBlur={save}
         onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); ref.current?.blur(); }
           else if (e.key === "Escape") { e.preventDefault(); setTitle(t.title); ref.current?.blur(); }
         }} />
-      <button type="button" className={s.subX} aria-label={`Delete subtask ${t.title}`} onClick={() => void deleteTodo(t.id)}><X size={13} /></button>
+        {/* An input can't draw its own strike-through, so a transparent copy of the text carries it. */}
+        <span className={s.subStrike} aria-hidden><span className="m-strike" data-done={t.done}>{title}</span></span>
+      </span>
+      <button type="button" className={s.subX} aria-label={`Delete subtask ${t.title}`} onClick={() => { sfx("whoosh"); void deleteTodo(t.id); }}><X size={13} /></button>
     </>
   );
 }

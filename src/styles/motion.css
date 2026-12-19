@@ -16,7 +16,8 @@
   --dur-panel: 280ms;    /* drawers, modals, screens */
 
   /* Press */
-  --press-scale: 0.97;
+  --press-scale: 0.98;
+  --dur-hover: 120ms;  /* hover tints */
 }
 
 /* Motion setting (Settings → Motion). "reduced" keeps fades, drops movement; "off" stops everything. */
@@ -48,3 +49,36 @@ html[data-motion="reduced"] .m-press:active, html[data-motion="off"] .m-press:ac
   @keyframes m-rise { from { opacity: 0; } }
 }
 html[data-motion="reduced"] { --m-pop: m-fade; }
+
+/*
+ * Cozy micro-interactions. Quiet by design: small distances, no shadows, no loops.
+ */
+
+/* Cards: lift 1px and brighten the surface a touch on hover. No shadow pop. */
+.m-lift {
+  transition: transform 180ms var(--ease-out-strong), background-color var(--dur-hover) var(--ease-standard), border-color var(--dur-hover) var(--ease-standard);
+}
+@media (hover: hover) {
+  .m-lift:hover { transform: translateY(-1px); background-color: color-mix(in srgb, var(--surface) 96%, var(--fg)); }
+}
+.m-lift:active { transform: translateY(0); transition-duration: var(--dur-instant); }
+html[data-motion="reduced"] .m-lift:hover { transform: none; }
+@media (prefers-reduced-motion: reduce) { .m-lift:hover { transform: none; } }
+
+/* List rows: hover tint fades in. Pair with the row's own :hover background. */
+.m-row { transition: background-color var(--dur-hover) var(--ease-standard); }
+
+/* Strike-through that draws left to right. Wrap the text in an inline span; set data-done. */
+.m-strike {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 0% 1.5px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size 240ms var(--ease-out-strong), color 220ms var(--ease-standard);
+}
+.m-strike[data-done="true"] { background-size: 100% 1.5px; }
+
+/* Quiet entrance for empty states and "All clear" lines. */
+.m-enter { animation: m-rise 240ms var(--ease-out-strong) both; }
+html[data-motion="reduced"] .m-enter { animation-name: m-fade; }

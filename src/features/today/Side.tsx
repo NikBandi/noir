@@ -7,7 +7,7 @@ import { useNav } from "../../app/nav";
 import { toDateKey } from "../../lib/dates";
 import { getSetting, setSetting } from "../../lib/settings";
 import type { CalEvent } from "../calendar/events";
-import type { Todo } from "../todos/repo";
+import { setTodoDone, type Todo } from "../todos/repo";
 import type { TaskData } from "../todos/useTaskData";
 import { TaskCard } from "../todos/TaskCard";
 import { createNote, getNote, listNotes, onNotesChanged, updateNote, type Note } from "../notes/repo";
@@ -79,6 +79,7 @@ export function UpNext({ now, data, events, onPreview, style }: {
 
 export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo[]; style?: CSSProperties }) {
   const { go } = useNav();
+  const shown = tasks.slice(0, 4);
   return (
     <section className={cx(s.card, s.enter)} style={style} aria-label="In progress">
       <div className={s.cardHead}>
@@ -91,16 +92,46 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
           <span>Nothing in progress. Use the half-circle on a task to start it.</span>
         </div>
       ) : (
-        <div className={s.doingGrid}>
-          {tasks.slice(0, 8).map((t) => (
-            <TaskCard key={t.id} task={t} data={data} showTags onOpen={() => go("todos")} compact />
-          ))}
+        <div className={s.doingList}>
+          {shown.map((t) => <DoingItem key={t.id} task={t} data={data} onOpen={() => go("todos")} />)}
         </div>
       )}
-      {tasks.length > 8 && (
-        <button type="button" className={cx(s.linkBtn, s.moreLink)} onClick={() => go("todos")}>+{tasks.length - 8} more in Todos</button>
+      {tasks.length > shown.length && (
+        <button type="button" className={cx(s.linkBtn, s.moreLink)} onClick={() => go("todos")}>+{tasks.length - shown.length} more in Todos</button>
       )}
     </section>
+  );
+}
+
+/** A task in progress plus its next open subtasks (checkable in place). */
+function DoingItem({ task, data, onOpen }: { task: Todo; data: TaskData; onOpen: () => void }) {
+  const subs = data.subtasks[task.id] ?? [];
+  const next = subs.filter((x) => !x.done);
+  const done = subs.length - next.length;
+  return (
+    <div className={s.doingItem}>
+      <TaskCard task={task} data={data} showTags onOpen={onOpen} compact />
+      {next.length > 0 && (
+        <div className={s.steps}>
+          <div className={s.stepsHead}>
+            <span>Next steps</span>
+            <span className="mono">{done}/{subs.length}</span>
+          </div>
+          <ul className={s.stepList}>
+            {next.slice(0, 3).map((st) => (
+              <li key={st.id}>
+                <button type="button" className={s.step} title="Mark done"
+                  onClick={() => void setTodoDone(st.id, true).catch(console.error)}>
+                  <span className={s.stepBox} aria-hidden />
+                  <span className={s.stepTitle}>{st.title}</span>
+                </button>
+              </li>
+            ))}
+            {next.length > 3 && <li className={s.upMore}>+{next.length - 3} more</li>}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 

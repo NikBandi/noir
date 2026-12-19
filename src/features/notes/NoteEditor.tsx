@@ -261,8 +261,9 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
         raised={scrolled}
         trailing={
           <>
-            <span className={cx(s.saved, saveState !== "idle" && s.savedOn)} aria-live="polite">
-              {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}
+            <span className={cx(s.saved, saveState === "saving" && s.savedOn, saveState === "saved" && s.savedDone)}
+              title={saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : undefined}>
+              <span className={s.srOnly} aria-live="polite">{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : ""}</span>
             </span>
             <SpellMenu />
           </>

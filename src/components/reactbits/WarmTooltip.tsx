@@ -59,7 +59,7 @@ export interface WarmTooltipGroupProps {
   warmWindow?: number;
   /** Glide speed between triggers (0 disables gliding). Default 320. */
   travel?: number;
-  /** Max lean in degrees while gliding. Default 8. */
+  /** Max lean in degrees while gliding. Default 3 (kept subtle). */
   lean?: number;
   onWarmChange?: (warm: boolean) => void;
 }
@@ -155,7 +155,7 @@ const GroupContext = createContext<GroupApi | null>(null);
 
 /** Group: first tooltip waits `delay`, siblings open instantly while warm. */
 export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGroupProps>(function WarmTooltipGroup(
-  { delay = 400, warmWindow = 300, travel = 320, lean = 8, onWarmChange, children },
+  { delay = 400, warmWindow = 300, travel = 320, lean = 3, onWarmChange, children },
   ref,
 ) {
   const reduce = useReduceMotion();

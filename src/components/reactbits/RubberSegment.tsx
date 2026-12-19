@@ -23,8 +23,8 @@ export interface RubberSegmentProps<T extends string> {
 
 type Controls = { stop: () => void };
 
-const LEAD = { type: "spring", duration: 0.3, bounce: 0.28 } as const;
-const TRAIL = { type: "spring", duration: 0.5, bounce: 0.24, delay: 0.06 } as const;
+const LEAD = { type: "spring", duration: 0.28, bounce: 0.08 } as const;
+const TRAIL = { type: "spring", duration: 0.4, bounce: 0.06, delay: 0.04 } as const;
 
 export function RubberSegment<T extends string>({
   options,
@@ -152,8 +152,8 @@ export function RubberSegment<T extends string>({
           className={styles.item}
           data-active={i === active || undefined}
           onClick={() => onChange(o.value)}
-          whileTap={reduce ? undefined : { scale: 0.95 }}
-          transition={{ type: "spring", duration: 0.25, bounce: 0.4 }}
+          whileTap={reduce ? undefined : { scale: 0.98 }}
+          transition={{ type: "spring", duration: 0.2, bounce: 0 }}
         >
           {o.label}
         </motion.button>

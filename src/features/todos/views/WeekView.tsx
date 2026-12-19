@@ -22,6 +22,7 @@ import { handleStageKey } from "../StageActions";
 import { CardMotion, markBoardMounted, setDragging, sortOrderWrites } from "../dnd";
 import { toast } from "../../../app/contextMenu";
 import type { ViewProps } from "./types";
+import { sfx } from "../../../lib/sfx";
 import s from "./WeekView.module.css";
 
 const NODATE = "nodate";
@@ -181,7 +182,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
                       </SortableCard>
                     ))}
                     {adding === k && (
-                      <InlineAdd onClose={() => setAdding(null)} onAdd={(title) => createTodo({ title, dueDate: k, subjectId: subjectFilter, tagIds: tagFilter?.length ? tagFilter : undefined })} />
+                      <InlineAdd onClose={() => setAdding(null)} onAdd={(title) => { sfx("pop"); return createTodo({ title, dueDate: k, subjectId: subjectFilter, tagIds: tagFilter?.length ? tagFilter : undefined }); }} />
                     )}
                     {done.map((t) => <DoneCard key={t.id} task={t} onOpen={onOpen} />)}
                   </div>

@@ -22,6 +22,7 @@ import { DetailTags } from "./detailTags";
 import { DetailSubtasks } from "./detailSubtasks";
 import { DetailActivity } from "./detailActivity";
 import s from "./DetailPanel.module.css";
+import { sfx } from "../../lib/sfx";
 
 export interface DetailPanelProps {
   taskId: string | null;
@@ -118,6 +119,7 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
   const onDelete = async () => {
     try {
       const ids = await deleteTodo(task.id);
+      sfx("whoosh");
       onClose();
       toast(`Deleted “${task.title}”`, { undo: () => void restoreTodos(ids) });
     } catch (e) {

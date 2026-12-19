@@ -306,7 +306,7 @@ export function TimeGrid(props: CalViewProps) {
                 {draftHere && <GhostBlock top={draftHere[0]} bottom={draftHere[1]} label={draft?.title || "New event"} sub={fmtRange(draft!.start_at, draft!.end_at)} draft />}
                 {previewHere && <GhostBlock top={previewHere[0]} bottom={previewHere[1]} label={taskPreview!.title ?? ""} sub={fmtRange(taskPreview!.start_at, taskPreview!.end_at)} dashed />}
                 {isToday && (
-                  <div className={s.nowLine} style={{ top: (minutesOfDay(nowMs) / 60) * HOUR_H }} aria-hidden>
+                  <div className={s.nowLine} style={{ transform: `translateY(${(minutesOfDay(nowMs) / 60) * HOUR_H}px)` }} aria-hidden>
                     <span className={s.nowDot} />
                   </div>
                 )}
