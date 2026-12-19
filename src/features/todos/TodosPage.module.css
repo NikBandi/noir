@@ -105,3 +105,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pill, .tagBtn, .tagsToggle { transition: none; }
 }
+
+/* Todos never shows scrollbars (they flashed during page transitions). Wheel, trackpad and keyboard
+   scrolling still work. The detail panel (rendered outside .page) keeps its own scrollbar. */
+.page, .page * { scrollbar-width: none; }
+.page::-webkit-scrollbar, .page *::-webkit-scrollbar { display: none; }
