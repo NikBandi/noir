@@ -3,6 +3,7 @@ import {
 } from "../../components/caret";
 import { RubberSegment } from "../../components/reactbits";
 import { cx } from "../../components/ui";
+import { SettingRow, useSettingsQuery } from "./search";
 import s from "./Settings.module.css";
 
 const SMOOTHNESS: { value: CaretSmoothness; label: string }[] = [
@@ -16,30 +17,19 @@ const SMOOTHNESS: { value: CaretSmoothness; label: string }[] = [
 export function EditorSetting() {
   const on = useSmoothCaretEnabled();
   const smoothness = useCaretSmoothness();
+  const searching = !!useSettingsQuery();
   return (
     <>
-      <div className={s.row}>
-        <div className={s.rowText}>
-          <div className={s.rowLabel}>Smooth caret</div>
-          <div className={s.rowHint}>The text cursor glides to its new position as you type, in notes and text fields.</div>
-        </div>
-        <div className={s.rowControl}>
+      <SettingRow id="smooth-caret" hint="The text cursor glides to its new position as you type, in notes and text fields.">
           <button type="button" role="switch" aria-checked={on} aria-label="Smooth caret"
             className={cx(s.switch, on && s.switchOn)} onClick={() => setSmoothCaret(!on)}>
             <span className={s.knob} />
           </button>
-        </div>
-      </div>
-      {on && (
-        <div className={s.row}>
-          <div className={s.rowText}>
-            <div className={s.rowLabel}>Caret smoothness</div>
-            <div className={s.rowHint}>How much the caret trails behind as it glides. Off moves it instantly.</div>
-          </div>
-          <div className={s.rowControl}>
-            <RubberSegment label="Caret smoothness" size="sm" options={SMOOTHNESS} value={smoothness} onChange={setCaretSmoothness} />
-          </div>
-        </div>
+      </SettingRow>
+      {(on || searching) && (
+        <SettingRow id="caret-smoothness" hint="How much the caret trails behind as it glides. Off moves it instantly.">
+          <RubberSegment label="Caret smoothness" size="sm" options={SMOOTHNESS} value={smoothness} onChange={setCaretSmoothness} />
+        </SettingRow>
       )}
     </>
   );

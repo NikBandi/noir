@@ -4,6 +4,7 @@ import { Button, cx } from "../../components/ui";
 import { getSetting, setSetting } from "../../lib/settings";
 import { AUTO_CHECK_KEY, checkForUpdates, downloadAndInstall, useUpdateState, type UpdateStatus } from "../updates/updateService";
 import u from "../updates/Updates.module.css";
+import { Highlight, SettingRow, settingMatches, useSettingsQuery } from "./search";
 import s from "./Settings.module.css";
 
 function statusText(st: UpdateStatus): string {
@@ -18,7 +19,8 @@ function statusText(st: UpdateStatus): string {
   }
 }
 
-export function UpdatesSettings() {
+export function UpdatesSettings({ onAutoChange }: { onAutoChange?: (v: boolean) => void }) {
+  const q = useSettingsQuery();
   const { status, lastChecked } = useUpdateState();
   const [version, setVersion] = useState("");
   const [auto, setAuto] = useState(true);
@@ -26,14 +28,14 @@ export function UpdatesSettings() {
     getVersion().then(setVersion).catch(() => {});
     getSetting<boolean>(AUTO_CHECK_KEY, true).then(setAuto).catch(() => {});
   }, []);
-  const toggleAuto = () => { const v = !auto; setAuto(v); void setSetting(AUTO_CHECK_KEY, v); };
+  const toggleAuto = () => { const v = !auto; setAuto(v); onAutoChange?.(v); void setSetting(AUTO_CHECK_KEY, v); };
   const busy = status.kind === "checking" || status.kind === "downloading" || status.kind === "installing";
 
   return (
     <>
-      <div className={s.row}>
+      {settingMatches("check-updates", q) && <div className={s.row} id="setting-check-updates">
         <div className={s.rowText}>
-          <div className={s.rowLabel}>Noir {version ? `v${version}` : ""}</div>
+          <div className={s.rowLabel}>Noir {version ? `v${version}` : ""}{q && <> · <Highlight text="Check for updates" /></>}</div>
           <div className={s.rowHint} aria-live="polite">
             {statusText(status) || (lastChecked ? `Last checked ${new Date(lastChecked).toLocaleString()}` : "Not checked yet")}
             {statusText(status) && lastChecked ? ` · Last checked ${new Date(lastChecked).toLocaleString()}` : ""}
@@ -47,19 +49,13 @@ export function UpdatesSettings() {
             {status.kind === "checking" ? "Checking…" : "Check for updates"}
           </Button>
         </div>
-      </div>
-      <div className={s.row}>
-        <div className={s.rowText}>
-          <div className={s.rowLabel}>Automatically check for updates</div>
-          <div className={s.rowHint}>Checks shortly after launch and every 6 hours.</div>
-        </div>
-        <div className={s.rowControl}>
+      </div>}
+      <SettingRow id="auto-update" hint="Checks shortly after launch and every 6 hours.">
           <button type="button" role="switch" aria-checked={auto} aria-label="Automatically check for updates"
             className={cx(s.switch, auto && s.switchOn)} onClick={toggleAuto}>
             <span className={s.knob} />
           </button>
-        </div>
-      </div>
+      </SettingRow>
     </>
   );
 }

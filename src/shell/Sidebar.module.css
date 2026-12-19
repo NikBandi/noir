@@ -18,7 +18,12 @@
 .tip > .item, .tip > .lockIn, .tip > .showHidden { flex: 1; min-width: 0; }
 
 /* ---- nav ---- */
-.nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* Still scrolls (wheel / keyboard) when the window is genuinely too short, but never draws a scrollbar: transient
+   overflow from press scale, reorder layout animations or the collapse width transition used to flash one, and a
+   classic bar appearing on hover would shift the rows sideways. */
+.nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .li { position: relative; list-style: none; border-radius: var(--radius-sm); background: var(--bg); }
 

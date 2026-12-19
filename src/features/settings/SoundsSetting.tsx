@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 import { cx } from "../../components/ui";
 import { setSfxEnabled, setSfxVolume, sfx, useSfxEnabled, useSfxVolume, type SfxName } from "../../lib/sfx";
+import { Highlight, SettingRow, settingMatches, useSettingsQuery } from "./search";
 import s from "./Settings.module.css";
 
 const PREVIEWS: { name: SfxName; label: string }[] = [
@@ -14,24 +15,19 @@ const PREVIEWS: { name: SfxName; label: string }[] = [
 export function SoundsSetting() {
   const on = useSfxEnabled();
   const volume = useSfxVolume();
+  const q = useSettingsQuery();
   return (
     <>
-      <div className={s.row}>
-        <div className={s.rowText}>
-          <div className={s.rowLabel}>UI sounds (lofi)</div>
-          <div className={s.rowHint}>Soft, warm sounds when you complete, add or delete things, and a gentle chime when a focus session ends. Alarms are unaffected.</div>
-        </div>
-        <div className={s.rowControl}>
+      <SettingRow id="sfx-enabled" hint="Soft, warm sounds when you complete, add or delete things, and a gentle chime when a focus session ends. Alarms are unaffected.">
           <button type="button" role="switch" aria-checked={on} aria-label="UI sounds (lofi)"
             className={cx(s.switch, on && s.switchOn)} onClick={() => setSfxEnabled(!on)}>
             <span className={s.knob} />
           </button>
-        </div>
-      </div>
-      {on && (
-        <div className={s.row}>
+      </SettingRow>
+      {(on || !!q) && settingMatches("sfx-volume", q) && (
+        <div className={s.row} id="setting-sfx-volume">
           <div className={s.rowText}>
-            <div className={s.rowLabel}>UI sound volume</div>
+            <div className={s.rowLabel}><Highlight text="UI sound volume" /></div>
             <div className={s.sfxPreviews}>
               {PREVIEWS.map((p) => (
                 <button key={p.name} type="button" className={cx(s.typeBtn, "m-press")} onClick={() => sfx(p.name, { force: true })}

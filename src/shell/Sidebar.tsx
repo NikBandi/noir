@@ -60,7 +60,14 @@ function Tip({ on, content, shortcut, children }: { on: boolean; content: ReactN
 }
 
 /** The filled active-item background; glides between items (shared layoutId). */
-const ActivePill = () => <motion.span layoutId="sidebar-active" className={s.pill} transition={spring.snappy} aria-hidden />;
+/**
+ * `layoutDependency` limits layout measurement to route changes. Without it the pill (a layout node) also animated on
+ * every unrelated layout change — reorder drags, collapse/expand, hiding an item — and could be left mid-flight
+ * between two items as a stray bar.
+ */
+const ActivePill = ({ route }: { route: Route }) => (
+  <motion.span layoutId="sidebar-active" layoutDependency={route} className={s.pill} transition={spring.snappy} aria-hidden />
+);
 
 export function Sidebar() {
   const focus = useFocus();
@@ -76,6 +83,7 @@ export function Sidebar() {
   const orderRef = useRef(order);
   orderRef.current = order;
   const dragging = useRef(false);
+  const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -196,8 +204,8 @@ export function Sidebar() {
           </Tip>
         </div>
 
-        <nav className={s.nav} aria-label="Main">
-          <Reorder.Group as="ul" axis="y" values={visible} onReorder={applyVisible} className={s.list}>
+        <motion.nav layoutScroll className={s.nav} aria-label="Main">
+          <Reorder.Group as="ul" axis="y" values={visible} onReorder={applyVisible} className={s.list} ref={listRef}>
             {visible.map((route) => {
               const { label, Icon } = BY_ROUTE.get(route)!;
               const active = nav.route === route;
@@ -212,7 +220,10 @@ export function Sidebar() {
                     persist(K_ORDER, orderRef.current);
                     setTimeout(() => { dragging.current = false; }, 0);
                   }}
-                  whileDrag={{ scale: 1.02, zIndex: 2 }}
+                  // Keep the dragged row inside the list: dragging past the ends used to overflow .nav and flash a scrollbar.
+                  dragConstraints={listRef}
+                  dragElastic={0.08}
+                  whileDrag={{ zIndex: 2, boxShadow: "0 6px 16px -8px rgb(0 0 0 / 0.35)" }}
                 >
                   <Tip on={collapsed} content={label}>
                     <button
@@ -229,7 +240,7 @@ export function Sidebar() {
                         else if (e.key === "ArrowDown") { e.preventDefault(); move(route, 1); }
                       }}
                     >
-                      {active && <ActivePill />}
+                      {active && <ActivePill route={nav.route} />}
                       <Icon size={16} />
                       <span className={s.label}>{label}</span>
                       <span className={s.grip} aria-hidden><GripVertical size={14} /></span>
@@ -277,7 +288,7 @@ export function Sidebar() {
               )}
             </div>
           )}
-        </nav>
+        </motion.nav>
 
         <div className={s.spacer} />
         <div className={s.divider} />
@@ -285,7 +296,7 @@ export function Sidebar() {
           <button type="button" className={cx(s.item, nav.route === "settings" && s.active)}
             aria-current={nav.route === "settings" ? "page" : undefined} aria-label={collapsed ? "Settings" : undefined}
             onClick={() => nav.go("settings")}>
-            {nav.route === "settings" && <ActivePill />}
+            {nav.route === "settings" && <ActivePill route={nav.route} />}
             <Settings size={16} />
             <span className={s.label}>Settings</span>
           </button>

@@ -1,17 +1,30 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard } from "lucide-react";
+import { Bell, ChevronRight, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
+import { SYSTEM, useTheme } from "../../app/theme";
+import { useMotionLevel, useReduceMotion } from "../../lib/motion";
+import { getSetting, setSetting } from "../../lib/settings";
+import { useSfxEnabled, useSfxVolume } from "../../lib/sfx";
+import { useCaretSmoothness, useSmoothCaretEnabled } from "../../components/caret";
 import { ThemeSettings } from "./theme/ThemeSettings";
 import { SoundLibrary } from "../alarms/SoundLibrary";
 import { useFocus, type BlockerMode, type FocusPhase } from "../focus/FocusContext";
+import { loadBlocklist, refreshBlockerStatus, useBlockerState } from "../focus/blocker";
 import { AccountsSettings } from "../calendar/sync/AccountsSettings";
+import { useCalendarAccounts } from "../calendar/sync/useSync";
+import { AUTO_CHECK_KEY } from "../updates/updateService";
 import { MotionSetting } from "./MotionSetting";
 import { BlocklistSettings } from "./BlocklistSettings";
 import { UpdatesSettings } from "./UpdatesSettings";
 import { EditorSetting } from "./EditorSetting";
 import { SoundsSetting } from "./SoundsSetting";
+import {
+  Collapse, Highlight, SECTIONS, SECTION_GROUPS, SETTINGS_INDEX, SettingBlock, SettingRow, SettingsSearchProvider,
+  sectionMatches, useSettingsQuery, type SectionDef, type SectionId, type SettingId,
+} from "./search";
+import { SETTINGS_TARGET_EVENT, takeSettingsTarget } from "./openSettings";
 import s from "./Settings.module.css";
 
 const BLOCKER_OPTIONS: { value: BlockerMode; label: string }[] = [
@@ -34,70 +47,222 @@ const withValue = (items: number[], v: number) => (items.includes(v) ? items : [
 
 export function SettingsPage() {
   const f = useFocus();
+  const reduce = useReduceMotion();
+  const [rawQuery, setRawQuery] = useState("");
+  const query = rawQuery.trim();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [openSet, setOpenSet] = useState<Set<SectionId>>(new Set());
+  const loadedOpen = useRef(false);
 
-  return (
-    <Page title="Settings">
-      <Section title="Appearance">
-        <ThemeSettings />
-      </Section>
+  useEffect(() => {
+    getSetting<SectionId[]>(OPEN_KEY, []).then((ids) => {
+      if (Array.isArray(ids)) setOpenSet((cur) => new Set([...cur, ...ids.filter((x) => x in SECTIONS)]));
+    }).catch(() => {}).finally(() => { loadedOpen.current = true; });
+  }, []);
+  const updateOpen = (fn: (s: Set<SectionId>) => Set<SectionId>) => setOpenSet((cur) => {
+    const next = fn(new Set(cur));
+    if (loadedOpen.current) void setSetting(OPEN_KEY, [...next]).catch(() => {});
+    return next;
+  });
+  const toggle = (id: SectionId) => updateOpen((s) => { if (s.has(id)) s.delete(id); else s.add(id); return s; });
 
-      <Section title="Motion"><Row label="Motion" hint="Reduced keeps gentle fades; Off makes everything instant."><MotionSetting /></Row></Section>
+  // Ctrl+F or "/" focuses search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const editable = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      if (((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") || (e.key === "/" && !editable && !e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-      <Section title="Focus">
+  // Deep links (see openSettings.ts).
+  useEffect(() => {
+    const go = () => {
+      const t = takeSettingsTarget();
+      if (!t) return;
+      const section: SectionId = t in SECTIONS ? (t as SectionId) : SETTINGS_INDEX[t as SettingId].section;
+      setRawQuery("");
+      updateOpen((s) => s.add(section));
+      window.setTimeout(() => {
+        const el = document.getElementById(t in SECTIONS ? `section-${t}` : `setting-${t}`) ?? document.getElementById(`section-${section}`);
+        el?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+      }, reduce ? 0 : 320);
+    };
+    go();
+    window.addEventListener(SETTINGS_TARGET_EVENT, go);
+    return () => window.removeEventListener(SETTINGS_TARGET_EVENT, go);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduce]);
+
+  const sum = useSummaries();
+  const anyMatch = !query || SECTION_GROUPS.some((g) => g.sections.some((d) => sectionMatches(d.id, query)));
+
+  const sectionProps = (id: SectionId) => ({
+    def: SECTIONS[id], icon: ICONS[id], summary: sum[id],
+    open: query ? true : openSet.has(id), onToggle: () => toggle(id),
+  });
+
+  const body: Record<SectionId, ReactNode> = {
+    appearance: <ThemeSettings />,
+    motion: (
+      <SettingRow id="motion-level" hint="Reduced keeps gentle fades; Off makes everything instant."><MotionSetting /></SettingRow>
+    ),
+    editor: <EditorSetting />,
+    "ui-sounds": <SoundsSetting />,
+    focus: (
+      <>
         {(["focus", "short", "long"] as const).map((p) => (
-          <Row key={p} label={p === "focus" ? "Focus length" : p === "short" ? "Short break" : "Long break"}>
+          <SettingRow key={p} id={p === "focus" ? "focus-length" : p === "short" ? "short-break" : "long-break"}>
             <DurationControl items={DURATION_ITEMS[p]} value={f.durations[p]}
               label={p === "focus" ? "Focus length" : p === "short" ? "Short break length" : "Long break length"}
               onChange={(v) => f.setPhaseMinutes(p, v)} />
-          </Row>
+          </SettingRow>
         ))}
-        <Row label="Long break every" hint="Focus sessions before a long break.">
+        <SettingRow id="long-every" hint="Focus sessions before a long break.">
           <WheelPicker items={withValue(LONG_EVERY_ITEMS, f.longEvery)} value={f.longEvery} suffix="sessions" onChange={f.setLongEvery} />
-        </Row>
-        <Row label="Auto-start next phase" hint="Begin the break (or next focus) as soon as a phase ends.">
+        </SettingRow>
+        <SettingRow id="auto-start" hint="Begin the break (or next focus) as soon as a phase ends.">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
-        </Row>
-        <Row label="Default blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
+        </SettingRow>
+        <SettingRow id="default-blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
-        </Row>
-      </Section>
-
-      <Section title="Sounds">
-        <SoundLibrary />
-      </Section>
-
-      <Section title="UI sounds"><SoundsSetting /></Section>
-
-      <Section title="Blocklist">
-        <BlocklistSettings />
-      </Section>
-
-      <Section title="Accounts">
-        <AccountsSettings />
-      </Section>
-
-      <Section title="Updates">
-        <UpdatesSettings />
-      </Section>
-
-      <Section title="Editor">
-        <EditorSetting />
-      </Section>
-
-      <Section title="About">
+        </SettingRow>
+      </>
+    ),
+    sounds: <SettingBlock id="sound-library"><SoundLibrary /></SettingBlock>,
+    blocklist: <BlocklistSettings onCountChange={sum.setBlockCount} />,
+    accounts: <SettingBlock id="calendar-accounts"><AccountsSettings /></SettingBlock>,
+    updates: <UpdatesSettings onAutoChange={sum.setAutoCheck} />,
+    about: (
+      <SettingBlock id="about">
         <div className={s.about}>
           <span className={s.wordmark}>NOIR</span>
-          <AboutVersion />
+          <span className={s.version}>Noir{sum.version ? ` v${sum.version}` : ""}</span>
         </div>
-      </Section>
+      </SettingBlock>
+    ),
+  };
+
+  return (
+    <Page title="Settings" narrow actions={
+      <div className={s.search}>
+        <Search size={14} className={s.searchIcon} aria-hidden />
+        <Input ref={searchRef} type="search" value={rawQuery} placeholder="Search settings" aria-label="Search settings"
+          className={s.searchInput} spellCheck={false}
+          onChange={(e) => setRawQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault(); e.stopPropagation();
+            if (rawQuery) setRawQuery(""); else e.currentTarget.blur();
+          }} />
+        {!rawQuery && <kbd className={s.searchKbd} aria-hidden>/</kbd>}
+        {rawQuery && (
+          <button type="button" className={s.searchClear} aria-label="Clear search" onClick={() => { setRawQuery(""); searchRef.current?.focus(); }}>
+            <X size={13} />
+          </button>
+        )}
+      </div>
+    }>
+      <SettingsSearchProvider value={query}>
+        {!anyMatch && (
+          <div className={s.noMatch} role="status">
+            <span>No settings match “{query}”.</span>
+            <Button size="sm" variant="ghost" onClick={() => { setRawQuery(""); searchRef.current?.focus(); }}>Clear search</Button>
+          </div>
+        )}
+        {SECTION_GROUPS.map((g) => {
+          const visible = g.sections.filter((d) => !query || sectionMatches(d.id, query));
+          if (!visible.length) return null;
+          return (
+            <div key={g.title} className={s.group}>
+              <div className={s.groupTitle}>{g.title}</div>
+              <div className={s.groupList}>
+                {visible.map((d) => (
+                  <AccordionSection key={d.id} {...sectionProps(d.id)}>{body[d.id]}</AccordionSection>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </SettingsSearchProvider>
     </Page>
   );
 }
 
-function AboutVersion() {
+const OPEN_KEY = "settings.openSections";
+
+const ICONS: Record<SectionId, LucideIcon> = {
+  appearance: Palette, motion: Wind, editor: Type, "ui-sounds": Volume2,
+  focus: Timer, sounds: Bell, blocklist: ShieldBan, accounts: Link2, updates: RefreshCw, about: Info,
+};
+
+/** One-line "current state" summaries for each collapsed section header. */
+function useSummaries() {
+  const t = useTheme();
+  const { level } = useMotionLevel();
+  const caret = useSmoothCaretEnabled();
+  const smooth = useCaretSmoothness();
+  const sfxOn = useSfxEnabled();
+  const sfxVol = useSfxVolume();
+  const f = useFocus();
+  const cal = useCalendarAccounts();
+  const blocker = useBlockerState();
   const [version, setVersion] = useState("");
-  useEffect(() => { getVersion().then(setVersion).catch(() => {}); }, []);
-  return <span className={s.version}>Noir{version ? ` v${version}` : ""}</span>;
+  const [autoCheck, setAutoCheck] = useState(true);
+  const [blockCount, setBlockCount] = useState<number | null>(null);
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+    getSetting<boolean>(AUTO_CHECK_KEY, true).then(setAutoCheck).catch(() => {});
+    loadBlocklist().then((x) => setBlockCount(x.length)).catch(() => {});
+    refreshBlockerStatus().catch(() => {});
+  }, []);
+
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  const providers = [...new Set(cal.accounts.map((a) => a.provider))].map(cap);
+  const st = blocker.status;
+  const summaries: Record<SectionId, string> = {
+    appearance: t.active === SYSTEM ? `Follow Windows · ${t.theme.name}` : t.theme.name,
+    motion: cap(level),
+    editor: caret ? `Smooth caret · ${cap(smooth)}` : "Smooth caret off",
+    "ui-sounds": sfxOn ? `On · ${Math.round(sfxVol * 100)}%` : "Off",
+    focus: `${f.durations.focus} / ${f.durations.short} / ${f.durations.long} min`,
+    sounds: "Alarm and timer tones",
+    blocklist: [
+      blockCount === null ? null : `${blockCount} ${blockCount === 1 ? "item" : "items"}`,
+      st == null ? null : st.helperInstalled ? "helper ready" : "helper not installed",
+    ].filter(Boolean).join(" · ") || "Sites and apps",
+    accounts: !cal.loaded ? "" : providers.length ? `${providers.join(" · ")} connected` : "Not connected",
+    updates: [version && `v${version}`, `auto-check ${autoCheck ? "on" : "off"}`].filter(Boolean).join(" · "),
+    about: version ? `Noir v${version}` : "Noir",
+  };
+  return { ...summaries, version, setAutoCheck, setBlockCount };
+}
+
+function AccordionSection({ def, icon: Icon, summary, open, onToggle, children }: {
+  def: SectionDef; icon: LucideIcon; summary: string; open: boolean; onToggle: () => void; children: ReactNode;
+}) {
+  const query = useSettingsQuery();
+  const bodyId = `section-body-${def.id}`;
+  return (
+    <section className={cx(s.section, open && s.sectionOpen)} id={`section-${def.id}`}>
+      <button type="button" className={s.sectionHead} aria-expanded={open} aria-controls={bodyId}
+        onClick={onToggle} disabled={!!query}>
+        <span className={s.sectionIcon}><Icon size={16} strokeWidth={1.75} /></span>
+        <span className={s.sectionTitle}><Highlight text={def.title} /></span>
+        <span className={s.sectionSummary}>{summary}</span>
+        <ChevronRight size={15} className={cx(s.chev, open && s.chevOpen)} aria-hidden />
+      </button>
+      <Collapse open={open}>
+        <div className={s.sectionBody} id={bodyId}>{children}</div>
+      </Collapse>
+    </section>
+  );
 }
 
 /** Wheel of presets by default; "Type" swaps in a number field (1–180). Typed values join the wheel. */
@@ -150,29 +315,7 @@ function DurationControl({ items, value, onChange, label }: { items: number[]; v
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={s.section}>
-      <h2 className={s.sectionTitle}>{title}</h2>
-      <div className={s.sectionBody}>{children}</div>
-    </section>
-  );
-}
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className={s.row}>
-      <div className={s.rowText}>
-        <div className={s.rowLabel}>{label}</div>
-        {hint && <div className={s.rowHint}>{hint}</div>}
-      </div>
-      <div className={s.rowControl}>{children}</div>
-    </div>
-  );
-}
-
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label}
       className={cx(s.switch, checked && s.switchOn)} onClick={() => onChange(!checked)}>

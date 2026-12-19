@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Input, cx } from "../../../components/ui";
 import { SYSTEM, useTheme } from "../../../app/theme";
 import { TOKEN_KEYS, TOKEN_LABELS, exportTheme, importTheme, themeIsDark, type Theme } from "./themes";
+import { SettingBlock, SubGroup } from "../search";
 import s from "./ThemeSettings.module.css";
 
 const newId = () => "custom-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -69,6 +70,7 @@ export function ThemeSettings() {
 
   return (
     <div className={s.wrap}>
+      <SettingBlock id="theme-system">
       <div className={s.groupTitle}>System</div>
       <div className={s.grid}>
         <button type="button" className={cx(s.card, t.active === SYSTEM && s.cardOn)} aria-pressed={t.active === SYSTEM} onClick={() => t.setActive(SYSTEM)}>
@@ -93,7 +95,9 @@ export function ThemeSettings() {
           </label>
         </div>
       )}
+      </SettingBlock>
 
+      <SettingBlock id="themes">
       {groups.map((g) => {
         const list = t.themes.filter((x) => x.group === g);
         if (!list.length) return null;
@@ -109,7 +113,9 @@ export function ThemeSettings() {
           </div>
         );
       })}
+      </SettingBlock>
 
+      <SubGroup id="custom-themes" title="Custom themes" summary={t.custom.length ? `${t.custom.length} saved` : "Customize, import, export"} defaultOpen={!!editTarget}>
       <div className={s.actions}>
         <Button size="sm" onClick={customize}>Customize “{t.theme.name}”</Button>
         {isCustomActive && !editTarget && (
@@ -145,6 +151,7 @@ export function ThemeSettings() {
         <Button size="sm" onClick={doImport} disabled={!code.trim()}>Import</Button>
       </div>
       {msg && <div className={s.msg}>{msg}</div>}
+      </SubGroup>
       <div className={s.msg}>Tip: Ctrl+Shift+T cycles themes.</div>
     </div>
   );

@@ -60,14 +60,29 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
   // ---- motion helpers ------------------------------------------------------------------------------
   const anim = useRef<AnimationPlaybackControls | null>(null);
   const target = useRef(pos.get());
-  const stop = () => { anim.current?.stop(); anim.current = null; };
+  /** rAF follower for wheel input: eases pos toward target.current every frame, retargeting without restarting. */
+  const follow = useRef(0);
+  const stopFollow = () => { cancelAnimationFrame(follow.current); follow.current = 0; };
+  const stop = () => { anim.current?.stop(); anim.current = null; stopFollow(); };
   const glideTo = (to: number, soft = false) => {
     stop();
     target.current = to;
     if (live.current.reduce) { pos.set(to); return; }
-    anim.current = animate(pos, to, soft ? { type: "spring", visualDuration: 0.5, bounce: 0 } : { ...spring.default, visualDuration: 0.45 });
+    // Soft = the resting settle: long and critically damped so it reads as the strip coming to rest, not a snap.
+    anim.current = animate(pos, to, soft ? { type: "spring", visualDuration: 0.6, bounce: 0 } : { ...spring.default, visualDuration: 0.45 });
   };
   const snapSoon = useRef(0);
+  /** Settle onto a whole day, but only once the wheel has gone quiet and the strip has (almost) stopped moving. */
+  const settleWhenIdle = (delay: number) => {
+    window.clearTimeout(snapSoon.current);
+    snapSoon.current = window.setTimeout(() => {
+      if (follow.current || Math.abs(pos.getVelocity()) > 0.5) { settleWhenIdle(60); return; }
+      const p = pos.get();
+      const to = Math.round(p);
+      if (Math.abs(to - p) > 0.002) glideTo(to, true);
+      else { pos.set(to); target.current = to; }
+    }, delay);
+  };
   useEffect(() => () => { stop(); window.clearTimeout(snapSoon.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the selection in view when it changes from outside (Up next, Esc, midnight, keyboard).
@@ -91,18 +106,33 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
       e.preventDefault();
       const px = dx * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
       const { dayW: w, reduce: r } = live.current;
-      window.clearTimeout(snapSoon.current);
-      // Notched mouse wheels jump ~100px: ease toward the new target. Trackpads stream small deltas: follow directly.
+      // Notched mouse wheels jump ~100px: accumulate a target and ease toward it every frame (no per-notch restart).
+      // Trackpads stream small deltas: follow 1:1.
       const coarse = e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-      target.current = (anim.current ? target.current : pos.get()) + px / w;
+      // Continue from the in-flight wheel target; any other animation (glide, inertia, settle) is taken over from
+      // where pos is *now*, never from that animation's endpoint.
+      const from = follow.current ? target.current : pos.get();
+      anim.current?.stop(); anim.current = null;
+      target.current = from + px / w;
       if (coarse && !r) {
-        anim.current?.stop();
-        anim.current = animate(pos, target.current, { type: "spring", visualDuration: 0.25, bounce: 0 });
+        if (!follow.current) {
+          let last = performance.now();
+          const tick = (now: number) => {
+            const dt = Math.min(64, now - last);
+            last = now;
+            const p = pos.get();
+            const d = target.current - p;
+            if (Math.abs(d) < 0.001) { pos.set(target.current); follow.current = 0; return; }
+            pos.set(p + d * (1 - Math.exp(-dt / 90))); // exponential approach: critically damped, never overshoots
+            follow.current = requestAnimationFrame(tick);
+          };
+          follow.current = requestAnimationFrame(tick);
+        }
       } else {
-        stop();
+        stopFollow();
         pos.set(target.current);
       }
-      snapSoon.current = window.setTimeout(() => glideTo(Math.round(target.current), true), r ? 0 : 160);
+      settleWhenIdle(r ? 0 : 220);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);

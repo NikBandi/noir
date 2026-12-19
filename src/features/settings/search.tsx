@@ -1,0 +1,162 @@
+/**
+ * Settings search: a static index of every individual setting (label + keywords + section) and the
+ * <SettingRow> / <SettingBlock> helpers that render a setting only when it matches the active query.
+ * The index is the single source of truth, so a section knows whether it has matches without rendering.
+ */
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronRight } from "lucide-react";
+import { cx } from "../../components/ui";
+import { fade, spring, useReduceMotion } from "../../lib/motion";
+import s from "./Settings.module.css";
+
+export type SectionId =
+  | "appearance" | "motion" | "editor" | "ui-sounds"
+  | "focus" | "sounds" | "blocklist"
+  | "accounts"
+  | "updates" | "about";
+
+export interface SectionDef { id: SectionId; title: string; keywords: string }
+
+export const SECTION_GROUPS: { title: string; sections: SectionDef[] }[] = [
+  { title: "General", sections: [
+    { id: "appearance", title: "Appearance", keywords: "theme look colors" },
+    { id: "motion", title: "Motion", keywords: "animation" },
+    { id: "editor", title: "Editor", keywords: "notes typing" },
+    { id: "ui-sounds", title: "UI sounds", keywords: "audio sfx" },
+  ] },
+  { title: "Productivity", sections: [
+    { id: "focus", title: "Focus", keywords: "pomodoro timer" },
+    { id: "sounds", title: "Alarm sounds", keywords: "alarm audio" },
+    { id: "blocklist", title: "Blocklist", keywords: "blocker distraction" },
+  ] },
+  { title: "Connections", sections: [
+    { id: "accounts", title: "Accounts", keywords: "calendar sync" },
+  ] },
+  { title: "App", sections: [
+    { id: "updates", title: "Updates", keywords: "version" },
+    { id: "about", title: "About", keywords: "noir" },
+  ] },
+];
+
+export const SECTIONS: Record<SectionId, SectionDef> = Object.fromEntries(
+  SECTION_GROUPS.flatMap((g) => g.sections).map((d) => [d.id, d]),
+) as Record<SectionId, SectionDef>;
+
+/** Every searchable setting. `id` doubles as a deep-link target (DOM id `setting-<id>`). */
+export const SETTINGS_INDEX = {
+  "theme-system": { section: "appearance", label: "Follow Windows", keywords: "system theme light dark auto pair" },
+  "themes": { section: "appearance", label: "Theme", keywords: "palette color colour dark light noir monkeytype editor" },
+  "custom-themes": { section: "appearance", label: "Custom themes", keywords: "customize edit colors export import code share" },
+  "motion-level": { section: "motion", label: "Motion", keywords: "animation reduce reduced off instant spring accessibility" },
+  "smooth-caret": { section: "editor", label: "Smooth caret", keywords: "cursor text typing glide" },
+  "caret-smoothness": { section: "editor", label: "Caret smoothness", keywords: "cursor trail floaty subtle" },
+  "sfx-enabled": { section: "ui-sounds", label: "UI sounds (lofi)", keywords: "sound effects audio click chime mute" },
+  "sfx-volume": { section: "ui-sounds", label: "UI sound volume", keywords: "loudness preview sound" },
+  "focus-length": { section: "focus", label: "Focus length", keywords: "pomodoro duration minutes timer work" },
+  "short-break": { section: "focus", label: "Short break", keywords: "pomodoro duration minutes rest" },
+  "long-break": { section: "focus", label: "Long break", keywords: "pomodoro duration minutes rest" },
+  "long-every": { section: "focus", label: "Long break every", keywords: "sessions interval pomodoro" },
+  "auto-start": { section: "focus", label: "Auto-start next phase", keywords: "automatic continue break" },
+  "default-blocker": { section: "focus", label: "Default blocker", keywords: "strict soft block mode distraction" },
+  "sound-library": { section: "sounds", label: "Sound library", keywords: "alarm ringtone tone import audio custom" },
+  "blocker-helper": { section: "blocklist", label: "Blocker helper", keywords: "install admin hosts test website blocking" },
+  "block-sites": { section: "blocklist", label: "Websites", keywords: "sites domains block presets social video news" },
+  "block-apps": { section: "blocklist", label: "Apps", keywords: "programs exe running block games" },
+  "calendar-accounts": { section: "accounts", label: "Calendar accounts", keywords: "google outlook microsoft sync connect sign in default calendar" },
+  "check-updates": { section: "updates", label: "Check for updates", keywords: "version upgrade install download" },
+  "auto-update": { section: "updates", label: "Automatically check for updates", keywords: "auto background" },
+  "about": { section: "about", label: "About Noir", keywords: "version info" },
+} satisfies Record<string, { section: SectionId; label: string; keywords: string }>;
+
+export type SettingId = keyof typeof SETTINGS_INDEX;
+
+const tokens = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+
+/** Every query token must appear somewhere in the setting's label, keywords or section. */
+export function settingMatches(id: SettingId, query: string): boolean {
+  const t = tokens(query);
+  if (!t.length) return true;
+  const e = SETTINGS_INDEX[id];
+  const sec = SECTIONS[e.section];
+  const hay = `${e.label} ${e.keywords} ${sec.title} ${sec.keywords}`.toLowerCase();
+  return t.every((x) => hay.includes(x));
+}
+
+export function sectionMatches(section: SectionId, query: string): boolean {
+  return (Object.keys(SETTINGS_INDEX) as SettingId[]).some((id) => SETTINGS_INDEX[id].section === section && settingMatches(id, query));
+}
+
+const SearchCtx = createContext("");
+export const SettingsSearchProvider = SearchCtx.Provider;
+/** The active (trimmed) query, "" when not searching. */
+export const useSettingsQuery = () => useContext(SearchCtx);
+
+/** Wrap matched query tokens in <mark>. */
+export function Highlight({ text }: { text: string }) {
+  const q = useSettingsQuery();
+  const t = tokens(q);
+  if (!t.length) return <>{text}</>;
+  const re = new RegExp(`(${t.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "ig");
+  return <>{text.split(re).map((part, i) => (i % 2 ? <mark key={i} className={s.mark}>{part}</mark> : part))}</>;
+}
+
+/** A labelled setting row (label + hint on the left, control on the right); hidden when it doesn't match the search. */
+export function SettingRow({ id, label, hint, children }: { id: SettingId; label?: string; hint?: ReactNode; children: ReactNode }) {
+  const q = useSettingsQuery();
+  if (!settingMatches(id, q)) return null;
+  return (
+    <div className={s.row} id={`setting-${id}`}>
+      <div className={s.rowText}>
+        <div className={s.rowLabel}><Highlight text={label ?? SETTINGS_INDEX[id].label} /></div>
+        {hint && <div className={s.rowHint}>{hint}</div>}
+      </div>
+      <div className={s.rowControl}>{children}</div>
+    </div>
+  );
+}
+
+/** Free-form setting content (grids, lists, panels) that only filters with the search. */
+export function SettingBlock({ id, children }: { id: SettingId; children: ReactNode }) {
+  const q = useSettingsQuery();
+  if (!settingMatches(id, q)) return null;
+  return <div id={`setting-${id}`} className={s.block}>{children}</div>;
+}
+
+/** Height-animated reveal (spring, no bounce; reduced motion → fade). */
+export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+  const reduce = useReduceMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div className={s.collapse}
+          initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+          exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0 }}
+          transition={reduce ? fade : spring.default}>
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** A nested collapsible inside a long section (e.g. "Custom themes", "Apps"). Forced open while searching. */
+export function SubGroup({ id, title, summary, defaultOpen = false, children }: {
+  id: SettingId; title: string; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode;
+}) {
+  const q = useSettingsQuery();
+  const [open, setOpen] = useState(defaultOpen);
+  if (!settingMatches(id, q)) return null;
+  const shown = open || !!q;
+  return (
+    <div className={s.sub} id={`setting-${id}`}>
+      <button type="button" className={s.subHead} aria-expanded={shown} onClick={() => setOpen(!shown)} disabled={!!q}>
+        <ChevronRight size={14} className={cx(s.chev, shown && s.chevOpen)} />
+        <span className={s.subTitle}><Highlight text={title} /></span>
+        {summary != null && <span className={s.subSummary}>{summary}</span>}
+      </button>
+      <Collapse open={shown}><div className={s.subBody}>{children}</div></Collapse>
+    </div>
+  );
+}

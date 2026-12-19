@@ -6,6 +6,7 @@ import {
   addBlockItems, blockerInstallHelper, listRunningApps, loadBlocklist, normalizeApp, normalizeSite,
   refreshBlockerStatus, removeBlockItem, testSiteBlocking, useBlockerState, type BlockItem, type BlockKind,
 } from "../focus/blocker";
+import { SettingBlock, SubGroup } from "./search";
 import s from "./BlocklistSettings.module.css";
 
 const PRESETS: { id: string; label: string; sites: string[]; apps?: string[] }[] = [
@@ -16,7 +17,7 @@ const PRESETS: { id: string; label: string; sites: string[]; apps?: string[] }[]
   { id: "news", label: "News", sites: ["news.ycombinator.com", "cnn.com", "bbc.com", "nytimes.com", "theguardian.com", "foxnews.com", "news.google.com"] },
 ];
 
-export function BlocklistSettings() {
+export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: number) => void } = {}) {
   const f = useFocus();
   const blocker = useBlockerState();
   const locked = f.locked;
@@ -25,7 +26,7 @@ export function BlocklistSettings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  const reload = () => loadBlocklist().then(setItems).catch((e) => setError(String(e)));
+  const reload = () => loadBlocklist().then((x) => { setItems(x); onCountChange?.(x.length); }).catch((e) => setError(String(e)));
   useEffect(() => { reload(); refreshBlockerStatus().catch((e) => setError(String(e))); }, []);
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
@@ -53,6 +54,7 @@ export function BlocklistSettings() {
   return (
     <div className={s.wrap}>
       {/* helper status */}
+      <SettingBlock id="blocker-helper">
       <div className={cx(s.helper, status && !status.helperInstalled && s.helperWarn)}>
         {status?.helperInstalled ? <ShieldCheck size={16} /> : <ShieldAlert size={16} />}
         <div className={s.helperText}>
@@ -75,6 +77,7 @@ export function BlocklistSettings() {
           </Button>
         )}
       </div>
+      </SettingBlock>
 
       {sessionOn && (
         <div className={s.active} role="status">
@@ -87,6 +90,7 @@ export function BlocklistSettings() {
       {!error && blocker.problem && <p className={s.error} role="alert">{blocker.problem}</p>}
 
       <fieldset className={s.lists} disabled={locked} inert={locked}>
+        <SubGroup id="block-sites" title="Websites" summary={sites.length} defaultOpen>
         <ListEditor kind="site" title="Websites" placeholder="example.com" items={sites} onError={setError}
           onAdd={(v) => run("add", () => addBlockItems("site", [v]))} onRemove={(id) => run("rm", () => removeBlockItem(id))}>
           <div className={s.presets}>
@@ -101,11 +105,14 @@ export function BlocklistSettings() {
             ))}
           </div>
         </ListEditor>
+        </SubGroup>
 
+        <SubGroup id="block-apps" title="Apps" summary={apps.length}>
         <ListEditor kind="app" title="Apps" placeholder="discord.exe" items={apps} onError={setError}
           onAdd={(v) => run("add", () => addBlockItems("app", [v]))} onRemove={(id) => run("rm", () => removeBlockItem(id))}>
           <RunningAppsPicker existing={apps.map((a) => a.value)} onPick={(v) => run("add", () => addBlockItems("app", [v]))} />
         </ListEditor>
+        </SubGroup>
       </fieldset>
     </div>
   );
