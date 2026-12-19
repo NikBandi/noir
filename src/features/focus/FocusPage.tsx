@@ -8,7 +8,7 @@ import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isLockInViewOpen, setLockInView, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
+import { isLockInViewOpen, setAutoFullscreen, setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -39,7 +39,7 @@ export function FocusPage() {
     <Page
       title="Focus"
       subtitle={f.locked ? <span className={s.lockNote}><Lock size={12} /> Strict session — blocker locked</span> : "Lock in on one thing."}
-      actions={<Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>}
+      actions={<FocusHeaderActions />}
     >
       <div className={s.stage}>
         <div inert={active} className={cx(s.segWrap, active && s.disabled)} title={active ? "Stop the session to switch" : undefined}>
@@ -55,26 +55,41 @@ export function FocusPage() {
           <span className={cx(s.todoTitle, !f.todoTitle && s.todoEmpty)}>{f.todoTitle ?? "Choose a todo…"}</span>
         </button>
 
-        <div className={s.blocker}>
-          <span className={s.blockerLabel}>Blocker {f.locked && <Lock size={11} aria-label="locked" />}</span>
-          <div inert={f.locked} className={cx(s.segWrap, f.locked && s.disabled)}>
-            <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
-          </div>
-          <span className={s.blockerHint}>
-            {f.blockerMode === "strict" ? "Ending early takes a 3-second hold." : f.blockerMode === "soft" ? "Can be turned off any time." : "No blocking."}
-          </span>
-          <BlockingIndicator />
-        </div>
+        <BlockingIndicator />
       </div>
 
-      <footer className={s.stats}>
-        <Stat value={f.stats.sessions} label={f.stats.sessions === 1 ? "session today" : "sessions today"} />
-        <span className={s.statDivider} />
-        <Stat value={f.stats.minutes} label="minutes focused" />
-      </footer>
 
       <TodoPicker open={pickTodo} onClose={() => setPickTodo(false)} />
     </Page>
+  );
+}
+
+/** Header row: today's stats · blocker mode · auto full screen toggle · full screen. */
+function FocusHeaderActions() {
+  const f = useFocus();
+  const autoFull = useAutoFullscreen();
+  const hint = f.blockerMode === "strict" ? "Strict: ending early takes a 3-second hold" : f.blockerMode === "soft" ? "Soft: can be turned off any time" : "No blocking";
+  return (
+    <div className={s.headerActions}>
+      <div className={s.headerStats}>
+        <Stat value={f.stats.sessions} label={f.stats.sessions === 1 ? "session" : "sessions"} />
+        <span className={s.statDivider} />
+        <Stat value={f.stats.minutes} label="min" />
+      </div>
+      <div className={s.headerBlocker} title={hint}>
+        <span className={s.blockerLabel}>Blocker {f.locked && <Lock size={11} aria-label="locked" />}</span>
+        <div inert={f.locked} className={cx(s.segWrap, f.locked && s.disabled)}>
+          <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
+        </div>
+      </div>
+      <WarmTooltip side="bottom" content={autoFull ? "Auto full screen: on — starting or resuming focus zooms in" : "Auto full screen: off"}>
+        <button type="button" className={cx(s.autoToggle, autoFull && s.autoOn)} aria-pressed={autoFull}
+          onClick={() => setAutoFullscreen(!autoFull)}>
+          <Maximize2 size={13} /> Auto
+        </button>
+      </WarmTooltip>
+      <Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>
+    </div>
   );
 }
 
@@ -437,19 +452,20 @@ function BlockingIndicator() {
 export function LockInHost() {
   const f = useFocus();
   const open = useLockInView();
+  const autoFull = useAutoFullscreen();
   const prevStatus = useRef(f.status);
   const prevPhase = useRef(f.phase);
   useEffect(() => {
     const was = prevStatus.current;
     prevStatus.current = f.status;
-    // Focus always runs full screen; Esc opts out until the next focus phase starts.
-    if (was === "idle" && f.status === "running" && f.phase === "focus") setLockInView(true);
+    // Auto full screen: starting OR resuming a focus phase zooms in. Esc opts out until the next start/resume.
+    if (autoFull && was !== "running" && f.status === "running" && f.phase === "focus") setLockInView(true);
     if (was !== "idle" && f.status === "idle") setLockInView(false);
     // Breaks happen in the normal window: a focus phase ending closes the view; the next focus reopens it.
     if (f.phase !== "focus") setLockInView(false);
-    else if (f.status === "running" && prevPhase.current !== "focus") setLockInView(true);
+    else if (autoFull && f.status === "running" && prevPhase.current !== "focus") setLockInView(true);
     prevPhase.current = f.phase;
-  }, [f.status, f.phase]);
+  }, [f.status, f.phase, autoFull]);
 
   useEffect(() => {
     if (!open) return;

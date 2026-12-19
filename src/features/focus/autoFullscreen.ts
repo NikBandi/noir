@@ -1,5 +1,23 @@
-/** The lock-in view: its open state and the zoom origin, shared app-wide. Focus always runs full screen. */
+/** The lock-in view: its open state, the zoom origin, and the "Auto full screen" setting, shared app-wide. */
 import { useEffect, useState } from "react";
+import { getSetting, setSetting } from "../../lib/settings";
+
+/* ---- "Auto full screen" (focus.autoFullscreen, default on): starting or resuming focus zooms in. ---- */
+const AUTO_KEY = "focus.autoFullscreen";
+let auto = true;
+let autoLoaded: Promise<void> | null = null;
+const autoSubs = new Set<(v: boolean) => void>();
+export function setAutoFullscreen(v: boolean) { auto = v; autoSubs.forEach((f) => f(v)); void setSetting(AUTO_KEY, v); }
+export function useAutoFullscreen(): boolean {
+  const [v, setV] = useState(auto);
+  useEffect(() => {
+    autoSubs.add(setV);
+    autoLoaded ??= getSetting<boolean>(AUTO_KEY, true).then((x) => { auto = x; autoSubs.forEach((f) => f(x)); });
+    setV(auto);
+    return () => { autoSubs.delete(setV); };
+  }, []);
+  return v;
+}
 
 /* ---- The lock-in view's open state, shared app-wide (opened from the Focus page or automatically). ---- */
 let viewOpen = false;
