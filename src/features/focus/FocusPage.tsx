@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Moon } from "../../components/moon";
+import { emptyLine, focusDoneLine } from "../../lib/voice";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
 import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
@@ -92,7 +94,7 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
   useEffect(() => { if (!editable) setEditing(false); }, [editable]);
   useEffect(() => { setEditing(false); }, [f.phase]);
   const justDone = useJustCompleted();
-  const caption = justDone ? (justDone === "focus" ? "Session complete" : "Break's over")
+  const caption = justDone ? (justDone === "focus" ? focusDoneLine(f.cycle) : "Break's over")
     : f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase];
   return (
     <div className={s.timerWrap}>
@@ -115,7 +117,7 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
         <div className={cx(s.fill, reduce && s.noAnim)} style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
       </div>
       <div className={s.captionRow}>
-        {f.status === "running" && !justDone && <span className={s.breath} aria-hidden />}
+        <Moon phase={Math.min(1, Math.max(0, progress))} size={big ? 16 : 13} className={s.moon} />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={caption} className={cx(s.phaseCaption, justDone && s.captionDone)}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -335,7 +337,7 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       <Input autoFocus placeholder="Search todos" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className={s.pickList} role="listbox" aria-label="Todos">
         {todos === null ? null : shown.length === 0 ? (
-          <EmptyState title={todos.length ? "No matches" : "All clear"} />
+          <EmptyState title={todos.length ? "No matches" : emptyLine("focus-pick")} />
         ) : shown.map((t) => (
           <button key={t.id} type="button" role="option" aria-selected={t.id === f.todoId}
             className={cx(s.pickItem, t.id === f.todoId && s.pickItemOn)} onClick={() => choose(t.id)}>

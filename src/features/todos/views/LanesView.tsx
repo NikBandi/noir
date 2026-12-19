@@ -4,6 +4,7 @@
  * 1 / 2 / 3 (or [ / ]) move a focused card between stages. Each lane is a header row above three separate
  * rounded stage panels (header with count and "+", then an inset card list laid out as a responsive grid).
  */
+import { DayDone } from "../../../components/moon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
@@ -135,7 +136,7 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
                                   ))}
                                 </SortableContext>
                                 {ids.length === 0 && (st.value !== "done" && counts[2] > 0
-                                  ? <div className={cx(s.allClear, "m-enter")}>All clear</div>
+                                  ? <DayDone className={cx(s.allClear, "m-enter")} />
                                   : <div className={s.emptyHint}>Drop a task here</div>)}
                               </div>
                             </DropZone>

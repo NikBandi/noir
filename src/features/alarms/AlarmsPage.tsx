@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { emptyLine } from "../../lib/voice";
 import { useShortcut } from "../../app/shortcuts";
 import { AnimatePresence, motion } from "motion/react";
 import { dur, ease, spring } from "../../lib/motion";
@@ -149,7 +150,7 @@ export function AlarmsPage() {
       )}
 
       {view === "cards" && alarms && alarms.length === 0 && (
-        <EmptyState title="No alarms" />
+        <EmptyState title={emptyLine("alarms")} />
       )}
 
       {view === "cards" && <div className={s.list}>

@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, typ
 import { Check } from "lucide-react";
 import s from "./ui.module.css";
 import { chipStyle } from "../../lib/palette";
+import { Moon } from "../moon";
 
 const cx = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(" ");
 export { cx };
@@ -91,7 +92,7 @@ export function Modal({ open, onClose, title, children, footer }: { open: boolea
 }
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className={s.empty}><div className={s.emptyTitle}>{title}</div>{children}</div>;
+  return <div className={s.empty}><Moon phase={0.5} size={18} className={s.emptyMoon} /><div className={s.emptyTitle}>{title}</div>{children}</div>;
 }
 
 /** Tinted pill for a tag or subject name. `color` is a palette name from lib/palette. */

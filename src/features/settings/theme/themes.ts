@@ -1,6 +1,7 @@
 /**
  * Theme catalogue. Each theme maps a published palette (Monkeytype themes, VS Code / editor schemes,
- * all MIT/open-source) onto Noir's tokens. Noir Light/Dark stay pure monochrome (accent = fg).
+ * all MIT/open-source) onto Noir's tokens. Noir Light/Dark are paper and warm ink with one lamplight amber accent,
+ * used sparingly (selection, primary action, today, the focus moon). Only Noir themes get the paper grain (global.css).
  */
 import { contrastRatio, hexToRgb, isDarkHex, readableOn } from "../../../lib/palette";
 
@@ -33,8 +34,8 @@ const t = (id: string, name: string, group: Theme["group"], c: [string, string, 
 
 //                                               bg         surface    line       fg         muted      strong     accent     accentFg
 export const BUILTIN_THEMES: Theme[] = [
-  t("noir-light",       "Noir Light",       "Noir",       ["#ffffff", "#f6f6f6", "#e6e6e6", "#000000", "#8a8a8a", "#4a4a4a", "#000000", "#ffffff"]),
-  t("noir-dark",        "Noir Dark",        "Noir",       ["#000000", "#141414", "#262626", "#ffffff", "#7a7a7a", "#b5b5b5", "#ffffff", "#000000"]),
+  t("noir-light",       "Noir Light",       "Noir",       ["#f6f3ee", "#ede9e2", "#e0dad0", "#1c1a17", "#7f776b", "#4d473f", "#94601f", "#ffffff"]),
+  t("noir-dark",        "Noir Dark",        "Noir",       ["#121110", "#1b1a18", "#2a2825", "#ece8e1", "#8a847b", "#bcb6ac", "#e0a85a", "#121110"]),
   // Monkeytype (bg / sub-alt / sub / text / main)
   t("serika-dark",      "Serika Dark",      "Monkeytype", ["#323437", "#2c2e31", "#3e4044", "#d1d0c5", "#646669", "#a3a29a", "#e2b714", "#323437"]),
   t("serika",           "Serika",           "Monkeytype", ["#e1e1e3", "#d1d3d8", "#c4c6cb", "#323437", "#aaaeb3", "#5a5c60", "#e2b714", "#323437"]),

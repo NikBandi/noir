@@ -92,7 +92,7 @@ export function AlarmsMinimal({ alarms, todos, onOpen, onToggle, onDelete, menu 
         <li className={cx(s.item, s.addItem)}>
           <button type="button" className={s.addRow} onClick={() => onOpen(null)}>
             <Plus size={16} />
-            <span>{alarms.length ? "Add alarm" : "No alarms yet. Add one whenever"}</span>
+            <span>Add alarm</span>
           </button>
         </li>
       </ul>

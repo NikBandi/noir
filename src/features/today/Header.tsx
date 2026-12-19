@@ -3,16 +3,15 @@ import { format, isToday, isTomorrow } from "date-fns";
 import { AlarmClock } from "lucide-react";
 import { cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
+import { greeting } from "../../lib/voice";
 import { formatIn, useNextAlarm, useNow } from "./data";
 import s from "./Today.module.css";
-
-const greeting = (h: number) => (h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
 
 export function Header({ now }: { now: Date }) {
   return (
     <header className={cx(s.header, s.enter)} style={{ ["--i" as string]: 0 }}>
       <div className={s.headLeft}>
-        <div className={s.greeting}>{greeting(now.getHours())}</div>
+        <div className={s.greeting}>{greeting(now)}</div>
         <h1 className={s.date}>{format(now, "EEEE, MMMM d")}</h1>
       </div>
       <div className={s.headRight}>

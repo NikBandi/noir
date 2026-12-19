@@ -41,6 +41,7 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 .dialogFooter { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--line); }
 
 .empty { animation: m-rise 240ms var(--ease-out-strong) both; text-align: center; color: var(--muted); padding: var(--space-8) var(--space-4); }
+.emptyMoon { display: block; margin: 0 auto var(--space-3); color: var(--muted); }
 .emptyTitle { color: var(--fg); font-weight: 600; margin-bottom: var(--space-1); }
 
 .label { display: block; font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-label); color: var(--muted); margin-bottom: var(--space-2); }

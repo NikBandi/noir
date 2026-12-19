@@ -1,19 +1,22 @@
-/* Noir design tokens. Monochrome only: meaning comes from weight, fill, outline, strike-through. */
+/* Noir design tokens: a quiet night studio. Paper and warm ink, one lamplight accent. Fallbacks only: theme.tsx
+   writes the active theme's colors over these (see features/settings/theme/themes.ts). */
 :root {
-  --bg: #ffffff;
-  --fg: #111111;     /* near-black: softer than pure black for large text */
-  --surface: #f5f5f4;   /* hover / subtle fill */
-  --line: #ebebea;      /* borders, dividers */
-  --muted: #8a8a8a;     /* secondary text, done items */
-  --strong-muted: #4a4a4a;
-  --inverse-bg: #000000;
-  --inverse-fg: #ffffff;
-  --accent: #111111;    /* emphasis fills (primary buttons, checked, today). Noir: = fg */
+  --bg: #f6f3ee;        /* paper */
+  --fg: #1c1a17;        /* ink */
+  --surface: #ede9e2;   /* hover / subtle fill */
+  --line: #e0dad0;      /* borders, dividers */
+  --muted: #7f776b;     /* secondary text, done items */
+  --strong-muted: #4d473f;
+  --inverse-bg: #1c1a17;
+  --inverse-fg: #f6f3ee;
+  --accent: #94601f;    /* lamplight: selection, primary action, today, the focus moon. Used sparingly. */
   --accent-fg: #ffffff; /* text on --accent */
 
   /* UI sans: Geist (as in Orca). Mono/numerals: Geist Mono. "… Variable" = the self-hosted @fontsource-variable
      faces; the plain names pick up a locally installed copy; system faces are the last resort. */
   --font-sans: "Geist Variable", "Geist", -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Display serif: ONLY the Today greeting and note titles. */
+  --font-display: "Instrument Serif", "Iowan Old Style", "Georgia", serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
   --font-features: normal;
 
@@ -49,16 +52,16 @@
 }
 
 [data-theme="dark"] {
-  --bg: #000000;
-  --fg: #ededed;     /* off-white: pure white on pure black glares at display sizes */
-  --surface: #141414;
-  --line: #222222;
-  --muted: #7a7a7a;
-  --strong-muted: #b5b5b5;
-  --inverse-bg: #ffffff;
-  --inverse-fg: #000000;
-  --accent: #ededed;
-  --accent-fg: #000000;
+  --bg: #121110;     /* warm ink, not pure black */
+  --fg: #ece8e1;     /* warm off-white */
+  --surface: #1b1a18;
+  --line: #2a2825;
+  --muted: #8a847b;
+  --strong-muted: #bcb6ac;
+  --inverse-bg: #ece8e1;
+  --inverse-fg: #121110;
+  --accent: #e0a85a;
+  --accent-fg: #121110;
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.5);
   color-scheme: dark;

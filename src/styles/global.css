@@ -46,3 +46,15 @@ svg.lucide[stroke-width="2"] { stroke-width: 1.75; }
    screen via App.tsx's ScreenLayer; no per-page fix needed. */
 [data-screen-exiting] * { scrollbar-width: none !important; }
 [data-screen-exiting] *::-webkit-scrollbar { display: none !important; }
+
+/* Paper grain, Noir themes only: a faint fixed noise layer over everything. Not under reduced transparency or
+   increased contrast. Other themes are untouched. */
+html[data-theme-id^="noir-"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.04;
+}
+html[data-theme-id="noir-dark"] body::before { opacity: 0.035; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html[data-theme-id^="noir-"] body::before { content: none; }
+}

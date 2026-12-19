@@ -4,6 +4,7 @@
  * The list always ends with an empty row: type + Enter adds and keeps you there for the next one.
  * Hovering (or focusing) a row reveals a To do / In progress / Done cluster; 1 / 2 / 3 or [ / ] on a focused row.
  */
+import { DayDone } from "../../../components/moon";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../../lib/motion";
@@ -71,7 +72,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
   return (
     <div className={s.wrap}>
-      {active.length === 0 && doneToday.length > 0 && <p className={cx(s.allClear, "m-enter")}>All clear</p>}
+      {active.length === 0 && doneToday.length > 0 && <DayDone as="p" className={cx(s.allClear, "m-enter")} />}
       <ul className={s.list} aria-label="Tasks">
         <AnimatePresence initial={false}>
           {active.map((t) => (

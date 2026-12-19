@@ -3,6 +3,7 @@
  * Dropping a card into a column sets that field; cards reorder within a column. Every column is its own
  * rounded panel (header with count and "+", then an inset card list that wraps into a grid when wide).
  */
+import { DayDone } from "../../../components/moon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
@@ -110,7 +111,7 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
                       ))}
                     </SortableContext>
                     {ids.length === 0 && (c.stage !== "done" && recentDone.some((t) => groupBy === "stage" || keyOf(t) === c.key)
-                      ? <div className={cx(s.allClear, "m-enter")}>All clear</div>
+                      ? <DayDone className={cx(s.allClear, "m-enter")} />
                       : <div className={s.emptyHint}>Drop a task here</div>)}
                   </div>
                 </DropZone>

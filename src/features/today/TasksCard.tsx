@@ -2,6 +2,7 @@
  * Today's tasks: overdue + due today, grouped by subject, priority-sorted, with stage quick actions,
  * a progress ring, continuous inline add (due today) and a "Done today" tail struck through.
  */
+import { emptyLine } from "../../lib/voice";
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
@@ -53,7 +54,7 @@ export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: To
             {total === 0 ? (
               <div className={s.empty}>
                 <div className={s.emptyArt} aria-hidden><span /><span /><span /></div>
-                <div className={s.emptyTitle}>A clean slate</div>
+                <div className={s.emptyTitle}>{emptyLine("today")}</div>
                 <div className={s.emptyText}>Nothing due today. Add a task above or press <kbd className={s.kbd}>N</kbd>.</div>
               </div>
             ) : (

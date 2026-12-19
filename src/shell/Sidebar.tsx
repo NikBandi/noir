@@ -15,6 +15,8 @@ import { WarmTooltip, WarmTooltipGroup } from "../components/reactbits";
 import { cx } from "../components/ui";
 import { useFocus } from "../features/focus/FocusContext";
 import { getSetting, setSetting } from "../lib/settings";
+import { Moon } from "../components/moon";
+import { isLateNight, moonPhaseNow } from "../lib/voice";
 import s from "./Sidebar.module.css";
 
 type Icon = ComponentType<{ size?: number }>;
@@ -59,6 +61,13 @@ const fmt = (ms: number) => {
   const t = Math.max(0, Math.round(ms / 1000));
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
+
+/** A small moon by the wordmark whose phase follows the time of day (a crescent late at night). */
+function SkyMoon() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 60_000); return () => window.clearInterval(t); }, []);
+  return <Moon phase={moonPhaseNow(now)} size={13} className={cx(s.moon, isLateNight(now) && s.moonLate)} />;
+}
 
 /** Tooltip only in the collapsed rail; the expanded sidebar shows labels already. */
 function Tip({ on, content, shortcut, children }: { on: boolean; content: ReactNode; shortcut?: string; children: ReactElement }) {
@@ -344,7 +353,7 @@ export function Sidebar() {
         }}
       >
         <div className={s.brandRow}>
-          <div className={s.brand}>{collapsed ? "N" : "NOIR"}</div>
+          <div className={s.brand}>{!collapsed && <SkyMoon />}{collapsed ? "N" : "NOIR"}</div>
           <Tip on content={`Sidebar: ${MODE_LABEL[mode]} · click for ${MODE_LABEL[nextSidebarMode(mode)]}`}
             shortcut={autoHide ? undefined : "Ctrl+\\"}>
             <button type="button" className={s.collapseBtn} onClick={cycleMode}
