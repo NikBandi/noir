@@ -2,7 +2,7 @@
  * Compact vertical hour timeline for one day: all-day lane, timed events (time blocks linked to a task are
  * drawn dashed with a target glyph), and a now-line on today. Click anything → Calendar.
  */
-import { CardToggle, useCardOpen } from "./collapse";
+import { CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { format, parseISO } from "date-fns";
 import { ArrowUpRight, CalendarDays, MapPin, Target, Undo2 } from "lucide-react";
@@ -83,8 +83,8 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   }, [day, events, nowTop, placed, startHour]);
 
   return (
-    <section data-collapsed={!open_timeline[0] || undefined} className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
-      <div className={s.cardHead}>
+    <section data-collapsed={!open_timeline[0] || undefined} onClick={(e) => cardClick(e, open_timeline)} className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
+      <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_timeline[0]} onToggle={open_timeline[1]}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</CardToggle>
         <div className={s.headTools}>
           {!isToday && <button type="button" className={s.linkBtn} onClick={onBackToToday}><Undo2 size={12} /> Today</button>}

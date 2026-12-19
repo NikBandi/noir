@@ -368,3 +368,19 @@
 .card:not([data-collapsed]) > :not(.cardHead) { animation: cardBodyIn 240ms var(--ease-out); }
 @keyframes cardBodyIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .grow:has(> [data-collapsed]) { flex-grow: 0 !important; }
+
+.card[data-collapsed] { cursor: pointer; }
+.card[data-collapsed]:hover .cardTitle { color: var(--fg); }
+[data-card-head] { cursor: pointer; }
+/* ---- toolbar: expand/collapse all + card picker ---- */
+.toolbar { display: flex; justify-content: flex-end; gap: 6px; margin: 4px 0 8px; }
+.toolBtn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--line);
+  border-radius: 7px; background: transparent; color: var(--muted); font-size: var(--text-xs); font-weight: 500;
+  transition: color var(--dur-fast), border-color var(--dur-fast); }
+.toolBtn:hover, .toolBtn[aria-expanded="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 30%, var(--line)); }
+.menuWrap { position: relative; }
+.cardMenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 190px; padding: 6px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); animation: cardBodyIn 160ms var(--ease-out); }
+.cardMenuTitle { padding: 4px 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.cardMenuItem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: var(--text-sm); cursor: pointer; }
+.cardMenuItem:hover { background: var(--surface); }

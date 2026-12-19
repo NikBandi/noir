@@ -3,6 +3,7 @@
  * grid of cards: Focus, Today's tasks, Timeline, In progress, Up next, Quick note. Columns collapse when narrow.
  * Keys: L lock in (or open the running session), N new task, Esc back to today in the timeline.
  */
+import { TodayToolbar, useHiddenCards } from "./collapse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, parseISO } from "date-fns";
 import { useNav } from "../../app/nav";
@@ -87,6 +88,7 @@ export function TodayPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const hiddenCards = useHiddenCards();
   return (
     <div className={s.page}>
       <div className={s.inner}>
@@ -95,23 +97,25 @@ export function TodayPage() {
           <DayStrip now={nowDate} tasks={data.tasks} selected={selected} onSelect={setSelected} />
         </div>
 
+        <TodayToolbar />
         <div className={s.grid}>
           {/* Columns are `display: contents` below the wide breakpoint (grid areas place the cards), and flex stacks above it
               so small cards size to content while the list-like cards (tasks, timeline, note) take the remaining height. */}
           <div className={s.colA}>
-            <div className={s.aFocus}><FocusHero data={data} candidates={candidates} style={at(2)} /></div>
-            <div className={s.aDoing}><InProgress data={data} tasks={doing} style={at(5)} /></div>
-            <div className={cx(s.aNote, s.grow)}><QuickNote style={at(7)} /></div>
+            {!hiddenCards.has("focus") && <div className={s.aFocus}><FocusHero data={data} candidates={candidates} style={at(2)} /></div>}
+            {!hiddenCards.has("doing") && <div className={s.aDoing}><InProgress data={data} tasks={doing} style={at(5)} /></div>}
+            {!hiddenCards.has("note") && <div className={cx(s.aNote, s.grow)}><QuickNote style={at(7)} /></div>}
           </div>
           <div className={s.colB}>
-            <div className={cx(s.aTasks, s.grow)}><TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} /></div>
-            <div className={s.aNext}><UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} /></div>
+            {!hiddenCards.has("tasks") && <div className={cx(s.aTasks, s.grow)}><TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} /></div>}
+            {!hiddenCards.has("upnext") && <div className={s.aNext}><UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} /></div>}
           </div>
           <div className={s.colC}>
+            {!hiddenCards.has("timeline") && (
             <div className={cx(s.aTime, s.grow)}>
               <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
                 data={data} onBackToToday={() => setPicked(null)} style={at(4)} />
-            </div>
+            </div>)}
           </div>
         </div>
       </div>

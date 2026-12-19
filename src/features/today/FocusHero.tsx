@@ -2,7 +2,7 @@
  * Focus hero. Idle: big Lock in button, a task picker, today's stats and a 7-day bar chart.
  * Active: live timer with phase progress, linked task, pause/resume/stop and the cycle dots.
  */
-import { CardToggle, useCardOpen } from "./collapse";
+import { CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format } from "date-fns";
 import { ArrowUpRight, ChevronDown, Coffee, Pause, Play, Search, Square, Target, X } from "lucide-react";
@@ -26,8 +26,8 @@ export function FocusHero({ data, candidates, style }: { data: TaskData; candida
   const active = f.status !== "idle";
 
   return (
-    <section data-collapsed={!open_focus[0] || undefined} className={cx(s.card, s.focusCard, active && s.focusActive, s.enter)} style={style} aria-label="Focus">
-      <div className={s.cardHead}>
+    <section data-collapsed={!open_focus[0] || undefined} onClick={(e) => cardClick(e, open_focus)} className={cx(s.card, s.focusCard, active && s.focusActive, s.enter)} style={style} aria-label="Focus">
+      <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_focus[0]} onToggle={open_focus[1]}><Target size={13} aria-hidden /> Focus</CardToggle>
         <div className={s.headTools}>
           <CycleDots />
