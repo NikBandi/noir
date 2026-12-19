@@ -369,7 +369,18 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   const f = useFocus();
   const reduce = useReduceMotion();
   const [origin, setOrigin] = useState<Origin | null>(null);
-  useEffect(() => { if (open) setOrigin(zoomOrigin()); }, [open]);
+  // Content waits until the window is full screen, so the taskbar vanishes over a plain, still background
+  // (reads as the screen extending) instead of while the timer is moving.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (open) setOrigin(zoomOrigin()); else setReady(false); }, [open]);
+  const goFull = () => {
+    if (!open) return;
+    const w = getCurrentWindow();
+    let done = false;
+    const finish = () => { if (!done) { done = true; setReady(true); } };
+    void w.setFullscreen(true).then(() => window.setTimeout(finish, 120)).catch(finish);
+    window.setTimeout(finish, 400); // never leave the view empty
+  };
   const o = origin ?? zoomOrigin();
   // Plain px on every side so motion can interpolate the two inset() strings value-by-value.
   const right = Math.max(0, innerWidth - (o.x + o.w)), bottom = Math.max(0, innerHeight - (o.y + o.h));
@@ -381,13 +392,14 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
         <motion.div className={s.overlay} role="dialog" aria-modal="true" aria-label="Lock-in view"
           initial={reduce ? { opacity: 0 } : { clipPath: from }}
           animate={reduce ? { opacity: 1 } : { clipPath: full }}
-          exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0 } }}
-          transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.6, bounce: 0 }}>
+          exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0, delay: 0.12 } }}
+          transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.55, bounce: 0 }}
+          onAnimationComplete={(def) => { if (open && def !== "exit") goFull(); }}>
           <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
             initial={reduce ? false : { opacity: 0, y: 14, filter: "blur(6px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5, delay: 0.18 } }}
+            animate={ready || reduce ? { opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5 } } : undefined}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.16 } }}>
             {f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}
             <TimerDisplay big />
@@ -440,7 +452,6 @@ export function LockInHost() {
   useEffect(() => {
     if (!open) return;
     const w = getCurrentWindow();
-    void w.setFullscreen(true).catch(() => {});
     // Esc always leaves the view (even in Strict: Strict locks the blocker, not the window).
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLockInView(false); };
     window.addEventListener("keydown", onKey);
