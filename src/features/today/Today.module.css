@@ -356,3 +356,15 @@
   .card, .sDay, .sDay::after, .lockIn, .lockIn::after, .ringFill, .progress span, .taskRow, .rowTools, .tlEvent, .cycleDot, .ctlPrimary, .ctl { transition: none; }
   .lockIn:hover, .lockIn:active, .ctlPrimary:active, .ctl:active { transform: none; }
 }
+
+/* ---- collapsible cards: collapsed shows only the header row; open fades the body in ---- */
+.cardToggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.cardChevron { transition: transform 220ms var(--ease-out); opacity: 0.7; }
+.cardToggle[aria-expanded="true"] .cardChevron { transform: rotate(90deg); }
+.card[data-collapsed] { flex-grow: 0 !important; height: auto !important; min-height: 0 !important; padding-bottom: 12px; }
+.card[data-collapsed] > :not(.cardHead) { display: none !important; }
+.card[data-collapsed] > .cardHead { margin-bottom: 0; }
+.card:not([data-collapsed]) > :not(.cardHead) { animation: cardBodyIn 240ms var(--ease-out); }
+@keyframes cardBodyIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.grow:has(> [data-collapsed]) { flex-grow: 0 !important; }

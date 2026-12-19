@@ -2,6 +2,7 @@
  * Today's tasks: overdue + due today, grouped by subject, priority-sorted, with stage quick actions,
  * a progress ring, continuous inline add (due today) and a "Done today" tail struck through.
  */
+import { CardToggle, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { CornerDownLeft, ListTodo, Plus, Target, Timer } from "lucide-react";
@@ -21,6 +22,7 @@ interface Group { id: string; name: string; color: string | null; tasks: Todo[] 
 export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: Todo[]; doneToday: Todo[]; today: string; style?: CSSProperties }>(
   function TasksCard({ data, open, doneToday, today, style }, addRef) {
     const { go } = useNav();
+    const open_tasks = useCardOpen("tasks");
     const total = open.length + doneToday.length;
 
     const groups = useMemo<Group[]>(() => {
@@ -36,9 +38,9 @@ export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: To
     }, [open, data.subjectById]);
 
     return (
-      <section className={cx(s.card, s.tasksCard, s.enter)} style={style} aria-label="Today's tasks">
+      <section data-collapsed={!open_tasks[0] || undefined} className={cx(s.card, s.tasksCard, s.enter)} style={style} aria-label="Today's tasks">
         <div className={s.cardHead}>
-          <h2 className={s.cardTitle}><ListTodo size={13} aria-hidden /> Today's tasks</h2>
+          <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}><ListTodo size={13} aria-hidden /> Today's tasks</CardToggle>
           <div className={s.headTools}>
             {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
             <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>

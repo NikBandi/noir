@@ -2,6 +2,7 @@
  * Compact vertical hour timeline for one day: all-day lane, timed events (time blocks linked to a task are
  * drawn dashed with a target glyph), and a now-line on today. Click anything → Calendar.
  */
+import { CardToggle, useCardOpen } from "./collapse";
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { format, parseISO } from "date-fns";
 import { ArrowUpRight, CalendarDays, MapPin, Target, Undo2 } from "lucide-react";
@@ -46,6 +47,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   day: string; isToday: boolean; now: Date; events: CalEvent[] | null; dueTasks: Todo[]; data: TaskData;
   onBackToToday: () => void; style?: CSSProperties;
 }) {
+  const open_timeline = useCardOpen("timeline");
   const { go } = useNav();
   const scrollRef = useRef<HTMLDivElement>(null);
   const date = parseISO(day);
@@ -81,9 +83,9 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   }, [day, events, nowTop, placed, startHour]);
 
   return (
-    <section className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
+    <section data-collapsed={!open_timeline[0] || undefined} className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
       <div className={s.cardHead}>
-        <h2 className={s.cardTitle}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</h2>
+        <CardToggle isOpen={open_timeline[0]} onToggle={open_timeline[1]}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</CardToggle>
         <div className={s.headTools}>
           {!isToday && <button type="button" className={s.linkBtn} onClick={onBackToToday}><Undo2 size={12} /> Today</button>}
           <button type="button" className={s.linkBtn} onClick={() => go("calendar")}>Calendar <ArrowUpRight size={12} /></button>

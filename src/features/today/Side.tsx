@@ -1,4 +1,5 @@
 /** Smaller Today modules: Up next (3 days), In progress (stage 'doing'), Quick note. */
+import { CardToggle, useCardOpen } from "./collapse";
 import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { addDays, format } from "date-fns";
 import { ArrowUpRight, CalendarClock, Contrast, CornerDownLeft, NotebookPen } from "lucide-react";
@@ -19,6 +20,7 @@ import s from "./Today.module.css";
 export function UpNext({ now, data, events, onPreview, style }: {
   now: Date; data: TaskData; events: CalEvent[]; onPreview: (key: string) => void; style?: CSSProperties;
 }) {
+  const open_upnext = useCardOpen("upnext");
   const { go } = useNav();
   const days = [1, 2, 3].map((n) => {
     const d = addDays(now, n);
@@ -28,9 +30,9 @@ export function UpNext({ now, data, events, onPreview, style }: {
     return { d, key, tasks, evs };
   });
   return (
-    <section className={cx(s.card, s.enter)} style={style} aria-label="Up next">
+    <section data-collapsed={!open_upnext[0] || undefined} className={cx(s.card, s.enter)} style={style} aria-label="Up next">
       <div className={s.cardHead}>
-        <h2 className={s.cardTitle}><CalendarClock size={13} aria-hidden /> Up next</h2>
+        <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}><CalendarClock size={13} aria-hidden /> Up next</CardToggle>
         <span className={cx(s.count, "mono")}>3 days</span>
       </div>
       <div className={s.upList}>
@@ -78,12 +80,13 @@ export function UpNext({ now, data, events, onPreview, style }: {
 // ---- In progress -------------------------------------------------------------------------------------
 
 export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo[]; style?: CSSProperties }) {
+  const open_doing = useCardOpen("doing");
   const { go } = useNav();
   const shown = tasks.slice(0, 4);
   return (
-    <section className={cx(s.card, s.enter)} style={style} aria-label="In progress">
+    <section data-collapsed={!open_doing[0] || undefined} className={cx(s.card, s.enter)} style={style} aria-label="In progress">
       <div className={s.cardHead}>
-        <h2 className={s.cardTitle}><Contrast size={13} aria-hidden /> In progress</h2>
+        <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}><Contrast size={13} aria-hidden /> In progress</CardToggle>
         <span className={cx(s.count, "mono")}>{tasks.length}</span>
       </div>
       {tasks.length === 0 ? (
@@ -182,6 +185,7 @@ async function appendToQuickNote(text: string): Promise<void> {
 }
 
 export function QuickNote({ style }: { style?: CSSProperties }) {
+  const open_note = useCardOpen("note");
   const { go } = useNav();
   const [text, setText] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
@@ -225,9 +229,9 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
   };
 
   return (
-    <section className={cx(s.card, s.noteCard, s.enter)} style={style} aria-label="Quick note">
+    <section data-collapsed={!open_note[0] || undefined} className={cx(s.card, s.noteCard, s.enter)} style={style} aria-label="Quick note">
       <div className={s.cardHead}>
-        <h2 className={s.cardTitle}><NotebookPen size={13} aria-hidden /> Quick note</h2>
+        <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}><NotebookPen size={13} aria-hidden /> Quick note</CardToggle>
         <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes <ArrowUpRight size={12} /></button>
       </div>
       <div className={s.noteBox}>
