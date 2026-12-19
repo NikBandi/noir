@@ -387,6 +387,23 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   // Content waits until the window is full screen, so the taskbar vanishes over a plain, still background
   // (reads as the screen extending) instead of while the timer is moving.
   const [ready, setReady] = useState(false);
+  // "Asleep": while running, everything but the timer fades out after a few still seconds; any pointer
+  // movement or key wakes it. Paused sessions stay awake (you're about to act).
+  const [asleep, setAsleep] = useState(false);
+  useEffect(() => {
+    if (!open || f.status !== "running") { setAsleep(false); return; }
+    let t = window.setTimeout(() => setAsleep(true), 2500);
+    const wake = () => { setAsleep(false); window.clearTimeout(t); t = window.setTimeout(() => setAsleep(true), 2500); };
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [open, f.status]);
   useEffect(() => { if (open) setOrigin(zoomOrigin()); else setReady(false); }, [open]);
   const goFull = () => {
     // Read the live store, not `open`: AnimatePresence keeps the exiting element with its last props
@@ -406,7 +423,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className={s.overlay} role="dialog" aria-modal="true" aria-label="Lock-in view"
+        <motion.div className={cx(s.overlay, asleep && s.asleep)} role="dialog" aria-modal="true" aria-label="Lock-in view"
           initial={reduce ? { opacity: 0 } : { clipPath: from }}
           animate={reduce ? { opacity: 1 } : { clipPath: full }}
           exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0, delay: 0.12 } }}

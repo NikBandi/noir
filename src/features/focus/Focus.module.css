@@ -165,3 +165,10 @@
   transition: color var(--dur-fast), background var(--dur-fast), border-color var(--dur-fast); }
 .autoToggle:hover { color: var(--fg); }
 .autoOn { color: var(--fg); background: var(--surface); border-color: var(--fg); }
+
+/* Lock-in view "asleep": only the timer stays; the rest fades out slowly and wakes quickly on movement. */
+.overlay .track, .overlay .captionRow, .overlay .dots, .overlay .controls, .overlay .overlayTodo,
+.overlay .overlayClose, .overlay .overlayHint, .overlay .overlayLock { transition: opacity 260ms var(--ease-out); }
+.asleep .track, .asleep .captionRow, .asleep .dots, .asleep .controls, .asleep .overlayTodo,
+.asleep .overlayClose, .asleep .overlayHint, .asleep .overlayLock { opacity: 0; pointer-events: none; transition: opacity 1200ms var(--ease-out); }
+.asleep { cursor: none; }
