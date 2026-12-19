@@ -32,7 +32,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .nbItem:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); }
-.nbItem:focus-visible { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
+.nbItem:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
 .nbActive, .nbActive:hover { background: var(--surface); color: var(--fg); font-weight: 500; }
 .nbIcon { width: 16px; display: inline-flex; justify-content: center; flex: none; }
 .nbLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -51,7 +51,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .treeTool:hover { background: var(--surface); color: var(--fg); }
-.treeTool:focus-visible { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
+.treeTool:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
 .treeToolOn { color: var(--fg); }
 .tree {
   flex: 1; min-height: 64px; padding: 0 var(--space-2);
@@ -67,7 +67,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .treeRow:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--fg); }
-.treeRow:focus-visible { box-shadow: inset 0 0 0 1.5px var(--fg); }
+:global(html[data-input="keyboard"]) .treeRow:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus-ring); }
 .treeRowActive, .treeRowActive:hover { background: var(--surface); color: var(--fg); font-weight: 500; }
 .treeRowDragging { opacity: 0.4; }
 .treeNote { color: var(--muted); }
@@ -151,7 +151,7 @@
 }
 .newBtn:hover { background: var(--surface); color: var(--fg); }
 .newBtn:active { transform: scale(0.96); }
-.newBtn:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 1px; }
+.newBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
 
 .searchBox { position: relative; margin: 0 var(--space-3) var(--space-2); flex: none; }
 .searchIcon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
@@ -172,7 +172,7 @@
 .searchClear:hover { background: var(--line); color: var(--fg); }
 
 .rows { flex: 1; overflow-y: auto; padding: var(--space-1) var(--space-2) var(--space-4); outline: none; }
-.rows:focus-visible .rowActive { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 35%, transparent); }
+:global(html[data-input="keyboard"]) .rows:focus-visible .rowActive { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus-ring) 35%, transparent); }
 .rowsEmpty { padding: var(--space-6) var(--space-4); color: var(--muted); font-size: var(--text-sm); text-align: center; }
 .row {
   padding: 10px var(--space-3); border-radius: 8px; color: var(--strong-muted);

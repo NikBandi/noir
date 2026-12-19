@@ -8,7 +8,7 @@
   background: var(--bg); cursor: pointer; outline: none;
 }
 .row:hover { background: var(--surface); }
-.row:focus-visible { box-shadow: inset 0 0 0 2px var(--fg); }
+:global(html[data-input="keyboard"]) .row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
 /* Stage quick actions: in-flow (no layout shift), visible on hover / focus. */
 .quick { flex: none; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }

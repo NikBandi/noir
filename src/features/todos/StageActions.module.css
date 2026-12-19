@@ -21,7 +21,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .btn:hover { background: var(--surface); color: var(--fg); }
-.btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .on, .on:hover { background: var(--fg); color: var(--bg); }
 
 .sm { padding: 1px; border-radius: 6px; }

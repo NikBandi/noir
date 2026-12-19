@@ -17,7 +17,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* Reset native button chrome so every button is styled only by its component (no grey Windows bevels). */
 button { cursor: pointer; background: none; border: 0; padding: 0; margin: 0; appearance: none; -webkit-appearance: none; }
 ::selection { background: var(--fg); color: var(--bg); }
-:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+:root { --focus-ring: color-mix(in srgb, var(--fg) 28%, transparent); }
+:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 2px; }
+/* Mouse/touch users never see focus rings; they appear only after keyboard navigation. */
+html[data-input="pointer"] :focus-visible { outline: none !important; }
 input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [contenteditable]:focus { outline: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }

@@ -17,7 +17,7 @@
 }
 .tool:hover { background: var(--surface); color: var(--fg); }
 .tool:active { transform: scale(0.94); }
-.tool:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 1px; }
+.tool:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
 .toolOn, .toolOn:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
 .toolSep { width: 1px; height: 16px; background: var(--line); margin: 0 6px; flex: none; }
 
@@ -56,7 +56,7 @@
   background: transparent; color: var(--fg); text-align: left; font-size: var(--text-sm);
 }
 .spellItem:hover { background: var(--surface); }
-.spellItem:focus-visible { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
+.spellItem:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
 .spellBox {
   flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 4px;
   border: 1.5px solid color-mix(in srgb, var(--fg) 45%, transparent);
@@ -79,7 +79,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .crumbBtn:hover { background: var(--surface); color: var(--fg); }
-.crumbBtn:focus-visible { outline: 1.5px solid var(--fg); outline-offset: -1.5px; }
+.crumbBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: -1.5px; }
 .crumbSep { opacity: 0.6; }
 .crumbCurrent { padding: 0 4px; color: var(--strong-muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumbUntitled { opacity: 0.6; }
@@ -99,7 +99,7 @@
   transition: opacity var(--dur-fast);
 }
 .linkBtn:hover { opacity: 0.85; }
-.linkBtn:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 2px; }
+.linkBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- selection bubble */
 .bubble {
@@ -152,7 +152,7 @@
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .metaBtn:hover, .metaBtn[aria-expanded="true"] { background: var(--surface); color: var(--fg); }
-.metaBtn:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 1px; }
+.metaBtn:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 1px; }
 .metaOn { color: var(--fg); }
 .metaLabel { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .metaChevron { opacity: 0.6; }
@@ -312,7 +312,7 @@
 .prose ul[data-type="taskList"] input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
 .prose ul[data-type="taskList"] input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
 .prose ul[data-type="taskList"] input[type="checkbox"]:active { transform: scale(0.9); }
-.prose ul[data-type="taskList"] input[type="checkbox"]:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 2px; }
+.prose ul[data-type="taskList"] input[type="checkbox"]:focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 2px; }
 .prose ul[data-type="taskList"] > li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
 /* Nested to-dos: guide under the parent checkbox, children start at the parent's text. */
 .prose ul[data-type="taskList"] > li > div > :is(ul, ol) {

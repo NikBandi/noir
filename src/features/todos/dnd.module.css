@@ -1,5 +1,5 @@
 .sortable { border-radius: var(--radius-sm); outline: none; touch-action: manipulation; }
-.sortable:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.sortable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* The in-place card while its overlay is being dragged. */
 .ghost { opacity: 0.35; }
 .ghost > * > * { border: 1px dashed var(--muted); background: transparent; }

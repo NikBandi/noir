@@ -14,7 +14,7 @@
   transition: border-color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast), opacity var(--dur-fast);
 }
 .card:hover { border-color: var(--line); }
-.card:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 .compact { gap: 3px; padding: 6px 8px 7px; }
 .compact .title { font-size: var(--text-sm); }

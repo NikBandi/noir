@@ -9,6 +9,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 applyCachedTheme();
 installInputCaret();
 
+// Track input modality so focus rings only show for keyboard navigation.
+document.documentElement.dataset.input = "pointer";
+window.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "pointer"; }, true);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" || e.key.startsWith("Arrow")) document.documentElement.dataset.input = "keyboard";
+}, true);
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <App />
