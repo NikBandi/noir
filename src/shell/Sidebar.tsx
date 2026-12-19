@@ -10,6 +10,7 @@ import {
   type ComponentType, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode,
 } from "react";
 import { useNav, type Route } from "../app/nav";
+import { useShortcut } from "../app/shortcuts";
 import { WarmTooltip, WarmTooltipGroup } from "../components/reactbits";
 import { cx } from "../components/ui";
 import { useFocus } from "../features/focus/FocusContext";
@@ -77,6 +78,15 @@ function Tip({ on, content, shortcut, children }: { on: boolean; content: ReactN
 const ActivePill = ({ route }: { route: Route }) => (
   <motion.span layoutId="sidebar-active" layoutDependency={route} className={s.pill} transition={spring.snappy} aria-hidden />
 );
+
+/** Ctrl+1…9 opens the nth visible sidebar page (follows the user's order). */
+function NavKey({ route, index, go }: { route: Route; index: number; go: (r: Route) => void }) {
+  useShortcut({
+    id: `nav.${route}`, keys: `Mod+${index + 1}`, label: `Go to ${BY_ROUTE.get(route)!.label}`, group: "Navigation", scope: "global",
+    allowInInputs: true, run: () => go(route),
+  });
+  return null;
+}
 
 export function Sidebar() {
   const focus = useFocus();
@@ -195,33 +205,32 @@ export function Sidebar() {
   }, [mode, hidePeek]);
 
   // Ctrl+\ : in auto-hide, toggles a pinned peek (focus moves into it); otherwise toggles expanded <-> icons.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "\\" || e.code === "Backslash")) {
-        e.preventDefault();
-        if (mode === "hidden") {
-          if (peek) hidePeek();
-          else {
-            clearTimers();
-            setPinned(true);
-            setPeek(true);
-            requestAnimationFrame(() => {
-              const el = asideRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
-                ?? asideRef.current?.querySelector<HTMLElement>("button");
-              el?.focus({ preventScroll: true });
-            });
-          }
-        } else {
-          setMenu(null);
-          setSidebarMode(mode === "icons" ? "expanded" : "icons");
+  useShortcut({
+    id: "sidebar.toggle", keys: "Mod+\\", label: "Toggle sidebar", group: "Sidebar", scope: "global", allowInInputs: true,
+    run: () => {
+      if (mode === "hidden") {
+        if (peek) hidePeek();
+        else {
+          clearTimers();
+          setPinned(true);
+          setPeek(true);
+          requestAnimationFrame(() => {
+            const el = asideRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
+              ?? asideRef.current?.querySelector<HTMLElement>("button");
+            el?.focus({ preventScroll: true });
+          });
         }
-      } else if (e.key === "Escape" && mode === "hidden" && peek && !menu) {
-        hidePeek();
+      } else {
+        setMenu(null);
+        setSidebarMode(mode === "icons" ? "expanded" : "icons");
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mode, peek, menu, hidePeek]);
+    },
+  });
+  useShortcut({
+    id: "sidebar.close", keys: "Escape", label: "Close the sidebar peek", group: "Sidebar", scope: "global", allowInInputs: true, hidden: true,
+    when: () => mode === "hidden" && peek && !menu,
+    run: () => { hidePeek(); return false; }, // let page Esc handlers see it too (as before)
+  });
 
   /** Navigate; in auto-hide the peek then slides away. */
   const go = (route: Route) => {
@@ -295,6 +304,7 @@ export function Sidebar() {
 
   return (
     <WarmTooltipGroup>
+      {visible.slice(0, 9).map((r, i) => <NavKey key={r} route={r} index={i} go={go} />)}
       {autoHide && (
         <div className={cx(s.edgeZone, (near || peek) && s.edgeNear, peek && s.edgeOpen)}
           onPointerEnter={onZoneEnter} onPointerLeave={onZoneLeave} aria-hidden>
@@ -347,7 +357,7 @@ export function Sidebar() {
 
         <motion.nav layoutScroll className={s.nav} aria-label="Main">
           <Reorder.Group as="ul" axis="y" values={visible} onReorder={applyVisible} className={s.list} ref={listRef}>
-            {visible.map((route) => {
+            {visible.map((route, index) => {
               const { label, Icon } = BY_ROUTE.get(route)!;
               const active = nav.route === route;
               return (
@@ -369,13 +379,13 @@ export function Sidebar() {
                   dragElastic={0.08}
                   whileDrag={{ zIndex: 2, boxShadow: "0 6px 16px -8px rgb(0 0 0 / 0.35)" }}
                 >
-                  <Tip on={collapsed} content={label}>
+                  <Tip on={collapsed} content={label} shortcut={index < 9 ? `Ctrl+${index + 1}` : undefined}>
                     <button
                       type="button"
                       className={cx(s.item, active && s.active)}
                       aria-current={active ? "page" : undefined}
                       aria-label={collapsed ? label : undefined}
-                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                      aria-keyshortcuts={`${index < 9 ? `Control+${index + 1} ` : ""}Alt+ArrowUp Alt+ArrowDown`}
                       onClick={() => { if (!dragging.current) go(route); }}
                       onContextMenu={(e) => openMenu(route, e)}
                       onKeyDown={(e: ReactKeyboardEvent) => {
@@ -436,7 +446,7 @@ export function Sidebar() {
 
         <div className={s.spacer} />
         <div className={s.divider} />
-        <Tip on={collapsed} content="Settings">
+        <Tip on={collapsed} content="Settings" shortcut="Ctrl+,">
           <button type="button" className={cx(s.item, nav.route === "settings" && s.active)}
             aria-current={nav.route === "settings" ? "page" : undefined} aria-label={collapsed ? "Settings" : undefined}
             onClick={() => go("settings")}>

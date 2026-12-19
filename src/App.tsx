@@ -13,6 +13,7 @@ import { FocusPage } from "./features/focus/FocusPage";
 import { AlarmsPage } from "./features/alarms/AlarmsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { ContextMenuProvider } from "./app/contextMenu";
+import { ShortcutsHost } from "./app/ShortcutsHost";
 import { installAppLockdown } from "./app/appLockdown";
 import { purgeOldTrash } from "./features/notes/repo";
 import { MotionLevelProvider } from "./app/motionLevel";
@@ -80,6 +81,7 @@ export default function App() {
             <AlarmHost />
             <LockInHost />
             <UpdateBanner />
+            <ShortcutsHost />
           </ContextMenuProvider>
         </FocusProvider>
       </NavProvider>

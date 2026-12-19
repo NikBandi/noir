@@ -27,6 +27,7 @@ import { NOIR_CALENDAR, startCalendarSync } from "./sync/engine";
 import { useCalendarAccounts } from "./sync/useSync";
 import { SyncControls } from "./sync/SyncControls";
 import { calendarChoices } from "./sync/CalendarPicker";
+import { useShortcut } from "../../app/shortcuts";
 import s from "./Calendar.module.css";
 
 // App.tsx imports this page eagerly, so background calendar sync starts with the app.
@@ -38,11 +39,6 @@ const VIEW_OPTIONS: { value: CalView; label: string }[] = [
 
 interface Toast { id: number; message: string; undo?: () => void }
 interface TaskDrag { todo: Todo; x: number; y: number }
-
-const isTyping = (el: EventTarget | null) => {
-  const t = el as HTMLElement | null;
-  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || !!t.closest?.("[role=spinbutton]"));
-};
 
 export function CalendarPage() {
   const reduce = useReduceMotion();
@@ -244,38 +240,28 @@ export function CalendarPage() {
   // ---- keyboard ----
   const kb = useRef({ draft, selectedId, events, go, goToday, setView, newEventAtNextHalfHour, removeEvent });
   kb.current = { draft, selectedId, events, go, goToday, setView, newEventAtNextHalfHour, removeEvent };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (document.querySelector("dialog[open]")) return; // the modal handles its own keys (Esc closes it)
+  const sc = { group: "Calendar", scope: "calendar" } as const;
+  useShortcut({
+    ...sc, id: "calendar.esc", keys: "Escape", label: "Close the draft / clear the selection", allowInInputs: true,
+    when: () => !!kb.current.draft || !!kb.current.selectedId,
+    run: () => { if (kb.current.draft) setDraft(null); else setSelectedId(null); },
+  });
+  useShortcut({ ...sc, id: "calendar.today", keys: "T", label: "Go to today", run: () => kb.current.goToday() });
+  useShortcut({ ...sc, id: "calendar.prev", keys: "ArrowLeft", label: "Previous period", run: () => kb.current.go(-1) });
+  useShortcut({ ...sc, id: "calendar.next", keys: "ArrowRight", label: "Next period", run: () => kb.current.go(1) });
+  useShortcut({ ...sc, id: "calendar.day", keys: "D", label: "Day view", run: () => kb.current.setView("day") });
+  useShortcut({ ...sc, id: "calendar.week", keys: "W", label: "Week view", run: () => kb.current.setView("week") });
+  useShortcut({ ...sc, id: "calendar.month", keys: "M", label: "Month view", run: () => kb.current.setView("month") });
+  useShortcut({ ...sc, id: "calendar.new", keys: "Mod+N N", label: "New event", run: () => kb.current.newEventAtNextHalfHour() });
+  useShortcut({
+    ...sc, id: "calendar.delete", keys: "Delete Backspace", label: "Delete the selected event",
+    run: () => {
       const k = kb.current;
-      if (e.key === "Escape") {
-        if (k.draft) setDraft(null); else if (k.selectedId) setSelectedId(null); else return;
-        e.preventDefault();
-        return;
-      }
-      if (isTyping(e.target)) return;
-      switch (e.key) {
-        case "t": case "T": k.goToday(); break;
-        case "ArrowLeft": k.go(-1); break;
-        case "ArrowRight": k.go(1); break;
-        case "d": case "D": k.setView("day"); break;
-        case "w": case "W": k.setView("week"); break;
-        case "m": case "M": k.setView("month"); break;
-        case "n": case "N": k.newEventAtNextHalfHour(); break;
-        case "Delete": case "Backspace": {
-          const ev = k.events.find((x) => x.id === k.selectedId);
-          if (!ev) return;
-          k.removeEvent(ev);
-          break;
-        }
-        default: return;
-      }
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+      const ev = k.events.find((x) => x.id === k.selectedId);
+      if (!ev) return false;
+      k.removeEvent(ev);
+    },
+  });
 
   // ---- drag an unscheduled task onto the calendar (pointer-based: HTML5 DnD is unreliable in WebView2) ----
   const onTaskPointerDown = (todo: Todo, e: ReactPointerEvent) => {

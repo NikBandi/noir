@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useShortcut } from "./shortcuts";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting, setSetting } from "../lib/settings";
 import {
@@ -147,15 +148,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const i = themes.findIndex((x) => x.id === theme.id);
     setActive(themes[(i + 1) % themes.length].id);
   };
-  useEffect(() => {
-    // Latin e.key when there is one (AZERTY/Dvorak), physical KeyT on non-Latin layouts.
-    const isT = (e: KeyboardEvent) => (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === "t" : e.code === "KeyT");
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && !e.altKey && isT(e)) { e.preventDefault(); cycleRef.current(); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useShortcut({
+    id: "theme.cycle", keys: "Mod+Shift+T", label: "Next theme", group: "General", scope: "global", allowInInputs: true,
+    run: () => cycleRef.current(),
+  });
 
   return (
     <ThemeContext.Provider value={{ active, theme, resolved, themes, custom, systemPair, setActive, setSystemPair, saveCustom, deleteCustom, pref, setPref }}>

@@ -172,7 +172,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
                 <div className={s.colHead}>
                   <span className={s.dayName}>{isToday ? "Today" : format(d, "EEE")} <b>{format(d, "d")}</b></span>
                   <span className={s.colCount}>{ids.length + done.length || ""}</span>
-                  <IconButton label={`Add a task on ${format(d, "EEEE d MMM")}`} className={s.plus} onClick={() => setAdding(k)}><Plus size={14} /></IconButton>
+                  <IconButton label={`Add a task on ${format(d, "EEEE d MMM")}`} className={s.plus} onClick={() => setAdding(k)} data-add-task={isToday ? "" : undefined}><Plus size={14} /></IconButton>
                 </div>
                 <SortableContext id={id} items={ids} strategy={verticalListSortingStrategy}>
                   <div className={s.cards}>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useShortcut } from "../../app/shortcuts";
 import { AnimatePresence, motion } from "motion/react";
 import { dur, ease, spring } from "../../lib/motion";
 import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
@@ -79,6 +80,11 @@ export function AlarmsPage() {
     setEditing(a);
     setEditorOpen(true);
   };
+
+  useShortcut({
+    id: "alarms.new", keys: "Mod+N N", label: "New alarm", group: "Alarms", scope: "alarms", allowInInputs: false,
+    run: () => openEditor(null),
+  });
 
   const onSave = async (input: AlarmInput) => {
     const saved = await saveAlarm(input);
