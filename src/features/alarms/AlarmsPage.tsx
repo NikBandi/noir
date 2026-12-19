@@ -6,6 +6,7 @@ import { contextActions, separator, toast as undoToast, type MenuItem } from "..
 import { Button, EmptyState, Page, cx } from "../../components/ui";
 import { BellToggle, RubberSegment } from "../../components/reactbits";
 import { getSetting, setSetting } from "../../lib/settings";
+import { useAutostart } from "../../lib/autostart";
 import {
   ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime, repeatSummary,
   restoreAlarm, ringsIn, saveAlarm, soundName, todoTitles, type Alarm, type AlarmInput, type SoundOption,
@@ -27,6 +28,7 @@ export function AlarmsPage() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const [, setTick] = useState(0);
+  const [autostart, setAutostart] = useAutostart();
 
   const load = useCallback(async () => {
     try {
@@ -136,6 +138,13 @@ export function AlarmsPage() {
         </div>
       }
     >
+      {autostart === false && (alarms ?? []).some((a) => a.enabled) && (
+        <div className={s.startHint}>
+          <span>Alarms only ring while Noir is running.</span>
+          <Button size="sm" variant="ghost" onClick={() => void setAutostart(true)}>Start Noir with Windows</Button>
+        </div>
+      )}
+
       {view === "minimal" && alarms && (
         <AlarmsMinimal alarms={alarms} sounds={sounds} todos={todos} onOpen={openEditor}
           onToggle={(a, v) => void toggle(a, v)} onDelete={(a) => void remove(a)} menu={alarmMenu} />

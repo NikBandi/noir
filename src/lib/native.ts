@@ -34,3 +34,20 @@ export const soundImport = (srcPath: string) =>
 /** Fired by Rust when an alarm (or a snoozed alarm) goes off. Rust also shows the window and loops the sound. */
 export const onAlarmFired = (cb: (a: AlarmDto) => void): Promise<UnlistenFn> =>
   listen<AlarmDto>("alarm-fired", (e) => cb(e.payload));
+
+/** An occurrence that came due while Noir was closed or the machine slept, and didn't ring. */
+export interface MissedAlarm {
+  alarm: AlarmDto;
+  atMs: number;
+}
+export const alarmsMissed = () => invoke<MissedAlarm[]>("alarms_missed");
+export const alarmsMissedClear = () => invoke<void>("alarms_missed_clear");
+/** Fired by Rust with newly missed alarms (it also shows a Windows notification). */
+export const onAlarmsMissed = (cb: (m: MissedAlarm[]) => void): Promise<UnlistenFn> =>
+  listen<MissedAlarm[]>("alarms-missed", (e) => cb(e.payload));
+
+/** True when this launch came from the "Start Noir with Windows" entry (window stays in the tray). */
+export const launchedMinimized = () => invoke<boolean>("launched_minimized");
+/** Tells Rust the quit answer will take a while (a confirm dialog is open). */
+export const quitDefer = () => invoke<void>("quit_defer");
+export const quitReply = (allow: boolean) => invoke<void>("quit_reply", { allow });

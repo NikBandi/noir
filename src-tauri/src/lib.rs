@@ -15,7 +15,27 @@ use tauri::{
 };
 
 /// Reply channel for a pending tray "Quit" (see `request_quit`).
-static QUIT_REPLY: std::sync::Mutex<Option<std::sync::mpsc::Sender<bool>>> = std::sync::Mutex::new(None);
+static QUIT_REPLY: std::sync::Mutex<Option<std::sync::mpsc::Sender<QuitMsg>>> = std::sync::Mutex::new(None);
+
+enum QuitMsg {
+    Answer(bool),
+    /// The frontend is asking the user (e.g. "alarms won't ring while Noir is closed"); wait for the answer.
+    Defer,
+}
+
+/// Arg passed by the "Start Noir with Windows" login entry: start hidden in the tray.
+pub const MINIMIZED_ARG: &str = "--minimized";
+
+/// This process was launched at sign-in with `--minimized`, so the window stays hidden until the user opens it.
+fn launched_minimized_flag() -> bool {
+    static FLAG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FLAG.get_or_init(|| std::env::args().skip(1).any(|a| a == MINIMIZED_ARG))
+}
+
+#[tauri::command]
+fn launched_minimized() -> bool {
+    launched_minimized_flag()
+}
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -48,7 +68,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Tray "Quit": asks the frontend first so a strict focus session can refuse (it shows the window and
+/// Tray "Quit" and window close: ask the frontend first so a strict focus session can refuse (it shows the window and
 /// explains). If the webview doesn't answer within 2 s (hung), Noir quits anyway so it's never unquittable.
 fn request_quit(app: &AppHandle) {
     let (tx, rx) = std::sync::mpsc::channel();
@@ -58,11 +78,29 @@ fn request_quit(app: &AppHandle) {
         return;
     }
     let app = app.clone();
-    std::thread::spawn(move || match rx.recv_timeout(std::time::Duration::from_secs(2)) {
-        Ok(false) => show_main_window(&app),
-        // A newer Quit click replaced this request; that one decides.
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {}
-        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => app.exit(0),
+    std::thread::spawn(move || {
+        use std::sync::mpsc::RecvTimeoutError;
+        let mut answer = rx.recv_timeout(std::time::Duration::from_secs(2));
+        if let Ok(QuitMsg::Defer) = answer {
+            // The user is looking at a confirm dialog: no timeout, they decide.
+            answer = loop {
+                match rx.recv() {
+                    Ok(QuitMsg::Defer) => continue,
+                    Ok(m) => break Ok(m),
+                    Err(_) => break Err(RecvTimeoutError::Disconnected),
+                }
+            };
+        }
+        match answer {
+            Ok(QuitMsg::Answer(false)) => show_main_window(&app),
+            Ok(QuitMsg::Defer) => {}
+            // A newer Quit click replaced this request; that one decides.
+            Err(RecvTimeoutError::Disconnected) => {}
+            Ok(QuitMsg::Answer(true)) | Err(RecvTimeoutError::Timeout) => {
+                alarms::save_heartbeat();
+                app.exit(0)
+            }
+        }
     });
 }
 
@@ -70,7 +108,15 @@ fn request_quit(app: &AppHandle) {
 #[tauri::command]
 fn quit_reply(allow: bool) {
     if let Some(tx) = QUIT_REPLY.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        let _ = tx.send(allow);
+        let _ = tx.send(QuitMsg::Answer(allow));
+    }
+}
+
+/// The frontend needs longer than the 2 s timeout to answer "quit-requested" (it's asking the user).
+#[tauri::command]
+fn quit_defer() {
+    if let Some(tx) = QUIT_REPLY.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = tx.send(QuitMsg::Defer);
     }
 }
 
@@ -89,40 +135,52 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![MINIMIZED_ARG]),
+        ))
         .setup(|app| {
             build_tray(app.handle())?;
             if let Some(w) = app.get_webview_window("main") {
                 titlebar::apply(&w, true);
                 // The window starts hidden so the WebView's default white never flashes; the frontend
                 // shows it after the cached theme is painted. Fallback in case the frontend never does.
+                // A sign-in launch (--minimized) stays in the tray until the user opens it.
                 let w2 = w.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(4));
-                    if !w2.is_visible().unwrap_or(true) {
-                        let _ = w2.show();
-                        let _ = w2.set_focus();
-                    }
-                });
+                if !launched_minimized_flag() {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_secs(4));
+                        if !w2.is_visible().unwrap_or(true) {
+                            let _ = w2.show();
+                            let _ = w2.set_focus();
+                        }
+                    });
+                }
             }
             alarms::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window hides Noir to the tray so alarms and timers keep running.
+            // Closing the window quits Noir, through the same path as tray Quit so the strict-focus
+            // refusal and the "alarms won't ring" confirm apply (the exit itself happens in request_quit).
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
-                    let _ = window.hide();
+                    request_quit(window.app_handle());
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
             quit_reply,
+            quit_defer,
+            launched_minimized,
             titlebar::set_titlebar_theme,
             titlebar::set_titlebar_colors,
             alarms::alarms_sync,
             alarms::alarm_snooze,
             alarms::alarm_dismiss,
+            alarms::alarms_missed,
+            alarms::alarms_missed_clear,
             alarms::sound_play,
             alarms::sound_stop,
             alarms::sound_import,

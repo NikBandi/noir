@@ -7,6 +7,7 @@
  * Engine state is persisted to settings key `focus.active` so a running session survives an app restart.
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { runQuitGuards } from "../../lib/quitGuard";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -329,14 +330,19 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // ---- tray Quit: refused during a strict session ----
+  // ---- Quit (tray or window close): refused during a strict session ----
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     listen("quit-requested", () => {
       const locked = isLocked(engRef.current);
-      invoke("quit_reply", { allow: !locked }).catch(logErr);
-      if (locked) toast("Strict focus is on. Noir can quit when the session ends.", { duration: 6000 });
+      if (locked) {
+        invoke("quit_reply", { allow: false }).catch(logErr);
+        toast("Strict focus is on. Noir can quit when the session ends.", { duration: 6000 });
+        return;
+      }
+      // Other checks (e.g. "your alarms won't ring") may ask the user first.
+      void runQuitGuards().then((allow) => invoke("quit_reply", { allow })).catch(logErr);
     })
       .then((u) => { if (cancelled) u(); else unlisten = u; })
       .catch(logErr);

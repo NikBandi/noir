@@ -4,7 +4,14 @@
 //!   alarm_snooze(id, minutes) / alarm_dismiss(id)
 //!   sound_play(source, looped) / sound_stop()
 //!   sound_import(src_path) -> ImportedSound
+//!   alarms_missed() -> Vec<MissedAlarm> / alarms_missed_clear()
 //!   event "alarm-fired" with payload AlarmDto
+//!   event "alarms-missed" with payload Vec<MissedAlarm> (newly missed ones)
+//!
+//! Lateness policy: Windows can't wake a sleeping laptop for Noir, and Noir can't ring while it's closed.
+//! An occurrence noticed up to RING_LATE_MAX_MIN late (a stalled tick, a short sleep) still rings. Anything
+//! later, and anything that came due while Noir wasn't running (from the last heartbeat to launch), is
+//! recorded as *missed* (up to MISSED_LOOKBACK_H back) and reported, never rung retroactively.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
@@ -38,14 +45,34 @@ pub struct ImportedSound {
     pub file_path: String,
 }
 
-/// Occurrences missed by up to this much (sleep, a stalled thread) still ring; older ones are dropped
-/// so the machine doesn't start ringing for yesterday's alarm after a long hibernate.
-const GRACE_MIN: i64 = 60;
+/// Occurrences noticed up to this late (sleep, a stalled thread) still ring; later ones are reported as missed.
+const RING_LATE_MAX_MIN: i64 = 10;
+/// Missed occurrences older than this aren't reported.
+const MISSED_LOOKBACK_H: i64 = 12;
+/// How often the scheduler records that Noir is alive (used at the next launch to find missed alarms).
+const HEARTBEAT_SECS: i64 = 30;
+/// At most this many missed entries are kept for the notice.
+const MAX_MISSED: usize = 20;
 /// Largest custom sound accepted by sound_import.
 const MAX_SOUND_BYTES: u64 = 50 * 1024 * 1024;
 
+/// An occurrence that came due while Noir was closed or the machine was asleep, and didn't ring.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissedAlarm {
+    pub alarm: AlarmDto,
+    /// When it should have rung (epoch ms).
+    pub at_ms: i64,
+}
+
 #[derive(Default)]
 struct Sched {
+    /// Missed occurrences not yet cleared by the user (shown as an in-app notice).
+    missed: Vec<MissedAlarm>,
+    /// Missed occurrences not yet announced (event + Windows notification).
+    unannounced: Vec<MissedAlarm>,
+    /// (last heartbeat of the previous run, this launch): checked for missed alarms at the first sync.
+    closed_gap: Option<(DateTime<Utc>, DateTime<Utc>)>,
     alarms: Vec<AlarmDto>,
     /// One-time re-fires created by snooze. Persisted to `snoozes.json` so they survive a restart.
     snoozes: Vec<(DateTime<Utc>, AlarmDto)>,
@@ -65,6 +92,21 @@ struct Sched {
 
 static SCHED: LazyLock<Mutex<Sched>> = LazyLock::new(|| Mutex::new(Sched::default()));
 static SNOOZE_FILE: OnceLock<PathBuf> = OnceLock::new();
+static HEARTBEAT_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Records "Noir was running at this moment". Called periodically, after alarms fire, and before quitting.
+pub fn save_heartbeat() {
+    if let Some(path) = HEARTBEAT_FILE.get() {
+        if let Err(e) = std::fs::write(path, Utc::now().timestamp_millis().to_string()) {
+            eprintln!("[noir] saving alarm heartbeat failed: {e}");
+        }
+    }
+}
+
+fn load_heartbeat(path: &Path) -> Option<DateTime<Utc>> {
+    let ms: i64 = std::fs::read_to_string(path).ok()?.trim().parse().ok()?;
+    DateTime::<Utc>::from_timestamp_millis(ms)
+}
 
 fn sched() -> MutexGuard<'static, Sched> {
     SCHED.lock().unwrap_or_else(|e| e.into_inner())
@@ -111,35 +153,75 @@ pub fn init(app: &AppHandle) {
         let mut s = sched();
         // Ticks before the first alarms_sync don't advance past process start, so nothing due while
         // the UI boots is lost.
-        s.last_tick = Some(Utc::now());
+        let launch = Utc::now();
+        s.last_tick = Some(launch);
         if let Ok(dir) = app.path().app_data_dir() {
             let _ = std::fs::create_dir_all(&dir);
             let path = dir.join("snoozes.json");
             s.snoozes = load_snoozes(&path);
             let _ = SNOOZE_FILE.set(path);
+            let hb = dir.join("alarm-heartbeat");
+            // No heartbeat (first run): nothing can have been missed.
+            s.closed_gap = load_heartbeat(&hb).filter(|t| *t < launch).map(|t| (t, launch));
+            let _ = HEARTBEAT_FILE.set(hb);
         }
     }
+    save_heartbeat();
     let app = app.clone();
-    let spawned = std::thread::Builder::new().name("noir-alarms".into()).spawn(move || loop {
-        let due = collect_due(Local::now());
-        for a in due {
-            fire(&app, a);
-        }
+    let spawned = std::thread::Builder::new().name("noir-alarms".into()).spawn(move || {
+        let mut last_beat = Utc::now();
+        loop {
+            let (due, missed) = collect_due(Local::now());
+            let fired = !due.is_empty();
+            for a in due {
+                fire(&app, a);
+            }
+            if !missed.is_empty() {
+                announce_missed(&app, &missed);
+            }
+            let now = Utc::now();
+            // A jump (sleep/hibernate) also refreshes it, but only after the tick above has looked at the gap.
+            if fired || (now - last_beat).num_seconds() >= HEARTBEAT_SECS || now < last_beat {
+                save_heartbeat();
+                last_beat = now;
+            }
         // Wake shortly after the next second boundary.
         let ms = 1000 - Local::now().timestamp_subsec_millis().min(999) as u64;
-        std::thread::sleep(Duration::from_millis(ms + 5));
+            std::thread::sleep(Duration::from_millis(ms + 5));
+        }
     });
     if let Err(e) = spawned {
         eprintln!("[noir] failed to start alarm scheduler: {e}");
     }
 }
 
-/// Picks every alarm (and snooze) that should ring at `now`, marking them fired.
-fn collect_due(now: DateTime<Local>) -> Vec<AlarmDto> {
+/// Picks every alarm (and snooze) that should ring at `now`, marking them fired, plus newly missed ones.
+fn collect_due(now: DateTime<Local>) -> (Vec<AlarmDto>, Vec<MissedAlarm>) {
     let mut s = sched();
     let due = s.collect(now);
     persist_snoozes(&mut s);
-    due
+    (due, std::mem::take(&mut s.unannounced))
+}
+
+fn announce_missed(app: &AppHandle, missed: &[MissedAlarm]) {
+    if let Err(e) = app.emit("alarms-missed", missed) {
+        eprintln!("[noir] emit alarms-missed failed: {e}");
+    }
+    let describe = |m: &MissedAlarm| {
+        let t = DateTime::<Utc>::from_timestamp_millis(m.at_ms)
+            .map(|t| t.with_timezone(&Local).format("%H:%M").to_string())
+            .unwrap_or_else(|| m.alarm.time.clone());
+        let label = m.alarm.label.trim();
+        if label.is_empty() { display_time(&t) } else { format!("{} {label}", display_time(&t)) }
+    };
+    let body = match missed {
+        [one] => describe(one),
+        [first, rest @ ..] => format!("{} and {} more", describe(first), rest.len()),
+        [] => return,
+    };
+    if let Err(e) = app.notification().builder().title("Missed while Noir was closed or asleep").body(body).show() {
+        eprintln!("[noir] notification failed: {e}");
+    }
 }
 
 fn parse_hm(hm: &str) -> Option<NaiveTime> {
@@ -159,46 +241,77 @@ fn occurrence<Tz: TimeZone>(tz: &Tz, date: NaiveDate, time: NaiveTime) -> Option
     None
 }
 
+/// Every occurrence of the enabled `alarms` in (start, end], oldest first, with its dedupe key.
+fn occurrences_in<Tz: TimeZone>(
+    alarms: &[AlarmDto],
+    tz: &Tz,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Vec<(AlarmDto, DateTime<Utc>, String)> {
+    let mut out = Vec::new();
+    let last_day = end.with_timezone(tz).date_naive();
+    for a in alarms.iter().filter(|a| a.enabled) {
+        let Some(time) = parse_hm(&a.time) else { continue };
+        let mut day = start.with_timezone(tz).date_naive();
+        while day <= last_day {
+            let day_key = day.format("%Y-%m-%d").to_string();
+            let weekday = day.weekday().num_days_from_sunday() as u8;
+            let applies = a.repeat_days.contains(&weekday) || a.date.as_deref() == Some(day_key.as_str());
+            if applies {
+                if let Some(at) = occurrence(tz, day, time) {
+                    if at > start && at <= end {
+                        out.push((a.clone(), at, format!("{day_key} {}", a.time)));
+                    }
+                }
+            }
+            let Some(next) = day.succ_opt() else { break };
+            day = next;
+        }
+    }
+    out.sort_by_key(|(_, at, _)| *at);
+    out
+}
+
 impl Sched {
-    /// Collects alarms whose occurrence falls in (last_tick, now] (capped at GRACE_MIN back) plus due snoozes.
+    /// Collects alarms whose occurrence falls in (last_tick, now] plus due snoozes. Occurrences more than
+    /// RING_LATE_MAX_MIN late (machine asleep) and those that passed while Noir was closed are recorded
+    /// as missed instead of ringing.
     fn collect<Tz: TimeZone>(&mut self, now: DateTime<Tz>) -> Vec<AlarmDto> {
         if !self.synced {
             return vec![];
         }
         let tz = now.timezone();
         let now_utc = now.with_timezone(&Utc);
-        let floor = now_utc - chrono::Duration::minutes(GRACE_MIN);
+        let ring_floor = now_utc - chrono::Duration::minutes(RING_LATE_MAX_MIN);
+        let missed_floor = now_utc - chrono::Duration::hours(MISSED_LOOKBACK_H);
+
+        // Alarms that came due while Noir wasn't running (needs the synced list, so it's done here).
+        let mut closed_until = None;
+        if let Some((from, to)) = self.closed_gap.take() {
+            closed_until = Some(to);
+            for (a, at, key) in occurrences_in(&self.alarms, &tz, from.max(missed_floor), to.min(now_utc)) {
+                self.last_fired.insert(a.id.clone(), key);
+                self.add_missed(a, at);
+            }
+        }
+
         let start = match self.last_tick {
-            Some(t) => t.max(floor).min(now_utc),
+            Some(t) => t.max(missed_floor).min(now_utc),
             // First check: just this minute.
             None => now_utc - chrono::Duration::seconds(now_utc.timestamp() % 60) - chrono::Duration::milliseconds(1),
         };
         self.last_tick = Some(now_utc);
 
         let mut due: Vec<AlarmDto> = Vec::new();
-        let last_day = now.date_naive();
-        for a in self.alarms.iter().filter(|a| a.enabled) {
-            let Some(time) = parse_hm(&a.time) else { continue };
-            let mut day = start.with_timezone(&tz).date_naive();
-            while day <= last_day {
-                let day_key = day.format("%Y-%m-%d").to_string();
-                let weekday = day.weekday().num_days_from_sunday() as u8;
-                let applies = a.repeat_days.contains(&weekday) || a.date.as_deref() == Some(day_key.as_str());
-                if applies {
-                    if let Some(at) = occurrence(&tz, day, time) {
-                        let key = format!("{day_key} {}", a.time);
-                        if at > start
-                            && at <= now_utc
-                            && self.last_fired.get(&a.id) != Some(&key)
-                            && !due.iter().any(|d| d.id == a.id)
-                        {
-                            self.last_fired.insert(a.id.clone(), key);
-                            due.push(a.clone());
-                        }
-                    }
-                }
-                let Some(next) = day.succ_opt() else { break };
-                day = next;
+        for (a, at, key) in occurrences_in(&self.alarms, &tz, start, now_utc) {
+            if self.last_fired.get(&a.id) == Some(&key) || due.iter().any(|d| d.id == a.id) {
+                continue;
+            }
+            self.last_fired.insert(a.id.clone(), key);
+            if at >= ring_floor {
+                due.push(a);
+            } else {
+                self.add_missed(a, at);
             }
         }
 
@@ -208,9 +321,14 @@ impl Sched {
             self.snoozes_dirty = true;
         }
         for (at, a) in ready {
-            // A snooze that came due long ago (app closed, machine asleep) is dropped, not rung late.
-            if at >= floor && !due.iter().any(|d| d.id == a.id) {
-                due.push(a);
+            let while_closed = closed_until.is_some_and(|t| at <= t);
+            if at >= ring_floor && !while_closed {
+                if !due.iter().any(|d| d.id == a.id) {
+                    due.push(a);
+                }
+            } else if at >= missed_floor {
+                // Came due long ago (app closed, machine asleep): reported, not rung late.
+                self.add_missed(a, at);
             }
         }
         if let Some(last) = due.last() {
@@ -220,6 +338,20 @@ impl Sched {
             self.fired.insert(a.id.clone(), a.clone());
         }
         due
+    }
+
+    fn add_missed(&mut self, alarm: AlarmDto, at: DateTime<Utc>) {
+        let at_ms = at.timestamp_millis();
+        if self.missed.iter().any(|m| m.alarm.id == alarm.id && m.at_ms == at_ms) {
+            return;
+        }
+        let m = MissedAlarm { alarm, at_ms };
+        self.unannounced.push(m.clone());
+        self.missed.push(m);
+        if self.missed.len() > MAX_MISSED {
+            let extra = self.missed.len() - MAX_MISSED;
+            self.missed.drain(..extra);
+        }
     }
 
     /// Replaces the alarm list. Snoozes of alarms that were disabled, or whose time or sound changed,
@@ -290,6 +422,17 @@ pub fn alarms_sync(alarms: Vec<AlarmDto>) {
     let mut s = sched();
     s.sync(alarms);
     persist_snoozes(&mut s);
+}
+
+/// Missed occurrences the user hasn't dismissed yet (oldest first).
+#[tauri::command]
+pub fn alarms_missed() -> Vec<MissedAlarm> {
+    sched().missed.clone()
+}
+
+#[tauri::command]
+pub fn alarms_missed_clear() {
+    sched().missed.clear();
 }
 
 #[tauri::command]
@@ -479,11 +622,64 @@ mod tests {
         assert_eq!(ids(s.collect(at(2026, 6, 1, 7, 3, 12))), ["a"]);
     }
 
+    fn missed_ids(s: &Sched) -> Vec<String> {
+        s.missed.iter().map(|m| m.alarm.id.clone()).collect()
+    }
+
     #[test]
-    fn grace_cap_drops_stale_alarms() {
-        // Hibernated from 06:00 to 09:30: 07:00 is more than an hour late and is dropped; 09:00 rings.
+    fn long_sleep_reports_missed_instead_of_ringing() {
+        // Asleep from 06:00 to 09:05: 07:00 is over 10 min late (missed); 09:00 is 5 min late and rings.
         let mut s = sched_with(vec![daily("a", "07:00"), daily("b", "09:00")], at(2026, 6, 1, 6, 0, 0));
-        assert_eq!(ids(s.collect(at(2026, 6, 1, 9, 30, 0))), ["b"]);
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 9, 5, 0))), ["b"]);
+        assert_eq!(missed_ids(&s), ["a"]);
+        assert_eq!(s.unannounced.len(), 1);
+        assert_eq!(s.missed[0].at_ms, at(2026, 6, 1, 7, 0, 0).timestamp_millis());
+    }
+
+    #[test]
+    fn eleven_minutes_late_is_missed() {
+        let mut s = sched_with(vec![daily("a", "07:00")], at(2026, 6, 1, 6, 59, 0));
+        assert!(s.collect(at(2026, 6, 1, 7, 11, 0)).is_empty());
+        assert_eq!(missed_ids(&s), ["a"]);
+        // No second report on the next tick, and tomorrow's occurrence rings as usual.
+        assert!(s.collect(at(2026, 6, 1, 7, 11, 1)).is_empty());
+        assert_eq!(s.missed.len(), 1);
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 7, 0, 0))), ["a"]);
+    }
+
+    #[test]
+    fn alarms_while_closed_are_missed_not_rung() {
+        // Noir last ran at 05:00 and launched at 07:03. 07:00 passed while closed: missed, never rung.
+        let launch = at(2026, 6, 1, 7, 3, 0);
+        let mut s = sched_with(vec![daily("a", "07:00"), daily("b", "08:00")], launch);
+        s.closed_gap = Some((at(2026, 6, 1, 5, 0, 0).with_timezone(&Utc), launch.with_timezone(&Utc)));
+        assert!(s.collect(at(2026, 6, 1, 7, 3, 1)).is_empty());
+        assert_eq!(missed_ids(&s), ["a"]);
+        // The recurring alarm keeps its schedule: today's 08:00 and tomorrow's 07:00 ring.
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 8, 0, 0))), ["b"]);
+        s.last_tick = Some(at(2026, 6, 2, 6, 59, 59).with_timezone(&Utc));
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 7, 0, 0))), ["a"]);
+        assert_eq!(s.missed.len(), 1);
+    }
+
+    #[test]
+    fn closed_gap_only_looks_back_12h() {
+        let launch = at(2026, 6, 2, 9, 0, 0);
+        let mut s = sched_with(vec![daily("a", "07:00"), daily("b", "20:00")], launch);
+        s.closed_gap = Some((at(2026, 5, 30, 0, 0, 0).with_timezone(&Utc), launch.with_timezone(&Utc)));
+        assert!(s.collect(launch).is_empty());
+        // Only 07:00 today is within 12h; yesterday's 20:00 (13h ago) and older aren't reported.
+        assert_eq!(missed_ids(&s), ["a"]);
+    }
+
+    #[test]
+    fn snooze_due_while_closed_is_missed() {
+        let launch = at(2026, 6, 1, 7, 3, 0);
+        let mut s = sched_with(vec![], launch);
+        s.closed_gap = Some((at(2026, 6, 1, 6, 0, 0).with_timezone(&Utc), launch.with_timezone(&Utc)));
+        s.snoozes.push((at(2026, 6, 1, 7, 1, 0).with_timezone(&Utc), daily("a", "06:52")));
+        assert!(s.collect(at(2026, 6, 1, 7, 3, 1)).is_empty());
+        assert_eq!(missed_ids(&s), ["a"]);
     }
 
     #[test]
@@ -501,7 +697,8 @@ mod tests {
     #[test]
     fn across_midnight() {
         let mut s = sched_with(vec![daily("a", "00:00"), daily("b", "23:59")], at(2026, 6, 1, 23, 58, 30));
-        assert_eq!(ids(s.collect(at(2026, 6, 2, 0, 0, 30))), ["a", "b"]);
+        // Oldest occurrence first.
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 0, 0, 30))), ["b", "a"]);
     }
 
     #[test]
@@ -555,6 +752,7 @@ mod tests {
         s.snoozes.push(((now - chrono::Duration::hours(3)).with_timezone(&Utc), daily("b", "08:00")));
         assert_eq!(ids(s.collect(now)), ["a"]);
         assert!(s.snoozes.is_empty());
+        assert_eq!(missed_ids(&s), ["b"]);
     }
 
     #[test]

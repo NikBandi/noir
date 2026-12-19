@@ -98,3 +98,27 @@
 .dismiss { width: 100%; height: 64px; font-size: var(--text-xl); border-radius: 999px; }
 .snooze { width: 100%; height: 48px; border-radius: 999px; }
 .queue { color: var(--muted); font-size: var(--text-sm); }
+
+/* ---- Missed-alarm notice (MissedNotice.tsx) */
+.missed {
+  position: fixed; top: var(--space-5); right: var(--space-5); z-index: 900;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  width: 300px; padding: var(--space-4);
+  background: var(--bg); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+.missedHead { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.missedList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-weight: 500; }
+.missedMore { color: var(--muted); font-weight: 400; font-size: var(--text-sm); }
+.missedActions { display: flex; justify-content: flex-end; }
+
+/* ---- Quit confirm (QuitGuard.tsx) */
+.confirmBody { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
+
+/* ---- "Start with Windows" hint (AlarmsPage) */
+.startHint {
+  display: flex; align-items: center; gap: var(--space-3);
+  margin-bottom: var(--space-4); color: var(--muted); font-size: var(--text-sm);
+}
+.startHint > span { flex: 1; min-width: 0; }

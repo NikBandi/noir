@@ -10,6 +10,8 @@ import { Button } from "../../components/ui";
 import { alarmDismiss, alarmSnooze, onAlarmFired, soundPlay, soundStop, type AlarmDto } from "../../lib/native";
 import { disableAlarm, disableMissedOneOffs, displayTime, syncAlarms } from "./api";
 import { ALARM_RINGING } from "./usePreview";
+import { MissedNotice } from "./MissedNotice";
+import { QuitGuard } from "./QuitGuard";
 import s from "./alarms.module.css";
 
 export function AlarmHost() {
@@ -74,6 +76,9 @@ export function AlarmHost() {
   const t = current ? displayTime(current.time) : null;
 
   return (
+    <>
+    <MissedNotice />
+    <QuitGuard />
     <AnimatePresence>
       {current && t && (
         <motion.div
@@ -111,5 +116,6 @@ export function AlarmHost() {
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }

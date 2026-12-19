@@ -14,7 +14,7 @@ export type SectionId =
   | "appearance" | "motion" | "editor" | "ui-sounds"
   | "focus" | "sounds" | "blocklist"
   | "accounts"
-  | "updates" | "about";
+  | "startup" | "updates" | "about";
 
 export interface SectionDef { id: SectionId; title: string; keywords: string }
 
@@ -34,6 +34,7 @@ export const SECTION_GROUPS: { title: string; sections: SectionDef[] }[] = [
     { id: "accounts", title: "Accounts", keywords: "calendar sync" },
   ] },
   { title: "App", sections: [
+    { id: "startup", title: "Startup", keywords: "launch background alarms" },
     { id: "updates", title: "Updates", keywords: "version" },
     { id: "about", title: "About", keywords: "noir" },
   ] },
@@ -65,6 +66,7 @@ export const SETTINGS_INDEX = {
   "block-sites": { section: "blocklist", label: "Websites", keywords: "sites domains block presets social video news" },
   "block-apps": { section: "blocklist", label: "Apps", keywords: "programs exe running block games" },
   "calendar-accounts": { section: "accounts", label: "Calendar accounts", keywords: "google outlook microsoft sync connect sign in default calendar" },
+  "start-with-windows": { section: "startup", label: "Start Noir with Windows", keywords: "autostart auto start launch login sign in boot startup minimized tray background alarms ring closed" },
   "check-updates": { section: "updates", label: "Check for updates", keywords: "version upgrade install download" },
   "auto-update": { section: "updates", label: "Automatically check for updates", keywords: "auto background" },
   "about": { section: "about", label: "About Noir", keywords: "version info" },

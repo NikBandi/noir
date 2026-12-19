@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, ChevronRight, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
@@ -22,6 +22,7 @@ import { BlocklistSettings } from "./BlocklistSettings";
 import { UpdatesSettings } from "./UpdatesSettings";
 import { EditorSetting } from "./EditorSetting";
 import { SoundsSetting } from "./SoundsSetting";
+import { useAutostart } from "../../lib/autostart";
 import {
   Collapse, Highlight, SECTIONS, SECTION_GROUPS, SETTINGS_INDEX, SettingBlock, SettingRow, SettingsSearchProvider,
   sectionMatches, useSettingsQuery, type SectionDef, type SectionId, type SettingId,
@@ -147,6 +148,12 @@ export function SettingsPage() {
     sounds: <SettingBlock id="sound-library"><SoundLibrary /></SettingBlock>,
     blocklist: <BlocklistSettings onCountChange={sum.setBlockCount} />,
     accounts: <SettingBlock id="calendar-accounts"><AccountsSettings /></SettingBlock>,
+    startup: (
+      <SettingRow id="start-with-windows"
+        hint="Alarms only ring while Noir is running. Turn this on to have Noir start quietly in the tray when you sign in to Windows, so your alarms are ready without opening it.">
+        <Switch checked={!!sum.autostart} onChange={(v) => void sum.setAutostart(v)} label="Start Noir with Windows" />
+      </SettingRow>
+    ),
     updates: <UpdatesSettings onAutoChange={sum.setAutoCheck} />,
     about: (
       <SettingBlock id="about">
@@ -208,7 +215,7 @@ const OPEN_KEY = "settings.openSections";
 
 const ICONS: Record<SectionId, LucideIcon> = {
   appearance: Palette, motion: Wind, editor: Type, "ui-sounds": Volume2,
-  focus: Timer, sounds: Bell, blocklist: ShieldBan, accounts: Link2, updates: RefreshCw, about: Info,
+  focus: Timer, sounds: Bell, blocklist: ShieldBan, accounts: Link2, startup: Power, updates: RefreshCw, about: Info,
 };
 
 /** One-line "current state" summaries for each collapsed section header. */
@@ -226,6 +233,7 @@ function useSummaries() {
   const [version, setVersion] = useState("");
   const [autoCheck, setAutoCheck] = useState(true);
   const [blockCount, setBlockCount] = useState<number | null>(null);
+  const [autostart, setAutostart] = useAutostart();
   useEffect(() => {
     getVersion().then(setVersion).catch(() => {});
     getSetting<boolean>(AUTO_CHECK_KEY, true).then(setAutoCheck).catch(() => {});
@@ -248,10 +256,11 @@ function useSummaries() {
       st == null ? null : st.helperInstalled ? "helper ready" : "helper not installed",
     ].filter(Boolean).join(" · ") || "Sites and apps",
     accounts: !cal.loaded ? "" : providers.length ? `${providers.join(" · ")} connected` : "Not connected",
+    startup: autostart === null ? "" : autostart ? "Starts with Windows (in the tray)" : "Starts when you open it",
     updates: [version && `v${version}`, `auto-check ${autoCheck ? "on" : "off"}`].filter(Boolean).join(" · "),
     about: version ? `Noir v${version}` : "Noir",
   };
-  return { ...summaries, version, setAutoCheck, setBlockCount };
+  return { ...summaries, version, setAutoCheck, setBlockCount, autostart, setAutostart };
 }
 
 function AccordionSection({ def, icon: Icon, summary, open, onToggle, children }: {
