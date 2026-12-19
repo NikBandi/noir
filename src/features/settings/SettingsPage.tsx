@@ -15,6 +15,8 @@ import { loadBlocklist, refreshBlockerStatus, useBlockerState } from "../focus/b
 import { AccountsSettings } from "../calendar/sync/AccountsSettings";
 import { useCalendarAccounts } from "../calendar/sync/useSync";
 import { AUTO_CHECK_KEY } from "../updates/updateService";
+import { SidebarModeSetting } from "./SidebarModeSetting";
+import { useSidebarMode } from "../../shell/sidebarMode";
 import { MotionSetting } from "./MotionSetting";
 import { BlocklistSettings } from "./BlocklistSettings";
 import { UpdatesSettings } from "./UpdatesSettings";
@@ -109,7 +111,14 @@ export function SettingsPage() {
   });
 
   const body: Record<SectionId, ReactNode> = {
-    appearance: <ThemeSettings />,
+    appearance: (
+      <>
+        <SettingRow id="sidebar-mode" hint="Auto-hide gives content the full window; move the pointer to the left edge (or press Ctrl+\) to peek.">
+          <SidebarModeSetting />
+        </SettingRow>
+        <ThemeSettings />
+      </>
+    ),
     motion: (
       <SettingRow id="motion-level" hint="Reduced keeps gentle fades; Off makes everything instant."><MotionSetting /></SettingRow>
     ),
@@ -206,6 +215,7 @@ const ICONS: Record<SectionId, LucideIcon> = {
 function useSummaries() {
   const t = useTheme();
   const { level } = useMotionLevel();
+  const sidebarMode = useSidebarMode();
   const caret = useSmoothCaretEnabled();
   const smooth = useCaretSmoothness();
   const sfxOn = useSfxEnabled();
@@ -227,7 +237,7 @@ function useSummaries() {
   const providers = [...new Set(cal.accounts.map((a) => a.provider))].map(cap);
   const st = blocker.status;
   const summaries: Record<SectionId, string> = {
-    appearance: t.active === SYSTEM ? `Follow Windows · ${t.theme.name}` : t.theme.name,
+    appearance: [t.active === SYSTEM ? `Follow Windows · ${t.theme.name}` : t.theme.name, sidebarMode === "hidden" ? "Auto-hide sidebar" : sidebarMode === "icons" ? "Icon sidebar" : null].filter(Boolean).join(" · "),
     motion: cap(level),
     editor: caret ? `Smooth caret · ${cap(smooth)}` : "Smooth caret off",
     "ui-sounds": sfxOn ? `On · ${Math.round(sfxVol * 100)}%` : "Off",

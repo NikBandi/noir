@@ -1,9 +1,10 @@
 import {
-  AlarmClock, CalendarDays, CheckSquare, Eye, EyeOff, GripVertical, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen,
+  AlarmClock, CalendarDays, CheckSquare, Eye, EyeOff, GripVertical, Lock, NotebookPen, PanelLeftClose, PanelLeftDashed, PanelLeftOpen,
   Settings, Sun, Timer,
 } from "lucide-react";
 import { motion, Reorder } from "motion/react";
-import { spring } from "../lib/motion";
+import { fade, spring, useReduceMotion } from "../lib/motion";
+import { nextSidebarMode, setSidebarMode, useSidebarMode, useSidebarModeLoaded, type SidebarMode } from "./sidebarMode";
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
   type ComponentType, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode,
@@ -32,8 +33,16 @@ const DEFAULT_ORDER = ITEMS.map((i) => i.route);
 
 const K_ORDER = "sidebar.order";
 const K_HIDDEN = "sidebar.hidden";
-const K_COLLAPSED = "sidebar.collapsed";
 const RAIL_W = "60px";
+
+/** Auto-hide timings (ms): intent delay before the edge hot-zone opens the peek, grace before it slides away. */
+const OPEN_DELAY = 80;
+const CLOSE_DELAY = 300;
+/** Pointer distance from the left edge (px) at which the edge handle brightens. */
+const APPROACH_PX = 48;
+const PEEK_SPRING = { type: "spring", visualDuration: 0.22, bounce: 0 } as const;
+
+const MODE_LABEL: Record<SidebarMode, string> = { expanded: "Expanded", icons: "Icons", hidden: "Auto-hide" };
 
 const normalizeOrder = (saved: unknown): Route[] => {
   const known = Array.isArray(saved) ? saved.filter((r): r is Route => BY_ROUTE.has(r as Route)) : [];
@@ -76,7 +85,14 @@ export function Sidebar() {
 
   const [order, setOrder] = useState<Route[]>(DEFAULT_ORDER);
   const [hidden, setHidden] = useState<Route[]>([]);
-  const [collapsed, setCollapsed] = useState(false);
+  const mode = useSidebarMode();
+  const modeLoaded = useSidebarModeLoaded();
+  const autoHide = mode === "hidden";
+  const collapsed = mode === "icons";
+  const reduce = useReduceMotion();
+  const [peek, setPeek] = useState(false);
+  const [pinned, setPinned] = useState(false); // opened via Ctrl+\: stays until Esc / Ctrl+\ / navigation
+  const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false); // no width animation until saved state has loaded
   const [showHidden, setShowHidden] = useState(false);
   const [menu, setMenu] = useState<{ route: Route; x: number; y: number } | null>(null);
@@ -87,45 +103,131 @@ export function Sidebar() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getSetting<unknown>(K_ORDER, null), getSetting<unknown>(K_HIDDEN, []), getSetting<boolean>(K_COLLAPSED, false)])
-      .then(([o, h, c]) => {
+    Promise.all([getSetting<unknown>(K_ORDER, null), getSetting<unknown>(K_HIDDEN, [])])
+      .then(([o, h]) => {
         if (cancelled) return;
         setOrder(normalizeOrder(o));
         setHidden(normalizeHidden(h));
-        setCollapsed(c === true);
       })
       .catch((e) => console.error(e))
-      .finally(() => { if (!cancelled) requestAnimationFrame(() => setReady(true)); });
+      .finally(() => { if (!cancelled && modeLoaded) requestAnimationFrame(() => setReady(true)); });
     return () => { cancelled = true; };
-  }, []);
+  }, [modeLoaded]);
 
-  // Other layouts (e.g. centred toasts) read --sidebar-w; keep it truthful while collapsed.
+  // Other layouts (e.g. centred toasts) read --sidebar-w; keep it truthful (the auto-hide overlay takes no width).
   useLayoutEffect(() => {
     const root = document.documentElement.style;
     if (collapsed) root.setProperty("--sidebar-w", RAIL_W);
+    else if (autoHide) root.setProperty("--sidebar-w", "0px");
     else root.removeProperty("--sidebar-w");
-  }, [collapsed]);
+  }, [collapsed, autoHide]);
   useEffect(() => () => { document.documentElement.style.removeProperty("--sidebar-w"); }, []);
 
-  const toggleCollapsed = useCallback(() => {
-    setCollapsed((c) => {
-      persist(K_COLLAPSED, !c);
-      return !c;
-    });
-    setMenu(null);
-  }, []);
+  // ---- auto-hide peek ----
+  const asideRef = useRef<HTMLElement>(null);
+  const hovered = useRef(false);
+  const kbFocus = useRef(false);
+  const openTimer = useRef<number | undefined>(undefined);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const holdRef = useRef({ pinned, menu: !!menu });
+  holdRef.current = { pinned, menu: !!menu };
 
-  // Ctrl+\ toggles the rail.
+  const clearTimers = () => { window.clearTimeout(openTimer.current); window.clearTimeout(closeTimer.current); };
+  /** Hide now, dropping keyboard focus out of the overlay so it can't keep it open. */
+  const hidePeek = useCallback(() => {
+    clearTimers();
+    setPeek(false);
+    setPinned(false);
+    setMenu(null);
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && asideRef.current?.contains(a)) a.blur();
+    kbFocus.current = false;
+  }, []);
+  /** Slide out after the grace delay unless something still holds it open. */
+  const scheduleClose = useCallback(() => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => {
+      const h = holdRef.current;
+      if (h.pinned || h.menu || hovered.current || kbFocus.current || dragging.current) return;
+      setPeek(false);
+    }, CLOSE_DELAY);
+  }, []);
+  useEffect(() => () => clearTimers(), []);
+
+  // Leaving auto-hide resets the peek.
+  useEffect(() => {
+    if (!autoHide) { clearTimers(); setPeek(false); setPinned(false); setNear(false); }
+  }, [autoHide]);
+
+  // A context menu closing (or a pin released) re-evaluates whether the peek should stay.
+  useEffect(() => {
+    if (autoHide && peek && !menu && !pinned) scheduleClose();
+  }, [autoHide, peek, menu, pinned, scheduleClose]);
+
+  // Edge handle brightens as the pointer approaches the left edge.
+  useEffect(() => {
+    if (!autoHide) return;
+    let last = false;
+    const onMove = (e: PointerEvent) => {
+      const n = e.clientX <= APPROACH_PX;
+      if (n !== last) { last = n; setNear(n); }
+    };
+    const onLeave = () => { if (last) { last = false; setNear(false); } };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+    };
+  }, [autoHide]);
+
+  const onZoneEnter = () => {
+    window.clearTimeout(closeTimer.current);
+    window.clearTimeout(openTimer.current);
+    openTimer.current = window.setTimeout(() => setPeek(true), OPEN_DELAY);
+  };
+  const onZoneLeave = () => { window.clearTimeout(openTimer.current); };
+
+  const cycleMode = useCallback(() => {
+    setMenu(null);
+    hidePeek();
+    setSidebarMode(nextSidebarMode(mode));
+  }, [mode, hidePeek]);
+
+  // Ctrl+\ : in auto-hide, toggles a pinned peek (focus moves into it); otherwise toggles expanded <-> icons.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "\\" || e.code === "Backslash")) {
         e.preventDefault();
-        toggleCollapsed();
+        if (mode === "hidden") {
+          if (peek) hidePeek();
+          else {
+            clearTimers();
+            setPinned(true);
+            setPeek(true);
+            requestAnimationFrame(() => {
+              const el = asideRef.current?.querySelector<HTMLElement>('[aria-current="page"]')
+                ?? asideRef.current?.querySelector<HTMLElement>("button");
+              el?.focus({ preventScroll: true });
+            });
+          }
+        } else {
+          setMenu(null);
+          setSidebarMode(mode === "icons" ? "expanded" : "icons");
+        }
+      } else if (e.key === "Escape" && mode === "hidden" && peek && !menu) {
+        hidePeek();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleCollapsed]);
+  }, [mode, peek, menu, hidePeek]);
+
+  /** Navigate; in auto-hide the peek then slides away. */
+  const go = (route: Route) => {
+    nav.go(route);
+    if (autoHide) hidePeek();
+  };
 
   const visible = order.filter((r) => !hidden.includes(r));
 
@@ -193,13 +295,52 @@ export function Sidebar() {
 
   return (
     <WarmTooltipGroup>
-      <aside className={cx(s.sidebar, collapsed && s.collapsed, ready && s.ready)} data-collapsed={collapsed ? "" : undefined}>
+      {autoHide && (
+        <div className={cx(s.edgeZone, (near || peek) && s.edgeNear, peek && s.edgeOpen)}
+          onPointerEnter={onZoneEnter} onPointerLeave={onZoneLeave} aria-hidden>
+          <span className={s.edgeHandle} />
+        </div>
+      )}
+      <motion.aside
+        ref={asideRef}
+        className={cx(s.sidebar, collapsed && s.collapsed, ready && !autoHide && s.ready, autoHide && s.overlay, autoHide && peek && s.overlayOpen)}
+        data-collapsed={collapsed ? "" : undefined}
+        data-mode={mode}
+        initial={false}
+        animate={!autoHide ? { x: 0, opacity: 1 }
+          : reduce ? { x: 0, opacity: peek ? 1 : 0 }
+          : { x: peek ? 0 : "-100%", opacity: 1 }}
+        transition={!autoHide ? { duration: 0 } : reduce ? fade : PEEK_SPRING}
+        aria-hidden={autoHide && !peek ? true : undefined}
+        onPointerEnter={() => {
+          hovered.current = true;
+          if (autoHide) { window.clearTimeout(closeTimer.current); window.clearTimeout(openTimer.current); }
+        }}
+        onPointerLeave={() => { hovered.current = false; if (autoHide && peek) scheduleClose(); }}
+        onFocus={(e) => {
+          if (!autoHide) return;
+          // Only keyboard focus reveals/holds the peek; a mouse click's focus shouldn't keep it open.
+          if ((e.target as HTMLElement).matches(":focus-visible")) {
+            kbFocus.current = true;
+            window.clearTimeout(closeTimer.current);
+            setPeek(true);
+          }
+        }}
+        onBlur={(e) => {
+          if (!autoHide) return;
+          if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+          kbFocus.current = false;
+          if (peek) scheduleClose();
+        }}
+      >
         <div className={s.brandRow}>
           <div className={s.brand}>{collapsed ? "N" : "NOIR"}</div>
-          <Tip on content={collapsed ? "Expand sidebar" : "Collapse sidebar"} shortcut="Ctrl+\">
-            <button type="button" className={s.collapseBtn} onClick={toggleCollapsed}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} aria-keyshortcuts="Control+\">
-              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          <Tip on content={`Sidebar: ${MODE_LABEL[mode]} · click for ${MODE_LABEL[nextSidebarMode(mode)]}`}
+            shortcut={autoHide ? undefined : "Ctrl+\\"}>
+            <button type="button" className={s.collapseBtn} onClick={cycleMode}
+              aria-label={`Sidebar mode: ${MODE_LABEL[mode]}. Switch to ${MODE_LABEL[nextSidebarMode(mode)]}`}
+              aria-keyshortcuts="Control+\">
+              {mode === "expanded" ? <PanelLeftClose size={16} /> : mode === "icons" ? <PanelLeftDashed size={16} /> : <PanelLeftOpen size={16} />}
             </button>
           </Tip>
         </div>
@@ -218,7 +359,10 @@ export function Sidebar() {
                   onDragStart={() => { dragging.current = true; setMenu(null); }}
                   onDragEnd={() => {
                     persist(K_ORDER, orderRef.current);
-                    setTimeout(() => { dragging.current = false; }, 0);
+                    setTimeout(() => {
+                      dragging.current = false;
+                      if (autoHide && !hovered.current) scheduleClose();
+                    }, 0);
                   }}
                   // Keep the dragged row inside the list: dragging past the ends used to overflow .nav and flash a scrollbar.
                   dragConstraints={listRef}
@@ -232,7 +376,7 @@ export function Sidebar() {
                       aria-current={active ? "page" : undefined}
                       aria-label={collapsed ? label : undefined}
                       aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      onClick={() => { if (!dragging.current) nav.go(route); }}
+                      onClick={() => { if (!dragging.current) go(route); }}
                       onContextMenu={(e) => openMenu(route, e)}
                       onKeyDown={(e: ReactKeyboardEvent) => {
                         if (!e.altKey) return;
@@ -295,7 +439,7 @@ export function Sidebar() {
         <Tip on={collapsed} content="Settings">
           <button type="button" className={cx(s.item, nav.route === "settings" && s.active)}
             aria-current={nav.route === "settings" ? "page" : undefined} aria-label={collapsed ? "Settings" : undefined}
-            onClick={() => nav.go("settings")}>
+            onClick={() => go("settings")}>
             {nav.route === "settings" && <ActivePill route={nav.route} />}
             <Settings size={16} />
             <span className={s.label}>Settings</span>
@@ -303,13 +447,13 @@ export function Sidebar() {
         </Tip>
         <Tip on={collapsed} content={lockLabel}>
           <button type="button" className={cx(s.lockIn, inSession && s.lockInSession)} aria-label={collapsed ? lockLabel : undefined}
-            onClick={() => (inSession ? nav.go("focus") : focus.lockIn())}>
+            onClick={() => { if (inSession) go("focus"); else { focus.lockIn(); if (autoHide) hidePeek(); } }}>
             {inSession
               ? <>{!collapsed && <Timer size={16} />}<span className={s.timer}>{fmt(focus.remainingMs)}</span></>
               : collapsed ? <Lock size={16} /> : "Lock in"}
           </button>
         </Tip>
-      </aside>
+      </motion.aside>
 
       {menu && (
         <div className={s.menu} role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>

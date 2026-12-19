@@ -24,7 +24,7 @@ if (existsSync(keyPath)) {
 }
 
 const t0 = Date.now();
-const build = spawnSync("npm", ["run", "tauri", "build"], { cwd: root, env, stdio: "inherit", shell: true });
+const build = spawnSync("npm run tauri build", { cwd: root, env, stdio: "inherit", shell: true });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
 const nsisDir = join(root, "src-tauri", "target", "release", "bundle", "nsis");

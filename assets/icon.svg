@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="224" fill="#000"/>
-  <circle cx="512" cy="512" r="300" fill="none" stroke="#fff" stroke-width="56"/>
-  <path d="M512 212 A300 300 0 0 1 512 812 Z" fill="#fff"/>
+  <!-- No background tile: just the half-black/half-white disc. The black half + white ring keep it
+       readable on both light and dark taskbars. -->
+  <circle cx="512" cy="512" r="470" fill="#000"/>
+  <path d="M512 42 A470 470 0 0 1 512 982 Z" fill="#fff"/>
+  <circle cx="512" cy="512" r="470" fill="none" stroke="#fff" stroke-width="44"/>
 </svg>

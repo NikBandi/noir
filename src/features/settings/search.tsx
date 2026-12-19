@@ -20,7 +20,7 @@ export interface SectionDef { id: SectionId; title: string; keywords: string }
 
 export const SECTION_GROUPS: { title: string; sections: SectionDef[] }[] = [
   { title: "General", sections: [
-    { id: "appearance", title: "Appearance", keywords: "theme look colors" },
+    { id: "appearance", title: "Appearance", keywords: "theme look colors sidebar" },
     { id: "motion", title: "Motion", keywords: "animation" },
     { id: "editor", title: "Editor", keywords: "notes typing" },
     { id: "ui-sounds", title: "UI sounds", keywords: "audio sfx" },
@@ -48,6 +48,7 @@ export const SETTINGS_INDEX = {
   "theme-system": { section: "appearance", label: "Follow Windows", keywords: "system theme light dark auto pair" },
   "themes": { section: "appearance", label: "Theme", keywords: "palette color colour dark light noir monkeytype editor" },
   "custom-themes": { section: "appearance", label: "Custom themes", keywords: "customize edit colors export import code share" },
+  "sidebar-mode": { section: "appearance", label: "Sidebar", keywords: "sidebar navigation nav auto-hide autohide hide collapse icons rail expanded peek edge panel" },
   "motion-level": { section: "motion", label: "Motion", keywords: "animation reduce reduced off instant spring accessibility" },
   "smooth-caret": { section: "editor", label: "Smooth caret", keywords: "cursor text typing glide" },
   "caret-smoothness": { section: "editor", label: "Caret smoothness", keywords: "cursor trail floaty subtle" },

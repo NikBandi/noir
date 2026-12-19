@@ -95,3 +95,22 @@
   .item:active { transform: none; }
   .menu { animation-name: m-fade; }
 }
+
+/* ---- auto-hide: overlay peek + edge hot-zone ---- */
+/* Full-width sidebar floating over content; takes no layout width. Motion (x / opacity) comes from motion/react. */
+.overlay { position: fixed; top: 0; left: 0; bottom: 0; z-index: 60; width: 232px; height: auto; background: var(--bg);
+  border-right: 1px solid var(--line); box-shadow: 10px 0 28px -18px rgb(0 0 0 / 0.35); pointer-events: none; }
+.overlayOpen { pointer-events: auto; }
+/* Invisible strip at the window's left edge; hovering it (after a short intent delay) opens the peek. */
+.edgeZone { position: fixed; top: 0; left: 0; bottom: 0; width: 8px; z-index: 59; }
+.edgeOpen { pointer-events: none; }
+.edgeHandle { position: absolute; left: 0; top: 50%; width: 2px; height: 56px; margin-top: -28px; border-radius: 0 2px 2px 0;
+  background: var(--fg); opacity: 0.08; transition: opacity var(--dur-base) var(--ease-out-strong), height var(--dur-base) var(--ease-out-strong),
+  margin var(--dur-base) var(--ease-out-strong); }
+.edgeNear .edgeHandle { opacity: 0.28; height: 80px; margin-top: -40px; }
+.edgeOpen .edgeHandle { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .edgeHandle { transition: opacity var(--dur-quick); }
+  .edgeNear .edgeHandle { height: 56px; margin-top: -28px; }
+}
