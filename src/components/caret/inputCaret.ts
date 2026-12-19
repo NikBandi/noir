@@ -49,9 +49,13 @@ function measure(el: Field, pos: number): { x: number; y: number; h: number } | 
   const box = el.getBoundingClientRect();
   const fontSize = parseFloat(cs.fontSize);
   const h = Math.min(r.height || fontSize * 1.25, fontSize * 1.4);
-  const x = box.left + el.clientLeft + (r.left - base.left) - el.scrollLeft;
+  // Border widths from computed style, NOT clientLeft/clientTop: Chromium/WebView2 reports an <input>'s
+  // clientLeft as border + padding, which double-counted the padding (caret ~30px right in search fields).
+  const bl = parseFloat(cs.borderLeftWidth) || 0;
+  const bt = parseFloat(cs.borderTopWidth) || 0;
+  const x = box.left + bl + (r.left - base.left) - el.scrollLeft;
   const y = isArea
-    ? box.top + el.clientTop + (r.top - base.top) + (r.height - h) / 2 - el.scrollTop
+    ? box.top + bt + (r.top - base.top) + (r.height - h) / 2 - el.scrollTop
     : box.top + (box.height - h) / 2;
   if (x < box.left - 1 || x > box.right + 1 || y + h < box.top || y > box.bottom) return null;
   return { x: x - 1, y, h };
