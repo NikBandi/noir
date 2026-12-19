@@ -4,7 +4,7 @@
  * The list always ends with an empty row: type + Enter adds and keeps you there for the next one.
  * Hovering (or focusing) a row reveals a To do / In progress / Done cluster; 1 / 2 / 3 or [ / ] on a focused row.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../../lib/motion";
 import { Check, Flag, Trash2 } from "lucide-react";
@@ -59,9 +59,15 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
     inputRef.current?.focus();
   };
 
+  // Rows present when the view opens appear with the page (no per-row entrance or layout glide while the
+  // screen transition runs); only rows added/reordered afterwards animate.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSettled(true), 450); return () => window.clearTimeout(t); }, []);
   const rowMotion = reduce
     ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
-    : { layout: "position" as const, initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, height: 0 } };
+    : settled
+      ? { layout: "position" as const, initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, height: 0 } }
+      : { initial: false as const, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, height: 0 } };
 
   return (
     <div className={s.wrap}>

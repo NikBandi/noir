@@ -1,4 +1,4 @@
-.page { height: 100%; overflow-y: auto; padding: var(--space-6) var(--space-6) var(--space-6); }
+.page { height: 100%; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-6) var(--space-6) var(--space-6); }
 .pageInner { width: 100%; }
 .narrow .pageInner { max-width: 880px; margin: 0 auto; }
 .pageHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }

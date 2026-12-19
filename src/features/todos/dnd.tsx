@@ -198,6 +198,7 @@ export function DropZone({ id, className, children, label }: { id: string; class
 
 // Cards that mount within this window after a board mounts appear without an entrance (first paint, view switch).
 let boardMountedAt = 0;
+const SETTLE_MS = 450;
 export const markBoardMounted = () => { boardMountedAt = Date.now(); };
 
 /**
@@ -209,7 +210,15 @@ export const markBoardMounted = () => { boardMountedAt = Date.now(); };
 export function CardMotion({ id, children }: { id: string; children: ReactNode }) {
   const { active } = useDndContext();
   const reduce = useReduceMotion();
-  const live = !active && !reduce;
+  // Layout animation stays off until the screen transition + first data load have settled; otherwise every
+  // card "corrects" its position while the page fades in (visible jitter on entering Todos).
+  const [settled, setSettled] = useState(() => Date.now() - boardMountedAt > SETTLE_MS);
+  useEffect(() => {
+    if (settled) return;
+    const t = window.setTimeout(() => setSettled(true), Math.max(0, SETTLE_MS - (Date.now() - boardMountedAt)));
+    return () => window.clearTimeout(t);
+  }, [settled]);
+  const live = !active && !reduce && settled;
   const [fresh] = useState(() => !active && Date.now() - boardMountedAt > 600);
   return (
     <motion.div

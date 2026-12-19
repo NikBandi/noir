@@ -35,7 +35,7 @@ function ScreenFor({ route }: { route: ReturnType<typeof useNav>["route"] }) {
 }
 
 /**
- * Screen swap: the new screen rises in (opacity + 6px + 0.995 scale) while the old one fades out on top of
+ * Screen swap: the new screen rises in (opacity + 4px, no scale: scaling makes text/layout shimmer) while the old one fades out on top of
  * nothing — both absolutely stacked, so rapid nav clicks never queue (sync AnimatePresence, interruptible).
  */
 function Screen() {
@@ -55,8 +55,8 @@ function ScreenLayer({ route }: { route: ReturnType<typeof useNav>["route"] }) {
       inert={!present}
       aria-hidden={!present || undefined}
       style={{ position: "absolute", inset: 0, transformOrigin: "50% 0" }}
-      initial={{ opacity: 0, y: 6, scale: 0.995 }}
-      animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring.default, opacity: { duration: dur.base, ease: ease.out } } }}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0, transition: { ...spring.default, opacity: { duration: dur.base, ease: ease.out } } }}
       exit={{ opacity: 0, transition: { duration: dur.quick * 0.8, ease: ease.out } }}
     >
       <ScreenFor route={route} />
