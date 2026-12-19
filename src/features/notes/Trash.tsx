@@ -1,14 +1,12 @@
 /** "Recently deleted": the trash list (pane 2) and a read-only preview of a trashed note (pane 3). */
 import { useEffect, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { TaskList } from "@tiptap/extension-task-list";
-import { TaskItem } from "@tiptap/extension-task-item";
 import { FileText, Folder as FolderIcon, PanelLeftOpen, RotateCcw, Trash2 } from "lucide-react";
 import { Button, IconButton, cx } from "../../components/ui";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
 import { TRASH_DAYS, getNoteAny, type Note, type TrashItem } from "./repo";
 import { relativeDate } from "./text";
+import { richExtensions } from "./formatting";
 import s from "./notes.module.css";
 import e from "./editor.module.css";
 
@@ -73,7 +71,7 @@ export function TrashList({ items, selectedId, onSelect, onRestore, onPurge, onE
   );
 }
 
-const extensions = [StarterKit, TaskList, TaskItem.configure({ nested: true })];
+const extensions = richExtensions();
 
 /** A trashed note, read-only, with a Restore banner. */
 export function TrashPreview({ id, onRestore, onPurge }: { id: string; onRestore: () => void; onPurge: () => void }) {

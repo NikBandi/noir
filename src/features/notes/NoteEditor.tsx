@@ -4,9 +4,6 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { TaskList } from "@tiptap/extension-task-list";
-import { TaskItem } from "@tiptap/extension-task-item";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { Selection } from "@tiptap/pm/state";
 import { BookPlus, EyeOff, SpellCheck2 } from "lucide-react";
@@ -20,6 +17,7 @@ import { SpellMenu, Toolbar } from "./Toolbar";
 import { useSlashMenu } from "./SlashMenu";
 import { useSelectionBubble } from "./SelectionBubble";
 import { MarkdownExtras, TabKeys } from "./extensions";
+import { richExtensions } from "./formatting";
 import { Folding, isFoldOnly, visibleEnd } from "./folding";
 import { useEditorCaret } from "../../components/caret";
 import { MetaRow } from "./MetaRow";
@@ -41,13 +39,7 @@ function parseContent(raw: string): JSONContent | string {
 }
 
 const extensions = [
-  StarterKit.configure({
-    heading: { levels: [1, 2, 3, 4] },
-    // StarterKit v3 bundles Link; configure it here rather than registering it twice.
-    link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: "https" },
-  }),
-  TaskList,
-  TaskItem.configure({ nested: true }),
+  ...richExtensions(),
   MarkdownExtras,
   TabKeys,
   Folding,

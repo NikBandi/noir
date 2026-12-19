@@ -6,9 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 import { posToDOMRect, useEditorState, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
-import { Bold, Code, Heading1, Heading2, Italic, Link2, Quote, Strikethrough } from "lucide-react";
+import { Bold, Code, Heading1, Heading2, Italic, Link2, Quote, Strikethrough, Underline } from "lucide-react";
 import { WarmTooltipGroup } from "../../components/reactbits";
-import { ICON as I, LinkForm, Sep, Tool, formatState } from "./Toolbar";
+import { ColorTools, ICON as I, LinkForm, Sep, Tool, formatState } from "./Toolbar";
 import s from "./editor.module.css";
 
 const GAP = 8;
@@ -104,8 +104,11 @@ export function useSelectionBubble(editor: Editor) {
             <WarmTooltipGroup>
               <Tool side={tip} label="Bold" shortcut="Ctrl+B" active={sel.bold} onClick={() => c().toggleBold().run()}><Bold size={I} /></Tool>
               <Tool side={tip} label="Italic" shortcut="Ctrl+I" active={sel.italic} onClick={() => c().toggleItalic().run()}><Italic size={I} /></Tool>
+              <Tool side={tip} label="Underline" shortcut="Ctrl+U" active={sel.underline} onClick={() => c().toggleUnderline().run()}><Underline size={I} /></Tool>
               <Tool side={tip} label="Strikethrough" shortcut="Ctrl+Shift+S" active={sel.strike} onClick={() => c().toggleStrike().run()}><Strikethrough size={I} /></Tool>
               <Tool side={tip} label="Inline code" shortcut="Ctrl+E" active={sel.code} onClick={() => c().toggleCode().run()}><Code size={I} /></Tool>
+              <Sep />
+              <ColorTools editor={editor} a={sel} side={tip} up={above} />
               <Tool side={tip} label="Link" shortcut="Ctrl+K" active={sel.link} onClick={() => setLinkMode(true)}><Link2 size={I} /></Tool>
               <Sep />
               <Tool side={tip} label="Heading 1" shortcut="Ctrl+Alt+1" active={sel.h1} onClick={() => c().toggleHeading({ level: 1 }).run()}><Heading1 size={I} /></Tool>

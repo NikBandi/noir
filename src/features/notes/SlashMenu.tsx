@@ -2,7 +2,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useEditorState, type ChainedCommands, type Editor } from "@tiptap/react";
-import { Code2, Heading1, Heading2, Heading3, List, ListChecks, ListOrdered, Minus, Pilcrow, Quote } from "lucide-react";
+import {
+  CircleCheck, Code2, Heading1, Heading2, Heading3, Info, List, ListChecks, ListCollapse, ListOrdered, Minus, Pilcrow, Quote,
+  StickyNote, Table, TriangleExclamationPoint,
+} from "lucide-react";
 import { cx } from "../../components/ui";
 import s from "./editor.module.css";
 
@@ -25,6 +28,12 @@ const ITEMS: SlashItem[] = [
   { id: "todo", label: "To-do list", hint: "[]", icon: <ListChecks size={16} />, keywords: "todo task checkbox check list", run: (c) => c.toggleTaskList() },
   { id: "quote", label: "Quote", hint: ">", icon: <Quote size={16} />, keywords: "quote blockquote citation", run: (c) => c.toggleBlockquote() },
   { id: "code", label: "Code block", hint: "```", icon: <Code2 size={16} />, keywords: "code block pre snippet", run: (c) => c.toggleCodeBlock() },
+  { id: "callout", label: "Callout", hint: "> [!note]", icon: <StickyNote size={16} />, keywords: "callout note admonition aside", run: (c) => c.toggleCallout("note") },
+  { id: "info", label: "Info callout", hint: "[!info]", icon: <Info size={16} />, keywords: "callout info tip hint", run: (c) => c.toggleCallout("info") },
+  { id: "warning", label: "Warning callout", hint: "[!warning]", icon: <TriangleExclamationPoint size={16} />, keywords: "callout warning caution danger", run: (c) => c.toggleCallout("warning") },
+  { id: "success", label: "Success callout", hint: "[!success]", icon: <CircleCheck size={16} />, keywords: "callout success done check", run: (c) => c.toggleCallout("success") },
+  { id: "toggle", label: "Toggle block", hint: "", icon: <ListCollapse size={16} />, keywords: "toggle details collapse collapsible fold", run: (c) => c.setDetails() },
+  { id: "table", label: "Table", hint: "3×3", icon: <Table size={16} />, keywords: "table grid rows columns", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: "divider", label: "Divider", hint: "---", icon: <Minus size={16} />, keywords: "divider horizontal rule hr line separator", run: (c) => c.setHorizontalRule() },
 ];
 

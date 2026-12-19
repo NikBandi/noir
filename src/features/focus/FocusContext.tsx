@@ -377,8 +377,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const e = engRef.current;
     endActive(false);
     const c = cfgRef.current;
-    const cycle = e.phase === "long" ? 0 : e.cycle;
-    const next = e.phase === "focus" ? (cycle >= c.longEvery ? "long" : "short") : "focus";
+    // Skipping advances the rhythm exactly like completing does (so the long break is reachable),
+    // but a skipped focus isn't recorded as completed in stats (endActive(false)).
+    const cycle = e.phase === "focus" ? (e.cycle >= c.longEvery ? 0 : e.cycle) + 1 : e.phase === "long" ? 0 : e.cycle;
+    const next = nextPhase(e.phase, cycle, c.longEvery);
     const base = { ...e, cycle, sessionId: null };
     if (e.status !== "idle" && c.autoStart) beginPhase(next, base);
     else commit(idleAt(next, base));
