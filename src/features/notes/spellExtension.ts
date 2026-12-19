@@ -8,12 +8,13 @@
  *
  * Autocorrect: when a word is finished (space or punctuation) it's replaced if it's a curated typo, or if
  * the checker rejects it and the top suggestion is one edit away (words over 3 letters, not capitalised
- * mid-sentence). The fix flashes briefly; Ctrl+Z or Backspace straight after reverts it, and that word is
- * then left alone for the rest of the session.
+ * mid-sentence). The fix is its own undo step and flashes briefly; Ctrl+Z or Backspace straight after
+ * undoes it, and that word is then left alone for the rest of the session.
  */
 import { Extension, type Editor } from "@tiptap/react";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { closeHistory, undo } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { editDistance, matchCase, typoFix } from "./autocorrect";
 import { cachedCheck, checkWords, onSpellChanged, onSpellSettings, spellSettings, suggest } from "./spell";
@@ -221,7 +222,9 @@ function correct(view: EditorView, from: number, to: number, original: string, f
   // (a slow dictionary lookup), Backspace keeps its normal meaning and only Ctrl+Z reverts.
   const caret = tr.selection.empty && tr.selection.head === end + 1 ? end + 1 : -1;
   tr.setMeta(spellKey, { type: "corrected", pendingId, correction: { from, to: end, original, fixed, caret } } satisfies Meta);
-  view.dispatch(tr);
+  // Its own history event: closed before (not merged with the typing) and after (not merged with what follows).
+  view.dispatch(closeHistory(tr));
+  view.dispatch(closeHistory(view.state.tr));
   return true;
 }
 
@@ -233,10 +236,11 @@ function revert(view: EditorView, viaBackspace: boolean): boolean {
   const sel = view.state.selection;
   if (viaBackspace && (!sel.empty || sel.head !== c.caret)) return false;
   if (view.state.doc.textBetween(c.from, c.to) !== c.fixed) return false;
-  reverted.add(c.original.toLowerCase());
-  const tr = view.state.tr.insertText(c.original, c.from, c.to).setMeta(spellKey, { type: "reverted" } satisfies Meta);
-  view.dispatch(tr);
-  return true;
+  // Undo the correction's history event rather than typing the original back in as a new edit
+  // (which a further Ctrl+Z would undo into the correction again).
+  const ok = undo(view.state, (tr) => view.dispatch(tr.setMeta(spellKey, { type: "reverted" } satisfies Meta)));
+  if (ok) reverted.add(c.original.toLowerCase());
+  return ok;
 }
 
 /** Finished word right before `pos` (in the same textblock), if it's eligible for autocorrect. */

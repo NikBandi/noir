@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Chip, cx } from "../../components/ui";
 import { chipStyle, COLOR_NAMES } from "../../lib/palette";
-import { setTodoTags, type Todo } from "./repo";
+import { addTodoTag, setTodoTags, type Todo } from "./repo";
 import { ensureTag, updateTag, type Tag } from "./subjects";
 import type { TaskData } from "./useTaskData";
 import s from "./DetailPanel.module.css";
@@ -37,20 +37,29 @@ export function DetailTags({ task, data }: { task: Todo; data: TaskData }) {
   }, [colorFor]);
 
   const add = (tag: Tag) => {
-    if (!task.tag_ids.includes(tag.id)) void setTodoTags(task.id, [...task.tag_ids, tag.id]);
+    if (!task.tag_ids.includes(tag.id)) void addTodoTag(task.id, tag.id);
     setQuery("");
   };
   const remove = (id: string) => {
     if (colorFor === id) setColorFor(null);
     void setTodoTags(task.id, task.tag_ids.filter((x) => x !== id));
   };
+  const busy = useRef(false);
   const create = async () => {
     const name = query.trim().replace(/^#/, "");
-    if (!name) return;
-    const palette = COLOR_NAMES.filter((c) => c !== "gray");
-    const tag = await ensureTag(name, palette[data.tags.length % palette.length]);
-    add(tag);
-    setColorFor(tag.id);
+    if (!name || busy.current) return;
+    busy.current = true;
+    setQuery("");
+    try {
+      const palette = COLOR_NAMES.filter((c) => c !== "gray");
+      const tag = await ensureTag(name, palette[data.tags.length % palette.length]);
+      await addTodoTag(task.id, tag.id);
+      setColorFor(tag.id);
+    } catch (e) {
+      console.error("Add tag failed", e);
+    } finally {
+      busy.current = false;
+    }
   };
 
   const commit = () => {
@@ -77,6 +86,7 @@ export function DetailTags({ task, data }: { task: Todo; data: TaskData }) {
           onFocus={() => setFocused(true)}
           onBlur={() => window.setTimeout(() => setFocused(false), 120)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter") { e.preventDefault(); commit(); }
             else if (e.key === "ArrowDown" && options) { e.preventDefault(); setHi((h) => (h + 1) % options); }
             else if (e.key === "ArrowUp" && options) { e.preventDefault(); setHi((h) => (h - 1 + options) % options); }

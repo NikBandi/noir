@@ -35,7 +35,9 @@ function measure(el: Field, pos: number): { x: number; y: number; h: number } | 
   const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
   const isArea = el instanceof HTMLTextAreaElement;
   st.whiteSpace = isArea ? "pre-wrap" : "pre";
-  st.width = isArea ? `${el.clientWidth - padX}px` : "auto";
+  // The content-box width for inputs too, so a copied right/center text-align lands the text (and the
+  // marker) where the field draws it; with white-space: pre, overflowing text still starts at the left.
+  st.width = `${Math.max(0, el.clientWidth - padX)}px`;
   st.height = "auto";
   m.textContent = el.value.slice(0, pos);
   const marker = document.createElement("span");
@@ -133,6 +135,12 @@ export function installInputCaret() {
   document.addEventListener("selectionchange", onSelection);
   window.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onScroll);
+  // A field inside an opening popover/dialog is measured mid-animation; measure again once it settles.
+  const onSettle = (e: Event) => {
+    if (field && e.target instanceof Node && e.target.contains(field)) schedule(true);
+  };
+  document.addEventListener("animationend", onSettle, true);
+  document.addEventListener("transitionend", onSettle, true);
   subscribeSmoothCaret(sync);
   sync();
 }

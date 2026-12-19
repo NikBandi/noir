@@ -192,6 +192,24 @@ function stripUndefined<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+/**
+ * Launch cleanup: one-off alarms whose moment passed while Noir wasn't running (so they never rang)
+ * are switched off instead of showing as enabled forever. A small margin leaves alarms that are due
+ * right now to the scheduler.
+ */
+export async function disableMissedOneOffs(from = new Date()): Promise<void> {
+  const cutoff = from.getTime() - 2 * 60_000;
+  const missed = (await listAlarms()).filter(
+    (a) => a.enabled && a.repeatDays.length === 0 && !!a.date && at(parse(a.date, "yyyy-MM-dd", from), a.time).getTime() < cutoff,
+  );
+  if (missed.length === 0) return;
+  const d = await db();
+  const t = now();
+  for (const a of missed) {
+    await d.execute("UPDATE alarms SET enabled = 0, updated_at = $1 WHERE id = $2 AND enabled = 1", [t, a.id]);
+  }
+}
+
 /** Turns an alarm off without touching anything else (used after a one-off alarm rings). */
 export async function disableAlarm(id: string): Promise<void> {
   const d = await db();
@@ -237,7 +255,7 @@ export async function todoTitles(ids: string[]): Promise<Record<string, string>>
   if (ids.length === 0) return {};
   const d = await db();
   const ph = ids.map((_, i) => `$${i + 1}`).join(",");
-  const rows = await d.select<{ id: string; title: string }[]>(`SELECT id, title FROM todos WHERE id IN (${ph})`, ids);
+  const rows = await d.select<{ id: string; title: string }[]>(`SELECT id, title FROM todos WHERE id IN (${ph}) AND deleted_at IS NULL`, ids);
   return Object.fromEntries(rows.map((r) => [r.id, r.title]));
 }
 

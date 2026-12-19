@@ -34,7 +34,7 @@ const EXPIRY_SKEW_MS: i64 = 90_000;
 // ---- errors -----------------------------------------------------------------------------------------
 
 /// Serialized to JS as `{ code, message }`. Codes: invalid_input, cancelled, timeout, denied,
-/// reauth_required, network, keyring, provider, forbidden_host, not_connected, io.
+/// reauth_required, network, server, rate_limited, keyring, provider, forbidden_host, not_connected, io.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct CmdError {
     code: &'static str,
@@ -341,20 +341,35 @@ async fn token_request(provider: Provider, pairs: &[(&str, &str)]) -> Res<TokenR
         .send()
         .await
         .map_err(net_err)?;
-    let status = resp.status();
+    let status = resp.status().as_u16();
     let text = resp.text().await.map_err(net_err)?;
     let parsed: TokenResponse = serde_json::from_str(&text).map_err(|_| {
-        CmdError::new("provider", format!("Unexpected answer from the sign-in server (HTTP {}).", status.as_u16()))
+        // A proxy / outage page instead of JSON: try again later.
+        CmdError::new("server", format!("Unexpected answer from the sign-in server (HTTP {status})."))
     })?;
     if let Some(err) = parsed.error.as_deref() {
         let desc = parsed.error_description.as_deref().unwrap_or("").lines().next().unwrap_or("").to_string();
-        let code = if err == "invalid_grant" || err == "interaction_required" { "reauth_required" } else { "provider" };
+        let code = token_error_code(status, Some(err));
         return Err(CmdError::new(code, if desc.is_empty() { err.to_string() } else { format!("{err}: {desc}") }));
     }
-    if !status.is_success() || parsed.access_token.is_none() {
-        return Err(CmdError::new("provider", format!("The sign-in server answered HTTP {}.", status.as_u16())));
+    if !(200..300).contains(&status) || parsed.access_token.is_none() {
+        return Err(CmdError::new(token_error_code(status, None), format!("The sign-in server answered HTTP {status}.")));
     }
     Ok(parsed)
+}
+
+/// Error code for a failed token request. Transient failures (5xx, `server_error`,
+/// `temporarily_unavailable`, throttling) must stay retryable ("server" / "rate_limited") so the sync
+/// queue keeps pending edits instead of dropping them; only a dead grant asks for a reconnect.
+fn token_error_code(status: u16, error: Option<&str>) -> &'static str {
+    match error {
+        Some("invalid_grant" | "interaction_required") => "reauth_required",
+        Some("server_error" | "temporarily_unavailable") => "server",
+        Some("slow_down") => "rate_limited",
+        _ if status == 429 => "rate_limited",
+        _ if status >= 500 => "server",
+        _ => "provider",
+    }
 }
 
 fn cache_token(account_id: &str, t: &TokenResponse) -> String {
@@ -555,8 +570,18 @@ pub struct ConnectResult {
 
 /// Run the browser sign-in and store the account's refresh token. Google needs a client secret: pass it
 /// once and it is kept in Credential Manager; later calls may omit it.
+///
+/// Every account keeps its own client id + secret (`StoredAccount`), which is all a refresh needs, so
+/// accounts made with Noir's built-in credentials and with the user's own coexist. `persist_secret:
+/// false` (built-in credentials) leaves the provider-wide saved secret (the user's own) untouched.
 #[tauri::command]
-pub async fn oauth_connect(app: AppHandle, provider: String, client_id: String, client_secret: Option<String>) -> Res<ConnectResult> {
+pub async fn oauth_connect(
+    app: AppHandle,
+    provider: String,
+    client_id: String,
+    client_secret: Option<String>,
+    persist_secret: Option<bool>,
+) -> Res<ConnectResult> {
     let provider = Provider::parse(&provider)?;
     let client_id = client_id.trim().to_string();
     if client_id.is_empty() {
@@ -627,7 +652,7 @@ pub async fn oauth_connect(app: AppHandle, provider: String, client_id: String, 
 
     let account_id = uuid::Uuid::new_v4().to_string();
     save_account(&account_id, &StoredAccount { provider, client_id, client_secret, refresh_token })?;
-    if let (Provider::Google, Some(s)) = (provider, typed_secret) {
+    if let (Provider::Google, Some(s), true) = (provider, typed_secret, persist_secret.unwrap_or(true)) {
         secret_put(&client_secret_key(provider), &s)?;
     }
     cache_token(&account_id, &tokens);
@@ -867,6 +892,20 @@ mod tests {
     #[test]
     fn form_encoding() {
         assert_eq!(form_body(&[("a", "b c"), ("x", "1/2&3")]), "a=b+c&x=1%2F2%263");
+    }
+
+    #[test]
+    fn token_errors_keep_transient_failures_retryable() {
+        assert_eq!(token_error_code(400, Some("invalid_grant")), "reauth_required");
+        assert_eq!(token_error_code(400, Some("interaction_required")), "reauth_required");
+        assert_eq!(token_error_code(500, Some("server_error")), "server");
+        assert_eq!(token_error_code(503, Some("temporarily_unavailable")), "server");
+        assert_eq!(token_error_code(400, Some("temporarily_unavailable")), "server");
+        assert_eq!(token_error_code(502, None), "server");
+        assert_eq!(token_error_code(503, Some("weird")), "server");
+        assert_eq!(token_error_code(429, None), "rate_limited");
+        assert_eq!(token_error_code(400, Some("invalid_client")), "provider");
+        assert_eq!(token_error_code(200, None), "provider");
     }
 
     #[test]

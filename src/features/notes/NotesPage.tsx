@@ -20,6 +20,17 @@ import s from "./notes.module.css";
 
 const EMPTY_COUNTS: NoteCounts = { all: 0, pinned: 0, unfiled: 0, bySubject: {} };
 
+/** No body at all: nothing saved yet, or only empty paragraphs (an empty list or a rule still counts as content). */
+function isBlankBody(content: string): boolean {
+  if (!content.trim()) return true;
+  try {
+    const doc = JSON.parse(content) as { type?: string; content?: { type?: string; content?: unknown[] }[] };
+    return doc.type === "doc" && (doc.content ?? []).every((b) => b.type === "paragraph" && !b.content?.length);
+  } catch {
+    return false;
+  }
+}
+
 export function NotesPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [counts, setCounts] = useState<NoteCounts>(EMPTY_COUNTS);
@@ -167,10 +178,26 @@ export function NotesPage() {
     setSetting("notes.treeShowNotes", v).catch(console.error);
   };
 
-  // Ctrl+N anywhere on this screen.
+  // Leaving a note that never got a title or any body text: drop it silently instead of littering the list.
+  const currentId = current?.id ?? null;
+  const currentIdRef = useRef(currentId);
+  currentIdRef.current = currentId;
+  useEffect(() => {
+    if (!currentId) return;
+    return () => {
+      // The editor's unmount flush has already queued its save; repo calls run in order, so this reads after it.
+      (async () => {
+        if (currentIdRef.current === currentId) return; // still open (StrictMode re-run, or leaving the page)
+        const n = await getNote(currentId);
+        if (n && !n.title.trim() && !n.pinned && !n.todo_id && !n.event_id && isBlankBody(n.content)) await deleteNote(currentId);
+      })().catch(console.error);
+    };
+  }, [currentId]);
+
+  // Ctrl+N anywhere on this screen (by physical key, so it works on non-Latin layouts too).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "KeyN") {
         e.preventDefault();
         create().catch(console.error);
       }

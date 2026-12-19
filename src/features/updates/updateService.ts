@@ -34,7 +34,7 @@ export function useUpdateState(): State {
 
 function describe(err: unknown): string {
   const msg = String((err as { message?: string })?.message ?? err);
-  if (/404|not found/i.test(msg)) return "No published release found yet.";
+  if (/404|not found|could not fetch a valid release json/i.test(msg)) return "No published release found yet.";
   if (/network|connect|dns|timed? ?out|offline|error sending request/i.test(msg)) return "Couldn't reach the update server. Check your connection.";
   return msg;
 }
@@ -43,6 +43,7 @@ function describe(err: unknown): string {
 export async function checkForUpdates({ manual }: { manual: boolean }): Promise<void> {
   const busy = state.status.kind;
   if (busy === "checking" || busy === "downloading" || busy === "installing") return;
+  const prev = state.status;
   set({ status: { kind: "checking" } });
   try {
     const update = await check();
@@ -58,7 +59,8 @@ export async function checkForUpdates({ manual }: { manual: boolean }): Promise<
       set({ status: manual ? { kind: "upToDate" } : { kind: "idle" } });
     }
   } catch (err) {
-    set({ status: manual ? { kind: "error", message: describe(err) } : { kind: "idle" } });
+    // A failed background check (offline, server hiccup) must not hide an update found earlier: restore what was shown.
+    set({ status: manual ? { kind: "error", message: describe(err) } : prev });
   }
 }
 

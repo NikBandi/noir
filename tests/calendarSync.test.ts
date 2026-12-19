@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   backoffMs, decodeToken, encodeToken, googleCalendarToRemote, googleInsertBody, googlePatchBody, googleToChange,
   graphCalendarToRemote, graphInsertBody, graphPatchBody, graphToChange, htmlToText, localDateKey, localMidnight,
-  nearestPaletteColor, parseGraphDateTime, type EventFields, type GoogleEventJson, type GraphEventJson,
+  nearestPaletteColor, parseGraphDateTime, remoteCreateId, sameSyncedFields, type EventFields, type GoogleEventJson, type GraphEventJson,
 } from "../src/features/calendar/sync/mapping.ts";
 
 const fieldsOf = (c: ReturnType<typeof googleToChange>) => {
@@ -177,4 +177,37 @@ test("tokens + backoff", () => {
 test("local date helpers", () => {
   assert.equal(localDateKey(localMidnight("2026-07-04")), "2026-07-04");
   assert.ok(Number.isNaN(localMidnight("2026-7-4")));
+});
+
+test("graph all-day at UTC+13/+14 keeps its floating date", () => {
+  const f = fieldsOf(graphToChange({
+    id: "k", isAllDay: true,
+    start: { dateTime: "2026-12-24T00:00:00.0000000", timeZone: "UTC" },
+    end: { dateTime: "2026-12-25T00:00:00.0000000", timeZone: "UTC" },
+  }));
+  assert.equal(localDateKey(f.start_at), "2026-12-24");
+  assert.equal(localDateKey(f.end_at), "2026-12-25");
+});
+
+test("idempotent create ids", () => {
+  const id = "3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f";
+  const g = remoteCreateId(id);
+  assert.equal(g, "3f2a9c1e7b4d4e8a9c0f1a2b3c4d5e6f");
+  assert.match(g, /^[0-9a-v]{5,1024}$/);
+  assert.equal(remoteCreateId(id), g, "deterministic");
+  assert.equal(remoteCreateId(id, g), `${g}r1`);
+  assert.equal(remoteCreateId(id, `${g}r1`), `${g}r2`);
+  assert.equal(remoteCreateId(id, "googleOwnId"), `${g}r1`);
+  assert.match(remoteCreateId("Weird_ID!"), /^[0-9a-v]{5,}$/);
+  const f: EventFields = { title: "T", description: "", location: "", start_at: Date.UTC(2026, 0, 1, 9), end_at: Date.UTC(2026, 0, 1, 10), all_day: false };
+  assert.equal((googleInsertBody(f, "UTC", g) as Record<string, unknown>).id, g);
+  assert.equal((graphInsertBody(f, "UTC", g) as Record<string, unknown>).transactionId, g);
+  assert.equal("id" in googleInsertBody(f, "UTC"), false);
+});
+
+test("sameSyncedFields ignores unsynced differences only", () => {
+  const f: EventFields = { title: "T", description: "d ", location: "L", start_at: 1_000_000, end_at: 2_000_000, all_day: false };
+  assert.ok(sameSyncedFields(f, { ...f, description: "d", start_at: 1_000_400 }));
+  assert.ok(!sameSyncedFields(f, { ...f, title: "U" }));
+  assert.ok(!sameSyncedFields(f, { ...f, end_at: 3_000_000 }));
 });

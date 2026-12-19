@@ -185,8 +185,9 @@ function googleTimes(f: EventFields, tz: string, withNulls: boolean) {
   };
 }
 
-export function googleInsertBody(f: EventFields, tz: string = localTimeZone()): Record<string, unknown> {
-  return { summary: f.title, description: f.description, location: f.location, ...googleTimes(f, tz, false) };
+/** `id` (see `remoteCreateId`) makes the insert idempotent: a retry gets 409 instead of a duplicate. */
+export function googleInsertBody(f: EventFields, tz: string = localTimeZone(), id?: string): Record<string, unknown> {
+  return { ...(id ? { id } : {}), summary: f.title, description: f.description, location: f.location, ...googleTimes(f, tz, false) };
 }
 
 /** Only the fields that differ from the remote copy (null when nothing changed). */
@@ -251,8 +252,15 @@ export function parseGraphDateTime(d: GraphDateJson | undefined): number {
   return Date.parse(`${m[1]}${frac}${m[3] ?? "Z"}`);
 }
 
-/** All-day events are midnight-to-midnight in some zone; round to the nearest date to absorb offsets. */
+/**
+ * All-day events are floating dates: Graph reports them at T00:00, so that date is the answer (rounding
+ * would be a day off at UTC+13/+14). Anything not at midnight was shifted from another zone: round to
+ * the nearest date.
+ */
 const graphAllDayKey = (d: GraphDateJson | undefined) => {
+  const raw = d?.dateTime?.trim() ?? "";
+  const m = /^(\d{4}-\d{2}-\d{2})(?:T00:00(?::00)?(?:\.0+)?)?(Z|[+-]00:?00)?$/.exec(raw);
+  if (m && DATE_KEY.test(m[1])) return m[1];
   const ms = parseGraphDateTime(d);
   return Number.isFinite(ms) ? utcDateKey(ms + DAY_MS / 2) : "";
 };
@@ -311,8 +319,10 @@ function graphTimes(f: EventFields, tz: string) {
   };
 }
 
-export function graphInsertBody(f: EventFields, tz: string = localTimeZone()): Record<string, unknown> {
+/** `transactionId` makes the insert idempotent: Graph answers a retry with the event it already made. */
+export function graphInsertBody(f: EventFields, tz: string = localTimeZone(), transactionId?: string): Record<string, unknown> {
   return {
+    ...(transactionId ? { transactionId } : {}),
     subject: f.title,
     body: { contentType: "text", content: f.description },
     location: { displayName: f.location },
@@ -356,6 +366,35 @@ function sameTimes(a: EventFields, b: EventFields): boolean {
   if (a.all_day) return localDateKey(a.start_at) === localDateKey(b.start_at) && localDateKey(a.end_at) === localDateKey(b.end_at);
   // Providers store whole seconds.
   return Math.floor(a.start_at / 1000) === Math.floor(b.start_at / 1000) && Math.floor(a.end_at / 1000) === Math.floor(b.end_at / 1000);
+}
+
+/**
+ * Whether two copies agree on every field Noir syncs. Used for conflict detection: providers bump the
+ * etag for things Noir doesn't sync (RSVPs, reminders, attendees), which must not discard local edits.
+ */
+export function sameSyncedFields(a: EventFields, b: EventFields): boolean {
+  return a.title === b.title && sameText(a.description, b.description) && a.location === b.location && sameTimes(a, b);
+}
+
+const B32HEX_ID = /^[0-9a-v]{5,1000}$/;
+
+/**
+ * Client-chosen id for creating the remote copy of a Noir event, so a retried create can't make a
+ * duplicate. Google uses it as the event id (base32hex: a-v, 0-9, 5–1024 chars); Graph as the
+ * `transactionId`. A UUID without dashes is valid as is.
+ *
+ * `prevRemoteId` is the remote id the event had before (undo of a delete that reached the provider):
+ * the deleted id can't be reused, so each re-create gets the next `r<n>` suffix, still deterministic
+ * so its own retries stay idempotent.
+ */
+export function remoteCreateId(noirId: string, prevRemoteId?: string | null): string {
+  const compact = noirId.toLowerCase().replace(/-/g, "");
+  const base = B32HEX_ID.test(compact) && compact.length <= 990
+    ? compact
+    : [...new TextEncoder().encode(noirId)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 990).padEnd(5, "0");
+  if (!prevRemoteId) return base;
+  const m = prevRemoteId.startsWith(base) ? /^r(\d+)$/.exec(prevRemoteId.slice(base.length)) : null;
+  return `${base}r${m ? Number(m[1]) + 1 : 1}`;
 }
 
 export function changeToFields(c: RemoteChange): EventFields | null {

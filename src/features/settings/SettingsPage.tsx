@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { ThemeSettings } from "./theme/ThemeSettings";
@@ -83,11 +84,17 @@ export function SettingsPage() {
       <Section title="About">
         <div className={s.about}>
           <span className={s.wordmark}>NOIR</span>
-          <span className={s.version}>Noir v0.1.0</span>
+          <AboutVersion />
         </div>
       </Section>
     </Page>
   );
+}
+
+function AboutVersion() {
+  const [version, setVersion] = useState("");
+  useEffect(() => { getVersion().then(setVersion).catch(() => {}); }, []);
+  return <span className={s.version}>Noir{version ? ` v${version}` : ""}</span>;
 }
 
 /** Wheel of presets by default; "Type" swaps in a number field (1–180). Typed values join the wheel. */

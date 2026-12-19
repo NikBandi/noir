@@ -5,8 +5,10 @@ use std::f32::consts::TAU;
 use std::fs::File;
 use std::io::BufReader;
 use std::num::NonZero;
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::OnceLock;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use rodio::buffer::SamplesBuffer;
@@ -21,63 +23,185 @@ enum AudioCmd {
     Stop,
 }
 
-static AUDIO: OnceLock<Sender<AudioCmd>> = OnceLock::new();
+static AUDIO: Mutex<Option<Sender<AudioCmd>>> = Mutex::new(None);
+/// Set by the output stream's error callback (device unplugged / changed); the sink is reopened.
+static SINK_BROKEN: AtomicBool = AtomicBool::new(false);
 
-fn sender() -> &'static Sender<AudioCmd> {
-    AUDIO.get_or_init(|| {
-        let (tx, rx) = channel();
-        let spawned = std::thread::Builder::new().name("noir-audio".into()).spawn(move || audio_thread(rx));
-        if let Err(e) = spawned {
+fn audio_lock() -> MutexGuard<'static, Option<Sender<AudioCmd>>> {
+    AUDIO.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn spawn_thread() -> Option<Sender<AudioCmd>> {
+    let (tx, rx) = channel();
+    match std::thread::Builder::new().name("noir-audio".into()).spawn(move || audio_thread(rx)) {
+        Ok(_) => Some(tx),
+        Err(e) => {
             eprintln!("[noir] failed to start audio thread: {e}");
+            None
         }
-        tx
-    })
+    }
+}
+
+/// Sends a command to the audio thread, (re)starting it if it isn't running.
+fn send(cmd: AudioCmd) {
+    let mut guard = audio_lock();
+    let cmd = match guard.as_ref() {
+        Some(tx) => match tx.send(cmd) {
+            Ok(()) => return,
+            Err(e) => e.0, // thread is gone: restart it below
+        },
+        None => cmd,
+    };
+    *guard = spawn_thread();
+    if let Some(tx) = guard.as_ref() {
+        let _ = tx.send(cmd);
+    }
 }
 
 /// Start the audio thread eagerly (optional; it is also started lazily on first use).
 pub fn init() {
-    let _ = sender();
+    let mut guard = audio_lock();
+    if guard.is_none() {
+        *guard = spawn_thread();
+    }
 }
 
 pub fn play(source: &str, looped: bool) {
-    let _ = sender().send(AudioCmd::Play { source: source.to_string(), looped });
+    send(AudioCmd::Play { source: source.to_string(), looped });
 }
 
 pub fn stop() {
-    let _ = sender().send(AudioCmd::Stop);
+    send(AudioCmd::Stop);
 }
 
-fn audio_thread(rx: Receiver<AudioCmd>) {
-    let mut sink: Option<MixerDeviceSink> = None;
-    let mut player: Option<Player> = None;
-    while let Ok(cmd) = rx.recv() {
-        if let Some(p) = player.take() {
+fn open_sink() -> Option<MixerDeviceSink> {
+    SINK_BROKEN.store(false, Ordering::SeqCst);
+    let opened = DeviceSinkBuilder::from_default_device()
+        .map(|b| {
+            b.with_error_callback(|e| {
+                eprintln!("[noir] audio stream error: {e}");
+                SINK_BROKEN.store(true, Ordering::SeqCst);
+            })
+        })
+        .and_then(|b| b.open_stream())
+        .or_else(|_| DeviceSinkBuilder::open_default_sink());
+    match opened {
+        Ok(mut s) => {
+            s.log_on_drop(false);
+            Some(s)
+        }
+        Err(e) => {
+            eprintln!("[noir] no audio output device: {e}");
+            None
+        }
+    }
+}
+
+/// State owned by the audio thread. The looping alarm and one-shot sounds (previews, the focus chime)
+/// play on separate players so a chime can mix over a ringing alarm instead of silencing it.
+#[derive(Default)]
+struct Out {
+    sink: Option<MixerDeviceSink>,
+    /// The looping alarm sound and its source (to restart it on a new device).
+    alarm: Option<(Player, String)>,
+    oneshot: Option<Player>,
+}
+
+impl Out {
+    fn stop_all(&mut self) {
+        if let Some((p, _)) = self.alarm.take() {
             p.stop();
         }
-        let AudioCmd::Play { source, looped } = cmd else { continue };
-        if sink.is_none() {
-            match DeviceSinkBuilder::open_default_sink() {
-                Ok(mut s) => {
-                    s.log_on_drop(false);
-                    sink = Some(s);
-                }
-                Err(e) => {
-                    eprintln!("[noir] no audio output device: {e}");
-                    continue;
-                }
-            }
+        if let Some(p) = self.oneshot.take() {
+            p.stop();
         }
-        let Some(s) = sink.as_ref() else { continue };
-        let p = Player::connect_new(s.mixer());
-        match append_source(&p, &source, looped) {
-            Ok(()) => player = Some(p),
-            Err(e) => {
-                eprintln!("[noir] cannot play {source}: {e}; falling back to builtin:noir");
-                let _ = append_source(&p, "builtin:noir", looped);
-                player = Some(p);
+    }
+
+    fn handle(&mut self, cmd: AudioCmd) {
+        match cmd {
+            AudioCmd::Stop => self.stop_all(),
+            AudioCmd::Play { source, looped: true } => {
+                self.stop_all();
+                // A fresh sink for every alarm: follows the current default device after a change/unplug.
+                self.sink = None;
+                self.start_alarm(source);
+            }
+            AudioCmd::Play { source, looped: false } => {
+                if let Some(p) = self.oneshot.take() {
+                    p.stop();
+                }
+                if self.alarm.is_none() {
+                    // Nothing else on the sink: reopen it so the sound follows the current default device.
+                    self.sink = None;
+                }
+                if self.sink.is_none() || SINK_BROKEN.load(Ordering::SeqCst) {
+                    self.sink = open_sink();
+                }
+                let Some(s) = self.sink.as_ref() else { return };
+                let p = Player::connect_new(s.mixer());
+                if let Err(e) = append_source(&p, &source, false) {
+                    eprintln!("[noir] cannot play {source}: {e}; falling back to builtin:noir");
+                    let _ = append_source(&p, "builtin:noir", false);
+                }
+                self.oneshot = Some(p);
             }
         }
     }
+
+    fn start_alarm(&mut self, source: String) {
+        if self.sink.is_none() || SINK_BROKEN.load(Ordering::SeqCst) {
+            self.sink = open_sink();
+        }
+        let Some(s) = self.sink.as_ref() else { return };
+        let p = Player::connect_new(s.mixer());
+        if let Err(e) = append_source(&p, &source, true) {
+            eprintln!("[noir] cannot play {source}: {e}; falling back to builtin:noir");
+            let _ = append_source(&p, "builtin:noir", true);
+        }
+        self.alarm = Some((p, source));
+    }
+
+    /// The output device failed while an alarm was ringing: reopen and restart the alarm.
+    fn recover(&mut self) {
+        if !SINK_BROKEN.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some((p, source)) = self.alarm.take() {
+            p.stop();
+            if let Some(o) = self.oneshot.take() {
+                o.stop();
+            }
+            self.sink = None;
+            self.start_alarm(source);
+        }
+    }
+}
+
+fn audio_thread(rx: Receiver<AudioCmd>) {
+    let mut out = Out::default();
+    loop {
+        match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(cmd) => {
+                // Contain a panic in a decoder so one bad file doesn't kill playback for good.
+                // (Release builds use panic = "abort", where this is moot; errors are returned instead.)
+                if catch_unwind(AssertUnwindSafe(|| out.handle(cmd))).is_err() {
+                    eprintln!("[noir] audio command panicked; resetting output");
+                    out = Out::default();
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if catch_unwind(AssertUnwindSafe(|| out.recover())).is_err() {
+                    out = Out::default();
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
+fn open_decoder(source: &str) -> Result<Decoder<BufReader<File>>, String> {
+    let file = File::open(source).map_err(|e| e.to_string())?;
+    Decoder::try_from(BufReader::new(file)).map_err(|e| e.to_string())
 }
 
 fn append_source(p: &Player, source: &str, looped: bool) -> Result<(), String> {
@@ -90,8 +214,11 @@ fn append_source(p: &Player, source: &str, looped: bool) -> Result<(), String> {
         }
         return Ok(());
     }
-    let file = File::open(source).map_err(|e| e.to_string())?;
-    let dec = Decoder::try_from(BufReader::new(file)).map_err(|e| e.to_string())?;
+    // Probe with a throwaway decoder: a file that decodes to nothing would loop silently (and spin).
+    if open_decoder(source)?.next().is_none() {
+        return Err("the file contains no audio".into());
+    }
+    let dec = open_decoder(source)?;
     if looped {
         // A gentle fade-in so a loud file doesn't jump out at full volume.
         p.append(dec.repeat_infinite().fade_in(Duration::from_millis(1500)));

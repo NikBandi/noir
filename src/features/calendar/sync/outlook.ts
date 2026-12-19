@@ -90,8 +90,8 @@ export const outlook: ProviderAdapter = {
     return raw ? graphToChange(raw) : null;
   },
 
-  async createEvent(acc, cal, fields) {
-    const r = await calApi(acc, "POST", `${GRAPH}/me/calendars/${enc(cal)}/events`, graphInsertBody(fields), TZ);
+  async createEvent(acc, cal, fields, createId) {
+    const r = await calApi(acc, "POST", `${GRAPH}/me/calendars/${enc(cal)}/events`, graphInsertBody(fields, undefined, createId), TZ);
     if (r.status !== 201 && r.status !== 200) throw httpError(r, "Creating the event");
     const j = parseJson<GraphEventJson>(r);
     return { remoteId: j.id, etag: j["@odata.etag"] ?? null, change: graphToChange(j) };

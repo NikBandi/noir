@@ -60,7 +60,13 @@ export type EventPatch = Partial<Pick<CalEvent,
   | "source" | "calendar_id" | "remote_id" | "etag">>;
 
 export type ChangeOrigin = "local" | "sync";
-export interface EventsChange { kind: "create" | "update" | "delete" | "restore"; ids: string[]; origin: ChangeOrigin }
+export interface EventsChange {
+  kind: "create" | "update" | "delete" | "restore";
+  ids: string[];
+  origin: ChangeOrigin;
+  /** Local edits of synced events: the rows as they were just before the change (the sync base). */
+  before?: CalEvent[];
+}
 
 interface EventRow extends Omit<CalEvent, "all_day"> { all_day: number }
 
@@ -197,9 +203,17 @@ export async function createEvent(input: EventInput, origin: ChangeOrigin = "loc
   return ev;
 }
 
+/** The row before a local edit, when it mirrors a provider event (the sync engine needs its base). */
+async function syncedBefore(id: string, origin: ChangeOrigin): Promise<CalEvent[] | undefined> {
+  if (origin !== "local") return undefined;
+  const ev = await getEvent(id).catch(() => null);
+  return ev?.remote_id ? [ev] : undefined;
+}
+
 export async function updateEvent(id: string, patch: EventPatch, origin: ChangeOrigin = "local"): Promise<void> {
   const keys = (Object.keys(patch) as (keyof EventPatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return;
+  const before = await syncedBefore(id, origin);
   const vals: unknown[] = keys.map((k) => {
     const v = patch[k];
     if (k === "all_day") return v ? 1 : 0;
@@ -210,19 +224,21 @@ export async function updateEvent(id: string, patch: EventPatch, origin: ChangeO
   await (await db()).execute(
     `UPDATE events SET ${keys.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = $${vals.length - 1} WHERE id = $${vals.length}`,
     vals);
-  emit({ kind: "update", ids: [id], origin });
+  emit({ kind: "update", ids: [id], origin, before });
 }
 
 /** Soft delete. Undo with `restoreEvent`. */
 export async function deleteEvent(id: string, origin: ChangeOrigin = "local"): Promise<void> {
   const t = now();
+  const before = await syncedBefore(id, origin);
   await (await db()).execute("UPDATE events SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
-  emit({ kind: "delete", ids: [id], origin });
+  emit({ kind: "delete", ids: [id], origin, before });
 }
 
 export async function restoreEvent(id: string, origin: ChangeOrigin = "local"): Promise<void> {
+  const before = await syncedBefore(id, origin);
   await (await db()).execute("UPDATE events SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [now(), id]);
-  emit({ kind: "restore", ids: [id], origin });
+  emit({ kind: "restore", ids: [id], origin, before });
 }
 
 /**

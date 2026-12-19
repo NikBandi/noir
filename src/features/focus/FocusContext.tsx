@@ -8,6 +8,9 @@
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { toast } from "../../app/contextMenu";
 import { useNav } from "../../app/nav";
 import { db, newId } from "../../lib/db";
 import { getSetting, setSetting } from "../../lib/settings";
@@ -102,13 +105,29 @@ async function notify(title: string, body: string) {
   } catch (e) { logErr(e); }
 }
 
-async function finalizeSession(id: string | null, endedAt: number, completed: boolean) {
+/** `activeMs`: time actually spent running (pauses excluded); stats use it instead of ended - started. */
+async function finalizeSession(id: string | null, endedAt: number, completed: boolean, activeMs: number) {
   if (!id) return;
   await (await db()).execute(
-    "UPDATE focus_sessions SET ended_at = $1, completed = $2, updated_at = $3 WHERE id = $4 AND ended_at IS NULL",
-    [endedAt, completed ? 1 : 0, Date.now(), id],
+    "UPDATE focus_sessions SET ended_at = $1, completed = $2, active_ms = $3, updated_at = $4 WHERE id = $5 AND ended_at IS NULL",
+    [endedAt, completed ? 1 : 0, Math.max(0, Math.round(activeMs)), Date.now(), id],
   );
 }
+
+/** Running time so far in the current phase: remaining time only shrinks while running. */
+function activeMsOf(e: Engine, at = Date.now()): number {
+  const remaining = e.status === "running" && e.endsAt != null ? Math.max(0, e.endsAt - at) : e.remainingMs;
+  return Math.max(0, e.plannedMs - remaining);
+}
+
+/**
+ * Minutes focused for a focus_sessions row: completed = planned length; stopped early = active (unpaused) time,
+ * or for rows from before active_ms existed, wall time capped at the planned length.
+ */
+export const FOCUS_MINUTES_SQL = `CASE WHEN completed = 1 THEN planned_min
+  WHEN active_ms IS NOT NULL THEN MIN(planned_min, active_ms / 60000.0)
+  WHEN ended_at IS NOT NULL THEN MIN(planned_min, (ended_at - started_at) / 60000.0)
+  ELSE 0 END`;
 
 /** Phase that follows `phase`. `cycle` is the count *after* the phase ended. */
 function nextPhase(phase: FocusPhase, cycle: number, longEvery: number): FocusPhase {
@@ -156,9 +175,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const rows = await (await db()).select<{ sessions: number | null; minutes: number | null }[]>(
         `SELECT
            SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END) AS sessions,
-           SUM(CASE WHEN completed = 1 THEN planned_min
-                    WHEN ended_at IS NOT NULL THEN MIN(planned_min, (ended_at - started_at) / 60000.0)
-                    ELSE 0 END) AS minutes
+           SUM(${FOCUS_MINUTES_SQL}) AS minutes
          FROM focus_sessions
          WHERE kind = 'focus' AND deleted_at IS NULL AND started_at >= $1`,
         [startOfDayMs()],
@@ -196,7 +213,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const endActive = (completed: boolean, endedAt = Date.now()) => {
     const e = engRef.current;
     if (e.status === "idle") return;
-    finalizeSession(e.sessionId, endedAt, completed).catch(logErr).finally(refreshStats);
+    finalizeSession(e.sessionId, endedAt, completed, completed ? e.plannedMs : activeMsOf(e, endedAt)).catch(logErr).finally(refreshStats);
     if (blockerOn(e)) stopBlocking().catch(logErr);
   };
 
@@ -254,7 +271,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         } else {
           // Ran out while the app was closed: count it as completed, quietly.
           cleanupBlocking().catch(logErr);
-          await finalizeSession(saved.sessionId, saved.endsAt ?? Date.now(), true).catch(logErr);
+          await finalizeSession(saved.sessionId, saved.endsAt ?? Date.now(), true, saved.plannedMs).catch(logErr);
           const cycle = saved.phase === "focus" ? (saved.cycle >= c.longEvery ? 0 : saved.cycle) + 1 : saved.phase === "long" ? 0 : saved.cycle;
           commit(idleAt(nextPhase(saved.phase, cycle, c.longEvery), { ...fresh, cycle, blockerMode: saved.blockerMode }));
         }
@@ -273,7 +290,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const endsAt = engine.endsAt;
     const tick = () => {
       const r = endsAt - Date.now();
-      if (r <= 0) { setLive(0); complete(); } else setLive(r);
+      if (r > 0) { setLive(r); return; }
+      setLive(0);
+      // A stale tick (from before an auto-started next phase committed) must not complete the new phase.
+      if (engRef.current.endsAt === endsAt) complete();
     };
     tick();
     const iv = window.setInterval(tick, 250);
@@ -285,6 +305,32 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", tick);
     };
   }, [engine.status, engine.endsAt]);
+
+  // ---- midnight: today's stats start over ----
+  useEffect(() => {
+    let timer = 0;
+    const arm = () => {
+      const next = new Date();
+      next.setHours(24, 0, 1, 0);
+      timer = window.setTimeout(() => { refreshStats(); arm(); }, next.getTime() - Date.now());
+    };
+    arm();
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // ---- tray Quit: refused during a strict session ----
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listen("quit-requested", () => {
+      const locked = isLocked(engRef.current);
+      invoke("quit_reply", { allow: !locked }).catch(logErr);
+      if (locked) toast("Strict focus is on. Noir can quit when the session ends.", { duration: 6000 });
+    })
+      .then((u) => { if (cancelled) u(); else unlisten = u; })
+      .catch(logErr);
+    return () => { cancelled = true; unlisten?.(); };
+  }, []);
 
   // ---- linked todo title ----
   useEffect(() => {
@@ -314,7 +360,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const resume = () => {
     const e = engRef.current;
     if (e.status !== "paused") return;
-    commit({ ...e, status: "running", endsAt: Date.now() + e.remainingMs });
+    const endsAt = Date.now() + e.remainingMs;
+    // The block expiry follows the new end time.
+    if (blockerOn(e)) startBlocking(e.blockerMode, endsAt).catch(logErr);
+    commit({ ...e, status: "running", endsAt });
   };
 
   const stop = () => {

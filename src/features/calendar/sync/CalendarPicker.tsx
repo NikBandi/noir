@@ -8,12 +8,16 @@ import s from "../Calendar.module.css";
 
 export interface CalendarChoice { id: string; name: string; color: string | null; group: string }
 
-/** Noir first, then each account's writable calendars (primary first). */
+/**
+ * Noir first, then each account's writable, shown calendars (primary first). Hidden calendars are left
+ * out: an event created there would vanish at once. A default that points at one falls back to Noir
+ * (the picker shows the first choice; CalendarPage's `placeFor` does the same).
+ */
 export function calendarChoices(accounts: AccountRow[], calendars: CalendarRow[]): CalendarChoice[] {
   const out: CalendarChoice[] = [{ id: NOIR_CALENDAR, name: "Noir", color: null, group: "" }];
   for (const a of accounts) {
     for (const c of calendars) {
-      if (c.account_id === a.id && c.can_write) out.push({ id: c.id, name: c.name, color: c.color, group: a.email || a.display_name });
+      if (c.account_id === a.id && c.can_write && c.visible) out.push({ id: c.id, name: c.name, color: c.color, group: a.email || a.display_name });
     }
   }
   return out;

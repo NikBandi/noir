@@ -85,10 +85,17 @@ export const google: ProviderAdapter = {
     return raw ? googleToChange(raw) : null;
   },
 
-  async createEvent(acc, cal, fields) {
-    const r = await calApi(acc, "POST", eventsUrl(cal), googleInsertBody(fields));
-    if (r.status !== 200 && r.status !== 201) throw httpError(r, "Creating the event");
-    const j = parseJson<GoogleEventJson>(r);
+  async createEvent(acc, cal, fields, createId) {
+    const r = await calApi(acc, "POST", eventsUrl(cal), googleInsertBody(fields, undefined, createId));
+    let j: GoogleEventJson;
+    if (r.status === 409) {
+      // Already created by an earlier attempt whose answer was lost: adopt it.
+      const existing = await fetchRaw(acc, cal, createId);
+      if (!existing || existing.status === "cancelled") throw httpError(r, "Creating the event");
+      j = existing;
+    } else if (r.status === 200 || r.status === 201) {
+      j = parseJson<GoogleEventJson>(r);
+    } else throw httpError(r, "Creating the event");
     return { remoteId: j.id, etag: j.etag ?? null, change: googleToChange(j) };
   },
 

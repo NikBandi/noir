@@ -20,10 +20,20 @@ const isEditable = (t: EventTarget | null): boolean => {
   return !!host && host.isContentEditable;
 };
 
+/**
+ * Normalised key: a lowercase letter for letter keys, else e.key. A Latin e.key wins (respects AZERTY/Dvorak);
+ * on non-Latin layouts (Cyrillic, Greek, ...) e.key is e.g. "к", so fall back to the physical e.code ("KeyR").
+ */
+function keyOf(e: KeyboardEvent): string {
+  if (/^[a-z]$/i.test(e.key)) return e.key.toLowerCase();
+  if (/^Key[A-Z]$/.test(e.code)) return e.code.slice(3).toLowerCase();
+  return e.key.length === 1 ? e.key.toLowerCase() : e.key;
+}
+
 /** Browser defaults that are never app shortcuts. Blocked in the capture phase. */
 function isHardBlocked(e: KeyboardEvent): boolean {
   const ctrl = e.ctrlKey || e.metaKey;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const k = keyOf(e);
   if (k === "F12" || k === "F5" || k === "F7" || k === "BrowserBack" || k === "BrowserForward" || k === "BrowserRefresh") return true;
   if (ctrl && e.shiftKey && !e.altKey && (k === "i" || k === "j" || k === "c")) return true; // devtools / console / inspect element
   if (ctrl && !e.altKey && k === "r") return true;                                            // reload, hard reload
@@ -36,7 +46,7 @@ function isHardBlocked(e: KeyboardEvent): boolean {
 /** Browser defaults an app handler might claim first. Blocked in the bubble phase if still unhandled. */
 function isSoftBlocked(e: KeyboardEvent): boolean {
   const ctrl = e.ctrlKey || e.metaKey;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const k = keyOf(e);
   if (k === "F3") return true; // find next
   if (!ctrl || e.altKey) return false;
   if (e.shiftKey) return k === "g" || k === "n" || k === "t" || k === "o" || k === "Delete"; // find prev, new window, ...

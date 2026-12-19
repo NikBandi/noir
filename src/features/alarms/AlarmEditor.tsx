@@ -54,7 +54,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
   const [customDays, setCustomDays] = useState<number[]>([]);
   const [sound, setSound] = useState(DEFAULT_SOUND);
   const [snoozeMin, setSnoozeMin] = useState(9);
-  const [sounds, setSounds] = useState<SoundOption[]>([]);
+  const [sounds, setSounds] = useState<SoundOption[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const preview = usePreview();
@@ -86,9 +86,11 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
     [snoozeMin],
   );
 
-  // A sound no longer in the library (e.g. deleted) shows as the default.
-  const soundOptions = sounds.length ? sounds : [];
-  const selected = soundOptions.some((o) => o.source === sound) ? sound : DEFAULT_SOUND;
+  // A sound no longer in the library (e.g. deleted) shows as the default. Until the library has loaded,
+  // keep the alarm's own sound so an early Save doesn't overwrite it.
+  const soundOptions = sounds ?? [];
+  const selected = !sounds || soundOptions.some((o) => o.source === sound) ? sound : DEFAULT_SOUND;
+  const noDays = preset === "custom" && customDays.length === 0;
 
   const choosePreset = (p: Preset) => {
     setPreset(p);
@@ -117,6 +119,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
   };
 
   const save = async () => {
+    if (noDays) return; // custom repeat with no days would silently become a one-off
     const repeatDays = preset === "daily" ? ALL_DAYS : preset === "weekdays" ? WEEKDAYS : preset === "custom" ? customDays : [];
     setSaving(true);
     setError(null);
@@ -152,7 +155,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
           )}
           <span className={s.spacer} />
           <Button variant="ghost" onClick={close}>Cancel</Button>
-          <Button variant="primary" onClick={save} disabled={saving}>Save</Button>
+          <Button variant="primary" onClick={save} disabled={saving || noDays}>Save</Button>
         </div>
       }
     >
@@ -177,6 +180,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
             ))}
           </div>
         )}
+        {noDays && <div className={s.caption} role="status">Pick at least one day, or choose Once.</div>}
       </Field>
 
       <Field label="Sound">

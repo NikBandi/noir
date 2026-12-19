@@ -18,6 +18,7 @@ import { WeekView } from "./views/WeekView";
 import { MinimalView } from "./views/MinimalView";
 import { DetailPanel } from "./DetailPanel";
 import { DoneView } from "./DoneView";
+import { isDragging } from "./dnd";
 import { SubjectManager } from "./SubjectManager";
 import { TagFilterBar } from "./TagFilterBar";
 import { motion } from "motion/react";
@@ -67,6 +68,13 @@ export function TodosPage() {
   const liveTagFilter = useMemo(() => tagFilter.filter((id) => data.tagById[id]), [tagFilter, data.tagById]);
   const activeTagFilter = showTags ? liveTagFilter : [];
 
+  // The open task was deleted (or undo reloaded without it): drop the stale id so it can't reopen later.
+  useEffect(() => {
+    if (!openId || data.loading) return;
+    const exists = data.tasks.some((t) => t.id === openId) || Object.values(data.subtasks).some((l) => l.some((t) => t.id === openId));
+    if (!exists) setOpenId(null);
+  }, [openId, data.tasks, data.subtasks, data.loading]);
+
   const { tasks, recentDone, tagCounts, subjectCounts, activeTotal } = useMemo(() => {
     const cutoff = Date.now() - WEEK_MS;
     const inSubject = (t: Todo) => !subjectFilter || t.subject_id === subjectFilter;
@@ -74,16 +82,18 @@ export function TodosPage() {
     const active = data.tasks.filter((t) => t.stage !== "done");
     const tagCounts: Record<string, number> = {};
     const subjectCounts: Record<string, number> = {};
+    // Tag counts follow the current tab (open tasks on Active, completed ones on Done).
+    const counted = tab === "done" ? data.tasks.filter((t) => t.done) : active;
+    for (const t of counted) if (inSubject(t)) for (const id of t.tag_ids) tagCounts[id] = (tagCounts[id] ?? 0) + 1;
     for (const t of active) {
       if (t.subject_id) subjectCounts[t.subject_id] = (subjectCounts[t.subject_id] ?? 0) + 1;
-      if (inSubject(t)) for (const id of t.tag_ids) tagCounts[id] = (tagCounts[id] ?? 0) + 1;
     }
     return {
       tasks: active.filter((t) => inSubject(t) && inTags(t)),
       recentDone: data.tasks.filter((t) => t.stage === "done" && (t.done_at ?? t.updated_at) >= cutoff && inSubject(t) && inTags(t)),
       tagCounts, subjectCounts, activeTotal: active.length,
     };
-  }, [data.tasks, subjectFilter, activeTagFilter]);
+  }, [data.tasks, subjectFilter, activeTagFilter, tab]);
 
   // Keyboard: 1–4 views, / tag filter, Esc closes the panel.
   const openRef = useRef(openId);
@@ -92,7 +102,10 @@ export function TodosPage() {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape" && openRef.current) { setOpenId(null); return; }
+      if (e.key === "Escape" && openRef.current) {
+        if (isDragging()) return;
+        e.preventDefault(); setOpenId(null); return;
+      }
       const n = Number(e.key);
       // On a focused card, 1–3 set its stage (StageActions); don't switch views from a card at all.
       if (n >= 1 && n <= VIEWS.length && !e.shiftKey && !onTaskCard(e.target)) { e.preventDefault(); setView(VIEWS[n - 1].value); return; }
@@ -149,7 +162,7 @@ export function TodosPage() {
             initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: dur.base, ease: ease.out }}>
             {tab === "active"
               ? <View {...props} />
-              : <DoneView data={data} subjectFilter={subjectFilter} onOpen={setOpenId} />}
+              : <DoneView data={data} subjectFilter={subjectFilter} tagFilter={activeTagFilter} onOpen={setOpenId} />}
           </motion.div>
         </div>
         <DetailPanel taskId={openId} data={data} onClose={() => setOpenId(null)} />

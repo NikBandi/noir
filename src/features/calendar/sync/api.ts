@@ -19,8 +19,13 @@ export class SyncError extends Error {
     super(message);
     this.name = "SyncError";
   }
-  /** Worth retrying later (offline, throttled, provider hiccup). */
-  get transient() { return this.code === "network" || this.code === "rate_limited" || this.code === "server" || this.code === "io"; }
+  /**
+   * Worth retrying later (offline, throttled, provider or sign-in server hiccup, Credential Manager
+   * briefly unavailable). Rust reports token-endpoint 5xx / garbage / server_error as "server".
+   */
+  get transient() {
+    return this.code === "network" || this.code === "rate_limited" || this.code === "server" || this.code === "io" || this.code === "keyring";
+  }
   /** The account must be reconnected before anything else works. */
   get needsReauth() { return this.code === "reauth_required" || this.code === "not_connected"; }
 }
@@ -38,8 +43,12 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   try { return await invoke<T>(cmd, args); } catch (e) { throw toSyncError(e); }
 }
 
-export const oauthConnect = (provider: RemoteProvider, clientId: string, clientSecret?: string) =>
-  call<ConnectResult>("oauth_connect", { provider, clientId, clientSecret: clientSecret || null });
+/**
+ * `persist: false` (Noir's built-in credentials): the client id + secret are stored with the new
+ * account only, never as the provider-wide secret, so a user's own saved credentials survive.
+ */
+export const oauthConnect = (provider: RemoteProvider, clientId: string, clientSecret?: string, persist = true) =>
+  call<ConnectResult>("oauth_connect", { provider, clientId, clientSecret: clientSecret || null, persistSecret: persist });
 export const oauthCancel = () => call<void>("oauth_cancel");
 export const oauthDisconnect = (accountId: string, revoke = true) => call<void>("oauth_disconnect", { accountId, revoke });
 export const oauthAdopt = (from: string, to: string) => call<void>("oauth_adopt", { from, to });

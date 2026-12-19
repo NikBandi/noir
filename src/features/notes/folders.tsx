@@ -8,13 +8,29 @@ export interface FolderNode extends Folder {
   depth: number;
 }
 
-/** Nest folders by parent. Orphans (parent deleted or missing) land at the top level. */
+/**
+ * Nest folders by parent. Orphans (parent deleted or missing) land at the top level, and so does a folder
+ * caught in a parent cycle (otherwise the whole cycle would be unreachable and vanish from the tree).
+ */
 export function buildTree(folders: Folder[]): FolderNode[] {
   const byId = new Map<string, FolderNode>(folders.map((f) => [f.id, { ...f, children: [], depth: 0 }]));
   const roots: FolderNode[] = [];
   for (const n of byId.values()) {
     const parent = n.parent_id ? byId.get(n.parent_id) : undefined;
     (parent ? parent.children : roots).push(n);
+  }
+  const reached = new Set<string>();
+  const reach = (list: FolderNode[]) => {
+    for (const n of list) if (!reached.has(n.id)) { reached.add(n.id); reach(n.children); }
+  };
+  reach(roots);
+  for (const n of byId.values()) {
+    if (reached.has(n.id)) continue;
+    // Cut the link into the cycle and promote this folder; the rest of its cycle now hangs under it.
+    const parent = n.parent_id ? byId.get(n.parent_id) : undefined;
+    if (parent) parent.children = parent.children.filter((c) => c !== n);
+    roots.push(n);
+    reach([n]);
   }
   const sort = (list: FolderNode[], depth: number) => {
     list.sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));

@@ -1,10 +1,10 @@
 /** Month view: 6-week grid that fills the available height, with pills and "+N more". */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { format, isSameDay, isSameMonth } from "date-fns";
+import { addDays, format, isSameDay, isSameMonth } from "date-fns";
 import { cx } from "../../components/ui";
 import { chipStyle } from "../../lib/palette";
 import { toDateKey } from "../../lib/dates";
-import { DAY_MS, fmtTime, isAllDayish, onDay } from "./calUtils";
+import { fmtTime, isAllDayish, onDay } from "./calUtils";
 import { AllDayEventChip, TaskChip, eventColor, type CalViewProps } from "./shared";
 import { eventContextActions } from "./TimeGrid";
 import s from "./Calendar.module.css";
@@ -88,7 +88,7 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
               onDoubleClick={() => {
                 window.clearTimeout(clickTimer.current);
                 onSelect(null);
-                onDraft({ start_at: d.getTime(), end_at: d.getTime() + DAY_MS, all_day: true });
+                onDraft({ start_at: d.getTime(), end_at: addDays(d, 1).getTime(), all_day: true });
               }}>
               <div className={s.monthDate}>
                 <span className={cx(s.monthNum, isToday && s.monthNumToday)}>{d.getDate() === 1 ? format(d, "MMM d") : d.getDate()}</span>

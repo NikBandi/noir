@@ -1,6 +1,6 @@
 /** Day / Week time grid: all-day row, 00–24 grid with 15-minute snapping, drag to create / move / resize. */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { format, isSameDay } from "date-fns";
+import { addDays, format, isSameDay } from "date-fns";
 import { CopyPlus, Link2, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { cx } from "../../components/ui";
@@ -8,7 +8,7 @@ import { chipStyle } from "../../lib/palette";
 import { toDateKey } from "../../lib/dates";
 import { createEvent, deleteEvent, restoreEvent, type CalEvent } from "./events";
 import {
-  DAY_MS, HOUR_H, MIN_MS, SNAP_MIN, atMinutes, fmtHour, fmtRange, fmtTime, isAllDayish, layoutDay, minutesOfDay, onDay, snap,
+  HOUR_H, MIN_MS, SNAP_MIN, atMinutes, fmtHour, fmtRange, fmtTime, isAllDayish, layoutDay, minutesOfDay, onDay, snap,
 } from "./calUtils";
 import { AllDayEventChip, TaskChip, eventColor, type CalViewProps } from "./shared";
 import s from "./Calendar.module.css";
@@ -32,9 +32,13 @@ export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelec
       {
         label: "Duplicate", icon: <CopyPlus />,
         onSelect: async () => {
+          // Same calendar when it can take new events (else Noir). Not linked to the task: that stays one block.
+          const place = p.canEdit(ev) && ev.calendar_id
+            ? { source: ev.source, calendar_id: ev.calendar_id }
+            : { source: "noir" as const, calendar_id: null };
           const copy = await createEvent({
             title: ev.title, start_at: ev.start_at, end_at: ev.end_at, all_day: ev.all_day,
-            description: ev.description, location: ev.location, subject_id: ev.subject_id, todo_id: ev.todo_id,
+            description: ev.description, location: ev.location, subject_id: ev.subject_id, ...place,
           });
           p.onSelect(copy.id);
         },
@@ -215,7 +219,7 @@ export function TimeGrid(props: CalViewProps) {
           return (
             <div key={key} className={cx(s.tgAllDayCell, isSameDay(d, today) && s.todayCol, dropDateKey === key && s.dropTarget)}
               data-cal-date={key}
-              onDoubleClick={(e) => { if (e.target === e.currentTarget) onDraft({ start_at: d.getTime(), end_at: d.getTime() + DAY_MS, all_day: true }); }}
+              onDoubleClick={(e) => { if (e.target === e.currentTarget) onDraft({ start_at: d.getTime(), end_at: addDays(d, 1).getTime(), all_day: true }); }}
               onPointerDown={(e) => { if (e.target === e.currentTarget && e.button === 0) { onSelect(null); } }}>
               {evs.map((ev) => (
                 <span key={ev.id} style={{ display: "contents" }} {...eventContextActions(ev, props)}>

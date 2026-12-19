@@ -60,10 +60,13 @@ export function BlocklistSettings() {
             <>Website blocking is ready. <span className={s.muted}>Noir edits only its own section of the hosts file.</span></>
           ) : (
             <>Websites can't be blocked yet — the blocker helper isn't installed. Apps are still blocked.
-              {!status.helperBundled && <span className={s.muted}> (Not available in this build.)</span>}</>
+              {!status.helperBundled && <span className={s.muted}> (Not available in this build.)</span>}
+              {status.helperBundled && !status.adminCapable && (
+                <span className={s.muted}> Website blocking needs a Windows administrator account.</span>
+              )}</>
           )}
         </div>
-        {status && !status.helperInstalled && status.helperBundled && (
+        {status && !status.helperInstalled && status.helperBundled && status.adminCapable && (
           <Button size="sm" onClick={install} disabled={busy !== null}>{busy === "install" ? "Waiting for approval…" : "Install blocker helper"}</Button>
         )}
         {status?.helperInstalled && (
@@ -81,6 +84,7 @@ export function BlocklistSettings() {
       )}
       {note && <p className={s.note}>{note}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}
+      {!error && blocker.problem && <p className={s.error} role="alert">{blocker.problem}</p>}
 
       <fieldset className={s.lists} disabled={locked} inert={locked}>
         <ListEditor kind="site" title="Websites" placeholder="example.com" items={sites} onError={setError}

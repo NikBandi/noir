@@ -6,18 +6,18 @@
 //!   sound_import(src_path) -> ImportedSound
 //!   event "alarm-fired" with payload AlarmDto
 use std::collections::HashMap;
-use std::path::Path;
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use chrono::{DateTime, Datelike, Local};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::audio;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AlarmDto {
     pub id: String,
@@ -38,20 +38,33 @@ pub struct ImportedSound {
     pub file_path: String,
 }
 
+/// Occurrences missed by up to this much (sleep, a stalled thread) still ring; older ones are dropped
+/// so the machine doesn't start ringing for yesterday's alarm after a long hibernate.
+const GRACE_MIN: i64 = 60;
+/// Largest custom sound accepted by sound_import.
+const MAX_SOUND_BYTES: u64 = 50 * 1024 * 1024;
+
 #[derive(Default)]
 struct Sched {
     alarms: Vec<AlarmDto>,
-    /// One-time re-fires created by snooze, kept in memory only.
-    snoozes: Vec<(DateTime<Local>, AlarmDto)>,
-    /// alarm id -> "YYYY-MM-DD HH:MM" of its last fire, so an alarm never fires twice in a minute.
+    /// One-time re-fires created by snooze. Persisted to `snoozes.json` so they survive a restart.
+    snoozes: Vec<(DateTime<Utc>, AlarmDto)>,
+    /// alarm id -> "YYYY-MM-DD HH:MM" of the occurrence it last fired for, so an occurrence fires once.
     last_fired: HashMap<String, String>,
-    /// Alarm whose sound is currently looping, if any.
+    /// Alarm whose sound is currently looping, if any ("" = a loop started by the frontend).
     ringing: Option<String>,
     /// Last fired copy of each alarm, so a one-off alarm can still be snoozed after the UI disables it.
     fired: HashMap<String, AlarmDto>,
+    /// End of the window already checked; each tick checks (last_tick, now].
+    last_tick: Option<DateTime<Utc>>,
+    /// The frontend has sent the alarm list at least once (until then the window keeps growing).
+    synced: bool,
+    /// Snoozes changed and need saving.
+    snoozes_dirty: bool,
 }
 
 static SCHED: LazyLock<Mutex<Sched>> = LazyLock::new(|| Mutex::new(Sched::default()));
+static SNOOZE_FILE: OnceLock<PathBuf> = OnceLock::new();
 
 fn sched() -> MutexGuard<'static, Sched> {
     SCHED.lock().unwrap_or_else(|e| e.into_inner())
@@ -59,8 +72,53 @@ fn sched() -> MutexGuard<'static, Sched> {
 
 pub const SOUND_EXTS: [&str; 4] = ["mp3", "wav", "ogg", "flac"];
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedSnooze {
+    at_ms: i64,
+    alarm: AlarmDto,
+}
+
+/// Writes the snoozes to disk if they changed. Called with the scheduler lock held (the file is tiny).
+fn persist_snoozes(s: &mut Sched) {
+    if !s.snoozes_dirty {
+        return;
+    }
+    s.snoozes_dirty = false;
+    let Some(path) = SNOOZE_FILE.get() else { return };
+    let saved: Vec<SavedSnooze> =
+        s.snoozes.iter().map(|(at, a)| SavedSnooze { at_ms: at.timestamp_millis(), alarm: a.clone() }).collect();
+    let res = serde_json::to_vec(&saved)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| std::fs::write(path, bytes).map_err(|e| e.to_string()));
+    if let Err(e) = res {
+        eprintln!("[noir] saving snoozes failed: {e}");
+    }
+}
+
+fn load_snoozes(path: &Path) -> Vec<(DateTime<Utc>, AlarmDto)> {
+    let Ok(bytes) = std::fs::read(path) else { return vec![] };
+    let saved: Vec<SavedSnooze> = serde_json::from_slice(&bytes).unwrap_or_default();
+    saved
+        .into_iter()
+        .filter_map(|s| DateTime::<Utc>::from_timestamp_millis(s.at_ms).map(|at| (at, s.alarm)))
+        .collect()
+}
+
 pub fn init(app: &AppHandle) {
     audio::init();
+    {
+        let mut s = sched();
+        // Ticks before the first alarms_sync don't advance past process start, so nothing due while
+        // the UI boots is lost.
+        s.last_tick = Some(Utc::now());
+        if let Ok(dir) = app.path().app_data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join("snoozes.json");
+            s.snoozes = load_snoozes(&path);
+            let _ = SNOOZE_FILE.set(path);
+        }
+    }
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("noir-alarms".into()).spawn(move || loop {
         let due = collect_due(Local::now());
@@ -78,46 +136,115 @@ pub fn init(app: &AppHandle) {
 
 /// Picks every alarm (and snooze) that should ring at `now`, marking them fired.
 fn collect_due(now: DateTime<Local>) -> Vec<AlarmDto> {
-    let hm = now.format("%H:%M").to_string();
-    let today = now.format("%Y-%m-%d").to_string();
-    let minute_key = format!("{today} {hm}");
-    let weekday = now.weekday().num_days_from_sunday() as u8;
-
     let mut s = sched();
-    let mut due = Vec::new();
-
-    let matching: Vec<AlarmDto> = s
-        .alarms
-        .iter()
-        .filter(|a| {
-            a.enabled
-                && a.time == hm
-                && (a.repeat_days.contains(&weekday) || a.date.as_deref() == Some(today.as_str()))
-        })
-        .cloned()
-        .collect();
-    for a in matching {
-        if s.last_fired.get(&a.id) != Some(&minute_key) {
-            s.last_fired.insert(a.id.clone(), minute_key.clone());
-            due.push(a);
-        }
-    }
-
-    let (ready, pending): (Vec<_>, Vec<_>) = std::mem::take(&mut s.snoozes).into_iter().partition(|(at, _)| *at <= now);
-    s.snoozes = pending;
-    for (_, a) in ready {
-        if !due.iter().any(|d| d.id == a.id) {
-            s.last_fired.insert(a.id.clone(), minute_key.clone());
-            due.push(a);
-        }
-    }
-    if let Some(last) = due.last() {
-        s.ringing = Some(last.id.clone());
-    }
-    for a in &due {
-        s.fired.insert(a.id.clone(), a.clone());
-    }
+    let due = s.collect(now);
+    persist_snoozes(&mut s);
     due
+}
+
+fn parse_hm(hm: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(hm, "%H:%M").ok()
+}
+
+/// The instant `time` happens on local `date`. In a fall-back overlap it's the first instance; in a
+/// spring-forward gap it's the first valid minute after the skipped time.
+fn occurrence<Tz: TimeZone>(tz: &Tz, date: NaiveDate, time: NaiveTime) -> Option<DateTime<Utc>> {
+    let mut local = date.and_time(time);
+    for _ in 0..=180 {
+        if let Some(t) = tz.from_local_datetime(&local).earliest() {
+            return Some(t.with_timezone(&Utc));
+        }
+        local += chrono::Duration::minutes(1);
+    }
+    None
+}
+
+impl Sched {
+    /// Collects alarms whose occurrence falls in (last_tick, now] (capped at GRACE_MIN back) plus due snoozes.
+    fn collect<Tz: TimeZone>(&mut self, now: DateTime<Tz>) -> Vec<AlarmDto> {
+        if !self.synced {
+            return vec![];
+        }
+        let tz = now.timezone();
+        let now_utc = now.with_timezone(&Utc);
+        let floor = now_utc - chrono::Duration::minutes(GRACE_MIN);
+        let start = match self.last_tick {
+            Some(t) => t.max(floor).min(now_utc),
+            // First check: just this minute.
+            None => now_utc - chrono::Duration::seconds(now_utc.timestamp() % 60) - chrono::Duration::milliseconds(1),
+        };
+        self.last_tick = Some(now_utc);
+
+        let mut due: Vec<AlarmDto> = Vec::new();
+        let last_day = now.date_naive();
+        for a in self.alarms.iter().filter(|a| a.enabled) {
+            let Some(time) = parse_hm(&a.time) else { continue };
+            let mut day = start.with_timezone(&tz).date_naive();
+            while day <= last_day {
+                let day_key = day.format("%Y-%m-%d").to_string();
+                let weekday = day.weekday().num_days_from_sunday() as u8;
+                let applies = a.repeat_days.contains(&weekday) || a.date.as_deref() == Some(day_key.as_str());
+                if applies {
+                    if let Some(at) = occurrence(&tz, day, time) {
+                        let key = format!("{day_key} {}", a.time);
+                        if at > start
+                            && at <= now_utc
+                            && self.last_fired.get(&a.id) != Some(&key)
+                            && !due.iter().any(|d| d.id == a.id)
+                        {
+                            self.last_fired.insert(a.id.clone(), key);
+                            due.push(a.clone());
+                        }
+                    }
+                }
+                let Some(next) = day.succ_opt() else { break };
+                day = next;
+            }
+        }
+
+        let (ready, pending): (Vec<_>, Vec<_>) = std::mem::take(&mut self.snoozes).into_iter().partition(|(at, _)| *at <= now_utc);
+        self.snoozes = pending;
+        if !ready.is_empty() {
+            self.snoozes_dirty = true;
+        }
+        for (at, a) in ready {
+            // A snooze that came due long ago (app closed, machine asleep) is dropped, not rung late.
+            if at >= floor && !due.iter().any(|d| d.id == a.id) {
+                due.push(a);
+            }
+        }
+        if let Some(last) = due.last() {
+            self.ringing = Some(last.id.clone());
+        }
+        for a in &due {
+            self.fired.insert(a.id.clone(), a.clone());
+        }
+        due
+    }
+
+    /// Replaces the alarm list. Snoozes of alarms that were disabled, or whose time or sound changed,
+    /// are cancelled. A fired one-off alarm is disabled by the UI right away, so its snooze is kept
+    /// while it's absent from the list.
+    fn sync(&mut self, alarms: Vec<AlarmDto>) {
+        let before = self.snoozes.len();
+        let mut changed = false;
+        self.snoozes.retain_mut(|(_, sn)| match alarms.iter().find(|a| a.id == sn.id) {
+            Some(a) if a.time != sn.time || a.sound != sn.sound => false,
+            Some(a) => {
+                if *a != *sn {
+                    *sn = a.clone();
+                    changed = true;
+                }
+                true
+            }
+            None => sn.repeat_days.is_empty(),
+        });
+        if changed || self.snoozes.len() != before {
+            self.snoozes_dirty = true;
+        }
+        self.alarms = alarms;
+        self.synced = true;
+    }
 }
 
 fn fire(app: &AppHandle, a: AlarmDto) {
@@ -152,7 +279,7 @@ fn display_time(hm: &str) -> String {
 
 /// Stops the looping sound if it belongs to `id` (or was started by the frontend, e.g. for a queued alarm).
 fn stop_if_ringing(s: &mut Sched, id: &str) {
-    if s.ringing.as_deref().is_none_or(|r| r == id) {
+    if s.ringing.as_deref().is_none_or(|r| r.is_empty() || r == id) {
         s.ringing = None;
         audio::stop();
     }
@@ -161,7 +288,8 @@ fn stop_if_ringing(s: &mut Sched, id: &str) {
 #[tauri::command]
 pub fn alarms_sync(alarms: Vec<AlarmDto>) {
     let mut s = sched();
-    s.alarms = alarms;
+    s.sync(alarms);
+    persist_snoozes(&mut s);
 }
 
 #[tauri::command]
@@ -189,20 +317,33 @@ pub fn alarm_snooze(id: String, minutes: u32) {
         },
     };
     s.snoozes.retain(|(_, a)| a.id != id);
-    let at = Local::now() + chrono::Duration::minutes(minutes as i64);
+    let at = Utc::now() + chrono::Duration::minutes(minutes as i64);
     s.snoozes.push((at, dto));
+    s.snoozes_dirty = true;
+    persist_snoozes(&mut s);
 }
 
 #[tauri::command]
 pub fn alarm_dismiss(id: String) {
     let mut s = sched();
     stop_if_ringing(&mut s, &id);
+    let before = s.snoozes.len();
     s.snoozes.retain(|(_, a)| a.id != id);
+    if s.snoozes.len() != before {
+        s.snoozes_dirty = true;
+        persist_snoozes(&mut s);
+    }
 }
 
 #[tauri::command]
 pub fn sound_play(source: String, looped: bool) {
-    sched().ringing = None;
+    let mut s = sched();
+    if looped {
+        // The frontend loops the next queued alarm after one is dismissed.
+        s.ringing = Some(String::new());
+    }
+    // A one-shot (preview, focus chime) mixes over a ringing alarm instead of replacing it, so the
+    // ringing state is left alone.
     audio::play(&source, looped);
 }
 
@@ -213,8 +354,14 @@ pub fn sound_stop() {
 }
 
 #[tauri::command]
-pub fn sound_import(app: AppHandle, src_path: String) -> Result<ImportedSound, String> {
-    let src = Path::new(&src_path);
+pub async fn sound_import(app: AppHandle, src_path: String) -> Result<ImportedSound, String> {
+    tauri::async_runtime::spawn_blocking(move || import_sound(&app, &src_path))
+        .await
+        .map_err(|e| format!("Couldn't import the sound: {e}"))?
+}
+
+fn import_sound(app: &AppHandle, src_path: &str) -> Result<ImportedSound, String> {
+    let src = Path::new(src_path);
     let ext = src
         .extension()
         .and_then(|e| e.to_str())
@@ -223,8 +370,16 @@ pub fn sound_import(app: AppHandle, src_path: String) -> Result<ImportedSound, S
     if !SOUND_EXTS.contains(&ext.as_str()) {
         return Err(format!("Unsupported sound format .{ext}. Use mp3, wav, ogg or flac."));
     }
-    if !src.is_file() {
+    let meta = std::fs::metadata(src).map_err(|_| "The selected file doesn't exist.".to_string())?;
+    if !meta.is_file() {
         return Err("The selected file doesn't exist.".into());
+    }
+    if meta.len() > MAX_SOUND_BYTES {
+        return Err(format!(
+            "That file is {} MB. Sounds can be at most {} MB.",
+            meta.len().div_ceil(1024 * 1024),
+            MAX_SOUND_BYTES / (1024 * 1024)
+        ));
     }
     let name = src.file_stem().and_then(|s| s.to_str()).unwrap_or("Custom sound").to_string();
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("sounds");
@@ -232,4 +387,196 @@ pub fn sound_import(app: AppHandle, src_path: String) -> Result<ImportedSound, S
     let dest = dir.join(format!("{}.{ext}", uuid::Uuid::new_v4()));
     std::fs::copy(src, &dest).map_err(|e| format!("Couldn't copy the sound: {e}"))?;
     Ok(ImportedSound { name, file_path: dest.to_string_lossy().into_owned() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{FixedOffset, LocalResult, NaiveDateTime};
+
+    /// A US-style zone (UTC-5, UTC-4 in summer) so DST behaviour is testable on any machine.
+    /// 2026: clocks jump 02:00 -> 03:00 on Mar 8 and fall back 02:00 -> 01:00 on Nov 1.
+    #[derive(Clone, Copy, Debug)]
+    struct TestTz;
+
+    fn spring() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 3, 8).unwrap().and_hms_opt(7, 0, 0).unwrap() // UTC
+    }
+    fn fall() -> NaiveDateTime {
+        NaiveDate::from_ymd_opt(2026, 11, 1).unwrap().and_hms_opt(6, 0, 0).unwrap() // UTC
+    }
+    fn off(h: i32) -> FixedOffset {
+        FixedOffset::east_opt(h * 3600).unwrap()
+    }
+
+    impl TimeZone for TestTz {
+        type Offset = FixedOffset;
+        fn from_offset(_: &FixedOffset) -> Self {
+            TestTz
+        }
+        fn offset_from_local_date(&self, _: &NaiveDate) -> LocalResult<FixedOffset> {
+            LocalResult::Single(off(-5))
+        }
+        fn offset_from_local_datetime(&self, local: &NaiveDateTime) -> LocalResult<FixedOffset> {
+            let valid: Vec<FixedOffset> = [off(-4), off(-5)]
+                .into_iter()
+                .filter(|o| self.offset_from_utc_datetime(&(*local - *o)) == *o)
+                .collect();
+            match valid.as_slice() {
+                [] => LocalResult::None,
+                [o] => LocalResult::Single(*o),
+                [a, b] => LocalResult::Ambiguous(*a, *b), // -4 first: the earlier instant
+                _ => unreachable!(),
+            }
+        }
+        fn offset_from_utc_date(&self, _: &NaiveDate) -> FixedOffset {
+            off(-5)
+        }
+        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> FixedOffset {
+            if *utc >= spring() && *utc < fall() { off(-4) } else { off(-5) }
+        }
+    }
+
+    fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> DateTime<TestTz> {
+        TestTz.with_ymd_and_hms(y, mo, d, h, mi, s).earliest().unwrap()
+    }
+
+    fn daily(id: &str, time: &str) -> AlarmDto {
+        AlarmDto {
+            id: id.into(),
+            time: time.into(),
+            label: String::new(),
+            repeat_days: (0..7).collect(),
+            date: None,
+            sound: "builtin:noir".into(),
+            snooze_min: 9,
+            enabled: true,
+        }
+    }
+
+    fn sched_with(alarms: Vec<AlarmDto>, last: DateTime<TestTz>) -> Sched {
+        let mut s = Sched::default();
+        s.sync(alarms);
+        s.last_tick = Some(last.with_timezone(&Utc));
+        s
+    }
+
+    fn ids(v: Vec<AlarmDto>) -> Vec<String> {
+        v.into_iter().map(|a| a.id).collect()
+    }
+
+    #[test]
+    fn fires_on_the_minute() {
+        let mut s = sched_with(vec![daily("a", "07:00")], at(2026, 6, 1, 6, 59, 59));
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 7, 0, 0))), ["a"]);
+        assert!(s.collect(at(2026, 6, 1, 7, 0, 1)).is_empty());
+    }
+
+    #[test]
+    fn missed_minute_still_fires() {
+        // The thread stalled from 06:58 to 07:03 (sleep): the 07:00 alarm rings on the next tick.
+        let mut s = sched_with(vec![daily("a", "07:00")], at(2026, 6, 1, 6, 58, 0));
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 7, 3, 12))), ["a"]);
+    }
+
+    #[test]
+    fn grace_cap_drops_stale_alarms() {
+        // Hibernated from 06:00 to 09:30: 07:00 is more than an hour late and is dropped; 09:00 rings.
+        let mut s = sched_with(vec![daily("a", "07:00"), daily("b", "09:00")], at(2026, 6, 1, 6, 0, 0));
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 9, 30, 0))), ["b"]);
+    }
+
+    #[test]
+    fn dedupe_occurrence() {
+        let mut s = sched_with(vec![daily("a", "07:00")], at(2026, 6, 1, 6, 59, 0));
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 7, 0, 5))), ["a"]);
+        // Clock stepped back a little (NTP): the same occurrence doesn't ring again.
+        assert!(s.collect(at(2026, 6, 1, 6, 59, 50)).is_empty());
+        assert!(s.collect(at(2026, 6, 1, 7, 0, 10)).is_empty());
+        // Tomorrow's occurrence does ring.
+        s.last_tick = Some(at(2026, 6, 2, 6, 59, 59).with_timezone(&Utc));
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 7, 0, 0))), ["a"]);
+    }
+
+    #[test]
+    fn across_midnight() {
+        let mut s = sched_with(vec![daily("a", "00:00"), daily("b", "23:59")], at(2026, 6, 1, 23, 58, 30));
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 0, 0, 30))), ["a", "b"]);
+    }
+
+    #[test]
+    fn spring_forward_gap_fires_at_next_valid_minute() {
+        // 02:30 doesn't exist on Mar 8; the alarm rings at 03:00.
+        let mut s = sched_with(vec![daily("a", "02:30")], at(2026, 3, 8, 1, 59, 59));
+        assert!(s.collect(at(2026, 3, 8, 1, 59, 59)).is_empty());
+        assert_eq!(ids(s.collect(at(2026, 3, 8, 3, 0, 0))), ["a"]);
+        assert!(s.collect(at(2026, 3, 8, 3, 1, 0)).is_empty());
+    }
+
+    #[test]
+    fn fall_back_fires_once() {
+        let first = at(2026, 11, 1, 1, 30, 0); // the earlier 01:30 (UTC-4)
+        let mut s = sched_with(vec![daily("a", "01:30")], first - chrono::Duration::seconds(1));
+        assert_eq!(ids(s.collect(first)), ["a"]);
+        // An hour later the wall clock reads 01:30 again (UTC-5): no second ring.
+        let mut t = first;
+        for _ in 0..90 {
+            t = t + chrono::Duration::minutes(1);
+            assert!(s.collect(t).is_empty());
+        }
+    }
+
+    #[test]
+    fn one_off_alarm_only_on_its_date() {
+        let mut a = daily("a", "07:00");
+        a.repeat_days.clear();
+        a.date = Some("2026-06-02".into());
+        let mut s = sched_with(vec![a], at(2026, 6, 1, 6, 59, 0));
+        assert!(s.collect(at(2026, 6, 1, 7, 0, 0)).is_empty());
+        s.last_tick = Some(at(2026, 6, 2, 6, 59, 0).with_timezone(&Utc));
+        assert_eq!(ids(s.collect(at(2026, 6, 2, 7, 0, 0))), ["a"]);
+    }
+
+    #[test]
+    fn nothing_fires_before_first_sync() {
+        let mut s = Sched { last_tick: Some(at(2026, 6, 1, 6, 59, 0).with_timezone(&Utc)), ..Default::default() };
+        s.alarms = vec![daily("a", "07:00")];
+        assert!(s.collect(at(2026, 6, 1, 7, 0, 0)).is_empty());
+        // The window didn't advance, so the alarm rings once the list arrives.
+        s.sync(vec![daily("a", "07:00")]);
+        assert_eq!(ids(s.collect(at(2026, 6, 1, 7, 0, 3))), ["a"]);
+    }
+
+    #[test]
+    fn snoozes_fire_and_stale_ones_drop() {
+        let now = at(2026, 6, 1, 12, 0, 0);
+        let mut s = sched_with(vec![], now - chrono::Duration::seconds(1));
+        s.snoozes.push((now.with_timezone(&Utc), daily("a", "11:51")));
+        s.snoozes.push(((now - chrono::Duration::hours(3)).with_timezone(&Utc), daily("b", "08:00")));
+        assert_eq!(ids(s.collect(now)), ["a"]);
+        assert!(s.snoozes.is_empty());
+    }
+
+    #[test]
+    fn sync_cancels_snoozes_of_disabled_or_changed_alarms() {
+        let later = Utc::now() + chrono::Duration::minutes(9);
+        let mut once = daily("once", "07:00");
+        once.repeat_days.clear();
+        let mut s = Sched::default();
+        s.snoozes = vec![
+            (later, daily("kept", "07:00")),
+            (later, daily("disabled", "07:00")),
+            (later, daily("retimed", "07:00")),
+            (later, daily("resound", "07:00")),
+            (later, once),
+        ];
+        let mut resound = daily("resound", "07:00");
+        resound.sound = "builtin:soft".into();
+        let mut kept = daily("kept", "07:00");
+        kept.label = "renamed".into();
+        s.sync(vec![kept, daily("retimed", "07:05"), resound]);
+        let left: Vec<_> = s.snoozes.iter().map(|(_, a)| (a.id.as_str(), a.label.as_str())).collect();
+        assert_eq!(left, [("kept", "renamed"), ("once", "")]);
+        assert!(s.snoozes_dirty);
+    }
 }

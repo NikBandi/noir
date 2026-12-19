@@ -93,7 +93,8 @@ function ProviderPanel({ provider, accounts, calendars, status }: {
   const connect = async () => {
     setError(null);
     try {
-      if (useBuiltin) { await connectAccount(provider, builtin!.clientId, builtin!.secret); return; }
+      // Built-in credentials stay with the new account only; the user's own saved ones are kept.
+      if (useBuiltin) { await connectAccount(provider, builtin!.clientId, builtin!.secret, { builtin: true }); return; }
       await connectAccount(provider, clientId, provider === "google" ? secret : undefined);
       if (provider === "google" && secret.trim()) { setSecret(""); setSecretSaved(true); }
     } catch (e) {

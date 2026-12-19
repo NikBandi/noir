@@ -23,7 +23,11 @@ export interface ProviderAdapter {
   pullChanges(accountId: string, calendarRemoteId: string, token: StoredToken | null, window: SyncWindow): Promise<PullResult>;
   /** Current remote copy; null if it no longer exists. */
   getEvent(accountId: string, calendarRemoteId: string, remoteId: string): Promise<RemoteChange | null>;
-  createEvent(accountId: string, calendarRemoteId: string, fields: EventFields): Promise<PushResult>;
+  /**
+   * Idempotent with `createId` (see `remoteCreateId`): a retry after a lost response returns the event
+   * the first attempt made instead of creating a second one.
+   */
+  createEvent(accountId: string, calendarRemoteId: string, fields: EventFields, createId: string): Promise<PushResult>;
   /**
    * Send only what changed. Throws SyncError "conflict" when the remote etag differs from `etag`
    * (changed elsewhere) and "gone" when the event was deleted remotely.

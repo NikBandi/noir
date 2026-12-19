@@ -19,7 +19,8 @@ import { toDateKey, todayKey } from "../../../lib/dates";
 import { createTodo, setSortOrders, setTodoDone, updateTodo, type Todo } from "../repo";
 import { TaskCard, taskAriaLabel } from "../TaskCard";
 import { handleStageKey } from "../StageActions";
-import { CardMotion, markBoardMounted } from "../dnd";
+import { CardMotion, markBoardMounted, setDragging, sortOrderWrites } from "../dnd";
+import { toast } from "../../../app/contextMenu";
 import type { ViewProps } from "./types";
 import s from "./WeekView.module.css";
 
@@ -36,7 +37,8 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
   const [trayOpen, setTrayOpen] = useState(true);
   const [adding, setAdding] = useState<string | null>(null);
 
-  const weekStart = useMemo(() => addWeeks(startOfWeek(new Date(), { weekStartsOn: 1 }), offset), [offset]);
+  // `today` in deps so the week rolls over when the date changes while the view is open.
+  const weekStart = useMemo(() => addWeeks(startOfWeek(new Date(), { weekStartsOn: 1 }), offset), [offset, today]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
   const keys = days.map((d) => toDateKey(d));
   const first = keys[0], last = keys[6];
@@ -82,6 +84,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
+    setDragging(true);
     setActiveId(String(active.id));
     setOverride(derived);
     startContainer.current = findContainer(active.id, derived);
@@ -102,7 +105,7 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
     });
   };
 
-  const finish = () => { setActiveId(null); startContainer.current = null; };
+  const finish = () => { window.setTimeout(() => setDragging(false)); setActiveId(null); startContainer.current = null; };
 
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
     const id = String(active.id);
@@ -122,12 +125,13 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
     const reordered = ids.join() !== (derived[container] ?? []).join();
     if (!moved && !reordered) { setOverride(null); return; }
     try {
-      // Reuse the column's own sort_order values, reassigned in the new order (kept strictly increasing).
-      const pool = ids.map((x) => byId[x]?.sort_order ?? 0).sort((a, b) => a - b);
-      for (let i = 1; i < pool.length; i++) if (pool[i] <= pool[i - 1]) pool[i] = pool[i - 1] + 1;
-      if (ids.length > 1) await setSortOrders(ids.map((x, i) => ({ id: x, sort_order: pool[i] })));
+      // Only the moved card gets a new sort_order (midpoint between its neighbours).
+      await setSortOrders(sortOrderWrites(ids, byId, id));
       if (moved) await updateTodo(id, { due_date: keyOf(container) });
       await data.reload();
+    } catch (e) {
+      console.error("Move failed", e);
+      toast("Couldn't move the task");
     } finally {
       setOverride(null);
     }
@@ -261,10 +265,11 @@ function InlineAdd({ onAdd, onClose }: { onAdd: (title: string) => Promise<unkno
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { if (!draft.trim()) onClose(); }}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") {
           e.preventDefault();
           const title = draft.trim();
-          if (title) { setDraft(""); void onAdd(title); }
+          if (title) { setDraft(""); onAdd(title).catch((err) => { console.error("Create failed", err); toast("Couldn't add the task"); }); }
         } else if (e.key === "Escape") { e.preventDefault(); onClose(); }
       }} />
   );

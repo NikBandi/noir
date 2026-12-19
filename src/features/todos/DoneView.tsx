@@ -8,15 +8,16 @@ import type { TaskData } from "./useTaskData";
 import { dayHeading, TaskMeta } from "./detailBits";
 import s from "./DoneView.module.css";
 
-export interface DoneViewProps { data: TaskData; subjectFilter: string | null; onOpen: (id: string) => void }
+export interface DoneViewProps { data: TaskData; subjectFilter: string | null; tagFilter?: string[]; onOpen: (id: string) => void }
 
-export function DoneView({ data, subjectFilter, onOpen }: DoneViewProps) {
+export function DoneView({ data, subjectFilter, tagFilter, onOpen }: DoneViewProps) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
 
   const groups = useMemo(() => {
     const done = data.tasks
-      .filter((t) => t.done && (!subjectFilter || t.subject_id === subjectFilter) && (!q || t.title.toLowerCase().includes(q)))
+      .filter((t) => t.done && (!subjectFilter || t.subject_id === subjectFilter)
+        && (!tagFilter?.length || t.tag_ids.some((id) => tagFilter.includes(id))) && (!q || t.title.toLowerCase().includes(q)))
       .sort((a, b) => (b.done_at ?? b.updated_at) - (a.done_at ?? a.updated_at));
     const out: { label: string; items: Todo[] }[] = [];
     const nowMs = Date.now();
@@ -27,7 +28,7 @@ export function DoneView({ data, subjectFilter, onOpen }: DoneViewProps) {
       else out.push({ label, items: [t] });
     }
     return out;
-  }, [data.tasks, subjectFilter, q]);
+  }, [data.tasks, subjectFilter, tagFilter, q]);
 
   const total = groups.reduce((n, g) => n + g.items.length, 0);
 
@@ -36,7 +37,7 @@ export function DoneView({ data, subjectFilter, onOpen }: DoneViewProps) {
       <label className={s.search}>
         <Search size={15} className={s.searchIcon} aria-hidden />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search completed tasks" aria-label="Search completed tasks"
-          onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur(); } }} />
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setQuery(""); e.currentTarget.blur(); } }} />
         {total > 0 && <span className={s.total}>{total}</span>}
       </label>
 

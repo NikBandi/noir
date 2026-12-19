@@ -5,6 +5,7 @@ import { db } from "../../lib/db";
 import { startOfDayMs, toDateKey } from "../../lib/dates";
 import { listEvents, onEventsChanged, type CalEvent } from "../calendar/events";
 import { ALARMS_CHANGED, nextAlarm, type Alarm } from "../alarms/api";
+import { FOCUS_MINUTES_SQL } from "../focus/FocusContext";
 
 /** Re-render every `ms`, aligned to the wall clock so a minute display flips on the minute. */
 export function useNow(ms: number): Date {
@@ -49,30 +50,31 @@ export function eventsOnDay(events: CalEvent[], day: Date): CalEvent[] {
 
 export interface DayFocus { key: string; date: Date; minutes: number }
 
-/** Focus minutes per local day for the last 7 days (oldest first, today last). `rev` re-queries. */
-export function useFocusWeek(rev: unknown): DayFocus[] {
+/**
+ * Focus minutes per local day for the last 7 days (oldest first, today last). `rev` re-queries; so does the
+ * date changing (`today`, a "YYYY-MM-DD" key), so the window rolls over at midnight.
+ */
+export function useFocusWeek(rev: unknown, today: string): DayFocus[] {
   const [days, setDays] = useState<DayFocus[]>(() => emptyWeek());
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const week = emptyWeek();
       const from = startOfDayMs(week[0].date);
-      const rows = await (await db()).select<{ started_at: number; ended_at: number | null; planned_min: number; completed: number }[]>(
-        `SELECT started_at, ended_at, planned_min, completed FROM focus_sessions
+      // Same rule as FocusContext's daily stats (pauses excluded).
+      const rows = await (await db()).select<{ started_at: number; minutes: number | null }[]>(
+        `SELECT started_at, ${FOCUS_MINUTES_SQL} AS minutes FROM focus_sessions
          WHERE kind = 'focus' AND deleted_at IS NULL AND started_at >= $1`, [from]);
       const byKey = new Map(week.map((d) => [d.key, d]));
       for (const r of rows) {
-        // Same rule as FocusContext's daily stats: completed = planned length, stopped early = time actually spent.
-        const mins = Number(r.completed) === 1 ? Number(r.planned_min)
-          : r.ended_at != null ? Math.min(Number(r.planned_min), (Number(r.ended_at) - Number(r.started_at)) / 60_000) : 0;
         const d = byKey.get(toDateKey(new Date(Number(r.started_at))));
-        if (d) d.minutes += mins;
+        if (d) d.minutes += Number(r.minutes ?? 0);
       }
       for (const d of week) d.minutes = Math.round(d.minutes);
       if (!cancelled) setDays(week);
     })().catch(console.error);
     return () => { cancelled = true; };
-  }, [rev]);
+  }, [rev, today]);
   return days;
 }
 

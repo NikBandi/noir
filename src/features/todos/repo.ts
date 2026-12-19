@@ -3,6 +3,8 @@
  * so the Todos page and the Today screen stay in sync without sharing state.
  */
 import { bool, db, newId, now } from "../../lib/db";
+import { alarmDismiss } from "../../lib/native";
+import { syncAlarms } from "../alarms/api";
 
 export type Stage = "todo" | "doing" | "done";
 /** 1 = most important, 3 = least. */
@@ -197,6 +199,14 @@ export async function setTodoTags(todoId: string, tagIds: string[]): Promise<voi
   emitTodosChanged();
 }
 
+/** Add one tag to a todo (no-op if it already has it). Safe against rapid repeats. */
+export async function addTodoTag(todoId: string, tagId: string): Promise<void> {
+  const d = await db();
+  await d.execute("INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) VALUES ($1, $2)", [todoId, tagId]);
+  await d.execute("UPDATE todos SET updated_at = $1 WHERE id = $2", [now(), todoId]);
+  emitTodosChanged();
+}
+
 // ---- activity log -----------------------------------------------------------------------------------
 
 /** kind: created | stage | subject | priority | focus | note. detail: new value / free text. */
@@ -227,6 +237,15 @@ export async function deleteTodo(id: string): Promise<string[]> {
   const ids = [id, ...kids.map((k) => k.id)];
   const t = now();
   for (const x of ids) await d.execute("UPDATE todos SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, x]);
+  // Their reminders go too, stamped with the same time so restoreTodos brings back exactly these.
+  const inIds = (from: number) => ids.map((_, i) => `$${i + from}`).join(",");
+  const alarms = await d.select<{ id: string }[]>(
+    `SELECT id FROM alarms WHERE deleted_at IS NULL AND todo_id IN (${inIds(1)})`, ids);
+  if (alarms.length) {
+    await d.execute(`UPDATE alarms SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL AND todo_id IN (${inIds(2)})`, [t, ...ids]);
+    await syncAlarms();
+    for (const a of alarms) await alarmDismiss(a.id).catch(() => {});
+  }
   emitTodosChanged();
   return ids;
 }
@@ -235,6 +254,15 @@ export async function deleteTodo(id: string): Promise<string[]> {
 export async function restoreTodos(ids: string[]): Promise<void> {
   const d = await db();
   const t = now();
-  for (const x of ids) await d.execute("UPDATE todos SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, x]);
+  let alarms = 0;
+  for (const x of ids) {
+    // Restore the reminders deleteTodo removed alongside this todo (same deleted_at stamp).
+    const r = await d.execute(
+      `UPDATE alarms SET deleted_at = NULL, updated_at = $1
+       WHERE todo_id = $2 AND deleted_at IS NOT NULL AND deleted_at = (SELECT deleted_at FROM todos WHERE id = $2)`, [t, x]);
+    alarms += r.rowsAffected;
+    await d.execute("UPDATE todos SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, x]);
+  }
+  if (alarms) await syncAlarms();
   emitTodosChanged();
 }

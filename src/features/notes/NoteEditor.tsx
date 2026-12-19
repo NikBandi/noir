@@ -20,7 +20,7 @@ import { SpellMenu, Toolbar } from "./Toolbar";
 import { useSlashMenu } from "./SlashMenu";
 import { useSelectionBubble } from "./SelectionBubble";
 import { MarkdownExtras, TabKeys } from "./extensions";
-import { Folding } from "./folding";
+import { Folding, isFoldOnly, visibleEnd } from "./folding";
 import { useEditorCaret } from "../../components/caret";
 import { MetaRow } from "./MetaRow";
 import { cx } from "../../components/ui";
@@ -76,6 +76,8 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
   const [title, setTitle] = useState(note.title);
   const [subjectId, setSubjectId] = useState(note.subject_id);
   const [pinned, setPinned] = useState(note.pinned);
+  // The list's pin toggle hands us a fresh `note` with the new value.
+  useEffect(() => { setPinned(note.pinned); }, [note]);
   const [todoId, setTodoId] = useState(note.todo_id);
   const [updatedAt, setUpdatedAt] = useState(note.updated_at);
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -85,31 +87,47 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
   const pending = useRef<NotePatch>({});
   const timer = useRef<number | undefined>(undefined);
   const savedTimer = useRef<number | undefined>(undefined);
+  /** The body changed since the last save; it's serialized lazily in `flush`, not on every keystroke. */
+  const bodyDirty = useRef(false);
+  /** Some unsaved change is a real edit (not just folding), so the save bumps `updated_at`. */
+  const touched = useRef(false);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // ---- autosave ---------------------------------------------------------------------------------------
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
+    const ed = editorRef.current;
+    if (bodyDirty.current && ed) {
+      bodyDirty.current = false;
+      pending.current.content = JSON.stringify(ed.getJSON());
+      pending.current.plain_text = ed.getText({ blockSeparator: "\n" });
+    }
     const patch = pending.current;
+    const touch = touched.current;
     pending.current = {};
+    touched.current = false;
     if (!Object.keys(patch).length) return;
     try {
-      const t = await updateNote(note.id, patch);
+      const t = await updateNote(note.id, patch, { touch });
       if (t) setUpdatedAt(t);
-      setSaveState("saved");
-      window.clearTimeout(savedTimer.current);
-      savedTimer.current = window.setTimeout(() => setSaveState("idle"), 1600);
+      if (touch) {
+        setSaveState("saved");
+        window.clearTimeout(savedTimer.current);
+        savedTimer.current = window.setTimeout(() => setSaveState("idle"), 1600);
+      }
     } catch (err) {
       console.error(err);
       pending.current = { ...patch, ...pending.current };
+      touched.current ||= touch;
       setSaveState("idle");
     }
   }, [note.id]);
 
-  const queue = useCallback((patch: NotePatch) => {
+  const queue = useCallback((patch: NotePatch, touch = true) => {
     Object.assign(pending.current, patch);
-    setSaveState("saving");
+    if (touch) { touched.current = true; setSaveState("saving"); }
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { flush().catch(console.error); }, SAVE_DELAY);
   }, [flush]);
@@ -117,6 +135,7 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
   /** Meta changes save immediately. */
   const saveNow = useCallback((patch: NotePatch) => {
     Object.assign(pending.current, patch);
+    touched.current = true;
     flush().catch(console.error);
   }, [flush]);
 
@@ -147,10 +166,13 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
       attributes: { class: s.prose, spellcheck: "false", "aria-label": "Note body" },
       handleKeyDown: (_view, event) => keyRef.current(event),
     },
-    onUpdate: ({ editor: ed }) => {
-      queueRef.current({ content: JSON.stringify(ed.getJSON()), plain_text: ed.getText({ blockSeparator: "\n" }) });
+    onUpdate: ({ transaction, appendedTransactions }) => {
+      bodyDirty.current = true;
+      // Folding is saved (it's in the doc) but isn't an edit.
+      queueRef.current({}, !isFoldOnly([transaction, ...appendedTransactions]));
     },
   });
+  editorRef.current = editor;
 
   useEditorCaret(editor, "[data-note-scroll]");
 
@@ -223,7 +245,8 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
     return () => ro.disconnect();
   }, [fitTitle]);
 
-  const focusBody = (where: "start" | "end") => editor.commands.focus(where);
+  // "end" is the end of the last visible line, never inside folded content (which would unfold it).
+  const focusBody = (where: "start" | "end") => editor.commands.focus(where === "end" ? visibleEnd(editor.state) : where);
 
   /** Clicks on empty canvas (margins, the space below the text) land the caret like Obsidian does. */
   const onCanvasDown = (e: ReactMouseEvent<HTMLDivElement>) => {

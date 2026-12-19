@@ -17,6 +17,10 @@ export interface BlockerStatus {
   appsActive: string[];
   rejected: string[];
   warning: string | null;
+  /** Persistent hosts-file / helper problem (e.g. damaged markers). */
+  error: string | null;
+  /** False on standard Windows accounts: the helper can't be installed. */
+  adminCapable: boolean;
 }
 
 /** Safety net if Noir dies mid-session: the helper drops expired blocks on its next run (or at logon). */
@@ -75,8 +79,20 @@ export function normalizeApp(raw: string): string | null {
 
 // ---- session state (tiny store so Settings / Focus can show what's active) ----
 
-interface BlockerState { mode: BlockerMode; until: number | null; status: BlockerStatus | null }
-let state: BlockerState = { mode: "off", until: null, status: null };
+interface BlockerState {
+  mode: BlockerMode; until: number | null; status: BlockerStatus | null;
+  /** Latest problem to show (failed call, helper warning or hosts error); null when all is well. */
+  problem: string | null;
+}
+let state: BlockerState = { mode: "off", until: null, status: null, problem: null };
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const problemOf = (s: BlockerStatus) => s.warning ?? s.error ?? null;
+/** Record a status from Rust (and its warning/error) in the store. */
+const setStatus = (s: BlockerStatus) => set({ status: s, problem: problemOf(s) });
+/** Run a blocker call; failures are stored as `problem` and rethrown. */
+async function tracked<T>(p: Promise<T>): Promise<T> {
+  try { return await p; } catch (e) { set({ problem: errText(e) }); throw e; }
+}
 const listeners = new Set<() => void>();
 const set = (patch: Partial<BlockerState>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
@@ -99,31 +115,34 @@ export async function startBlocking(mode: BlockerMode, until?: number | null): P
   if (mode === "off") return stopBlocking();
   const u = until && until > Date.now() ? until : Date.now() + DEFAULT_EXPIRY_MS;
   set({ mode, until: u });
-  set({ status: await apply(u) });
+  setStatus(await tracked(apply(u)));
 }
 
 /** Called when a focus phase ends, is stopped early, or the mode is switched off. Idempotent. */
 export async function stopBlocking(): Promise<void> {
   if (state.mode === "off") return;
+  // Only leave "blocking" mode once the stop actually succeeded; on failure the UI keeps showing the session
+  // as blocking, with the error in `problem`.
+  const s = await tracked(blockerStop());
   set({ mode: "off", until: null });
-  set({ status: await blockerStop() });
+  setStatus(s);
 }
 
 /** Re-apply the current blocklist to a running (non-strict-locked) session after edits. */
 export async function refreshBlocking(): Promise<void> {
   if (state.mode === "off" || !state.until) return;
-  set({ status: await apply(state.until) });
+  setStatus(await tracked(apply(state.until)));
 }
 
 /** Launch-time crash safety: clear any leftover blocks when no session is being resumed. */
 export async function cleanupBlocking(): Promise<void> {
   if (state.mode !== "off") return;
-  set({ status: await blockerStop() });
+  setStatus(await tracked(blockerStop()));
 }
 
 export async function refreshBlockerStatus(): Promise<BlockerStatus> {
-  const s = await blockerStatus();
-  set({ status: s });
+  const s = await tracked(blockerStatus());
+  setStatus(s);
   return s;
 }
 
@@ -132,6 +151,9 @@ export async function testSiteBlocking(): Promise<{ ok: boolean; warning: string
   if (state.mode !== "off") throw new Error("Stop the focus session to run the test.");
   const started = await blockerStart(["example.com"], [], Date.now() + 60_000);
   const stopped = await blockerStop();
-  set({ status: stopped });
-  return { ok: started.sitesActive.includes("example.com") && !stopped.sitesActive.includes("example.com"), warning: started.warning ?? stopped.warning };
+  setStatus(stopped);
+  return {
+    ok: started.sitesActive.includes("example.com") && !stopped.sitesActive.includes("example.com"),
+    warning: started.warning ?? stopped.warning ?? started.error ?? stopped.error,
+  };
 }

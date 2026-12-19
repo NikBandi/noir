@@ -52,10 +52,50 @@ pub fn normalize_domain(raw: &str) -> Option<String> {
     Some(d)
 }
 
-const PROTECTED_SUFFIXES: &[&str] = &[
+/// Denylist of suffixes no request may sinkhole (the domain itself and every subdomain). Any user-level process
+/// can ask the helper to block domains, so this keeps the obvious abuse targets out of reach: OS update and
+/// connectivity checks, Microsoft account / Entra sign-in, certificate revocation (OCSP/CRL) and CA
+/// infrastructure, and the update servers of common antivirus products. It is a denylist, not an allowlist —
+/// it narrows the abuse surface, it cannot enumerate every important domain.
+pub const PROTECTED_SUFFIXES: &[&str] = &[
+    // Windows Update, Defender, connectivity checks
     "microsoft.com", "windowsupdate.com", "windows.com", "windows.net", "msftncsi.com", "msftconnecttest.com",
-    "microsoftonline.com", "digicert.com", "verisign.com", "msocsp.com",
+    "update.microsoft.com", "msocsp.com",
+    // Microsoft account / Entra ID / Office sign-in
+    "live.com", "login.live.com", "microsoftonline.com", "msauth.net", "msftauth.net", "office.com", "office.net",
+    // Certificate authorities, OCSP/CRL
+    "lencr.org", "letsencrypt.org", "pki.goog", "digicert.com", "sectigo.com", "usertrust.com", "comodoca.com",
+    "globalsign.com", "globalsign.net", "entrust.net", "verisign.com", "amazontrust.com", "identrust.com",
+    // Antivirus / EDR update and cloud-lookup endpoints
+    "avast.com", "avg.com", "kaspersky.com", "kaspersky-labs.com", "eset.com", "bitdefender.com", "bitdefender.net",
+    "norton.com", "symantec.com", "symantecliveupdate.com", "mcafee.com", "malwarebytes.com", "sophos.com",
+    "sophosupd.com", "trendmicro.com", "crowdstrike.com", "sentinelone.net", "webroot.com", "f-secure.com",
 ];
+
+/// Longest a single request may keep sites blocked, whatever `expires_at` it asks for.
+pub const MAX_BLOCK_MS: i64 = 4 * 60 * 60 * 1000;
+
+/// When a block request stops applying: its own `expires_at`, capped at `MAX_BLOCK_MS` after the helper first
+/// saw that exact request (`first_seen_ms`, tracked by the helper in its admin-only dir) and never more than
+/// `MAX_BLOCK_MS` past `now_ms`. Re-reading the same request therefore can't extend it.
+pub fn effective_expiry(expires_at: i64, first_seen_ms: i64, now_ms: i64) -> i64 {
+    let first_seen = first_seen_ms.min(now_ms); // a future "first seen" (clock tamper) is not trusted
+    expires_at.min(first_seen.saturating_add(MAX_BLOCK_MS)).min(now_ms.saturating_add(MAX_BLOCK_MS))
+}
+
+/// Whether an opened request file is safe to read: a plain on-disk file (`GetFileType` == FILE_TYPE_DISK),
+/// not a reparse point (symlink/junction/mount point) and not hard-linked elsewhere.
+pub fn request_file_ok(attributes: u32, file_type: u32, links: u32) -> bool {
+    const FILE_TYPE_DISK: u32 = 1;
+    const ATTR_DIRECTORY: u32 = 0x10;
+    const ATTR_REPARSE_POINT: u32 = 0x400;
+    file_type == FILE_TYPE_DISK && attributes & (ATTR_REPARSE_POINT | ATTR_DIRECTORY) == 0 && links == 1
+}
+
+/// Check the hosts file for a marker block Noir can't safely edit (e.g. unbalanced markers).
+pub fn check(contents: &[u8]) -> Result<(), String> {
+    rewrite(contents, &[]).map(|_| ())
+}
 
 /// Validate + dedupe a list. Invalid entries are dropped; returns (valid, rejected).
 pub fn sanitize_domains<S: AsRef<str>>(raw: &[S]) -> (Vec<String>, Vec<String>) {
@@ -196,6 +236,57 @@ mod tests {
         assert!(normalize_domain(&long_label).is_none());
         let long_total = format!("{}.com", vec!["a".repeat(60); 5].join("."));
         assert!(normalize_domain(&long_total).is_none());
+    }
+
+    #[test]
+    fn protected_domains_are_rejected() {
+        for bad in [
+            "login.live.com", "outlook.live.com", "login.microsoftonline.com", "aadcdn.msauth.net", "www.office.com",
+            "r3.o.lencr.org", "ocsp.pki.goog", "ocsp.digicert.com", "crl.sectigo.com", "ocsp.globalsign.com",
+            "ocsp.entrust.net", "update.microsoft.com", "definitionupdates.microsoft.com", "liveupdate.symantecliveupdate.com",
+            "upd.kaspersky.com", "update.eset.com", "msftauth.net", "office.net",
+        ] {
+            assert!(normalize_domain(bad).is_none(), "should reject {bad:?}");
+        }
+        // Lookalikes that merely end with the same letters are not protected.
+        for ok in ["notlive.com", "myoffice.com", "evil-microsoft.com.example", "office.community"] {
+            assert!(normalize_domain(ok).is_some(), "should allow {ok:?}");
+        }
+    }
+
+    #[test]
+    fn expiry_is_capped() {
+        let h = MAX_BLOCK_MS;
+        let now = 1_000_000_000_000;
+        // A short request is honoured as-is.
+        assert_eq!(effective_expiry(now + 60_000, now, now), now + 60_000);
+        // A far-future request is capped at 4 h after it was first seen...
+        assert_eq!(effective_expiry(i64::MAX, now, now), now + h);
+        // ...and re-reading the same request later doesn't extend it.
+        assert_eq!(effective_expiry(i64::MAX, now, now + h), now + h);
+        assert!(effective_expiry(i64::MAX, now, now + h + 1) < now + h + 1);
+        // A forged future first-seen time is clamped to now.
+        assert_eq!(effective_expiry(i64::MAX, now + 10 * h, now), now + h);
+        // Never more than 4 h from now, even with an unknown first-seen time.
+        assert_eq!(effective_expiry(i64::MAX, i64::MAX, now), now + h);
+    }
+
+    #[test]
+    fn request_file_checks() {
+        assert!(request_file_ok(0x20 /* archive */, 1, 1));
+        assert!(request_file_ok(0x80 /* normal */, 1, 1));
+        assert!(!request_file_ok(0x400, 1, 1), "reparse point");
+        assert!(!request_file_ok(0x20 | 0x400, 1, 1), "symlink with other attrs");
+        assert!(!request_file_ok(0x10, 1, 1), "directory");
+        assert!(!request_file_ok(0x20, 3 /* pipe */, 1), "pipe");
+        assert!(!request_file_ok(0x20, 2 /* char device */, 1), "device");
+        assert!(!request_file_ok(0x20, 1, 2), "hard link");
+    }
+
+    #[test]
+    fn check_reports_unbalanced_markers() {
+        assert!(check(b"# >>> noir-blocker\r\n").is_err());
+        assert!(check(b"127.0.0.1 a.test\r\n").is_ok());
     }
 
     #[test]

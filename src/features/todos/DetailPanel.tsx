@@ -11,8 +11,9 @@ import { ColorDot, IconButton, cx } from "../../components/ui";
 import { HoldButton } from "../../components/reactbits";
 import { todayKey } from "../../lib/dates";
 import { useFocus } from "../focus/FocusContext";
-import { alarmsForTodo, deleteAlarm } from "../alarms/api";
-import { deleteTodo, PRIORITIES, STAGES, updateTodo, type Stage, type Todo } from "./repo";
+import { toast } from "../../app/contextMenu";
+import { isDragging } from "./dnd";
+import { deleteTodo, PRIORITIES, restoreTodos, STAGES, updateTodo, type Stage, type Todo } from "./repo";
 import type { TaskData } from "./useTaskData";
 import { shiftKey } from "./due";
 import { PriorityBars } from "./detailBits";
@@ -48,7 +49,8 @@ export function DetailPanel({ taskId, data, onClose }: DetailPanelProps) {
   useEffect(() => {
     if (!task) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || isDragging()) return;
+      if (document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && panelRef.current?.contains(el) && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) { el.blur(); return; }
       onClose();
@@ -114,10 +116,14 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
   const setStage = (st: Stage) => { if (st !== task.stage) void updateTodo(task.id, { stage: st }); };
 
   const onDelete = async () => {
-    const alarms = await alarmsForTodo(task.id).catch(() => []);
-    await Promise.all(alarms.map((a) => deleteAlarm(a.id).catch(() => {})));
-    await deleteTodo(task.id);
-    onClose();
+    try {
+      const ids = await deleteTodo(task.id);
+      onClose();
+      toast(`Deleted “${task.title}”`, { undo: () => void restoreTodos(ids) });
+    } catch (e) {
+      console.error("Delete failed", e);
+      toast("Couldn't delete the task");
+    }
   };
 
   return (

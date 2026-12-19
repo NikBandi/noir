@@ -14,12 +14,14 @@ import { getSetting, setSetting } from "../../lib/settings";
 import { toDateKey } from "../../lib/dates";
 import { listTodos, onTodosChanged, setTodoDone, updateTodo, type Todo } from "../todos/repo";
 import { listSubjects, type Subject } from "../todos/subjects";
-import { createEvent, deleteEvent, listEvents, onEventsChanged, restoreEvent, updateEvent, type CalEvent, type EventInput } from "./events";
+import {
+  createEvent, deleteEvent, getEvent, listEvents, onEventsChanged, restoreEvent, updateEvent, type CalEvent, type EventInput, type EventPatch,
+} from "./events";
 import { HOUR_H, MIN_MS, monthGrid, nextHalfHour, onDay, rangeFor, rangeTitle, snap, step, atMinutes, type CalView } from "./calUtils";
 import { TimeGrid } from "./TimeGrid";
 import { MonthGrid } from "./MonthGrid";
 import { NO_SUBJECT, SidePanel } from "./SidePanel";
-import { EventModal, QuickEditor, type EditTarget } from "./EventEditor";
+import { EventModal, QuickEditor, type EditTarget, type EventSaveHandler } from "./EventEditor";
 import type { CalViewProps, Draft, TaskPreview } from "./shared";
 import { NOIR_CALENDAR, startCalendarSync } from "./sync/engine";
 import { useCalendarAccounts } from "./sync/useSync";
@@ -67,11 +69,14 @@ export function CalendarPage() {
     [cals.calendarById]);
   const canEditRef = useRef(canEdit);
   canEditRef.current = canEdit;
-  /** Where a new event goes: a writable remote calendar, else Noir. */
+  /**
+   * Where a new event goes: a writable, shown remote calendar, else Noir (matches the picker, which
+   * leaves hidden calendars out, so a new event never lands somewhere invisible).
+   */
   const placeFor = (calendarId: string | null | undefined): Pick<EventInput, "source" | "calendar_id"> => {
     const id = calendarId ?? cals.defaultCalendarId;
     const cal = id && id !== NOIR_CALENDAR ? cals.calendarById[id] : undefined;
-    return cal?.can_write ? { source: cal.provider, calendar_id: cal.id } : { source: "noir", calendar_id: null };
+    return cal?.can_write && cal.visible ? { source: cal.provider, calendar_id: cal.id } : { source: "noir", calendar_id: null };
   };
 
   const [taskDrag, setTaskDrag] = useState<TaskDrag | null>(null);
@@ -191,18 +196,30 @@ export function CalendarPage() {
     setSelectedId(ev.id);
   };
 
-  const saveModal: Parameters<typeof EventModal>[0]["onSave"] = async (target, patch) => {
+  const saveModal: EventSaveHandler = async (target, values, changed) => {
     setEditTarget(null);
-    const { calendar_id: calendarId, ...fields } = patch;
     if (target.kind === "new") {
+      const { calendar_id: calendarId, ...fields } = values;
       const ev = await createEvent({ ...fields, todo_id: target.draft.todo_id ?? null, ...placeFor(calendarId) });
       setSelectedId(ev.id);
-    } else {
-      const ev = target.event;
-      if (!canEdit(ev)) { showToast("That calendar is read-only."); return; }
-      setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...fields } : e)));
-      await updateEvent(ev.id, fields);
-      if (ev.todo_id && !isSameDay(patch.start_at, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
+      return;
+    }
+    const ev = target.event;
+    if (!canEdit(ev)) { showToast("That calendar is read-only."); return; }
+    // Write only what the user changed, onto the row as it is now: a sync may have pulled remote
+    // changes to other fields while the editor was open.
+    const patch: EventPatch = { ...changed };
+    if (!Object.keys(patch).length) return;
+    const cur = (await getEvent(ev.id).catch(() => null)) ?? ev;
+    const start = patch.start_at ?? cur.start_at, end = patch.end_at ?? cur.end_at;
+    if (end <= start) {
+      // One edge moved past the other one's new remote value: keep the times the form showed.
+      Object.assign(patch, { start_at: values.start_at, end_at: values.end_at, all_day: values.all_day });
+    }
+    setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...cur, ...patch } : e)));
+    await updateEvent(ev.id, patch);
+    if (ev.todo_id && patch.start_at !== undefined && !isSameDay(patch.start_at, cur.start_at)) {
+      void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
     }
   };
 

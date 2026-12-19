@@ -8,8 +8,10 @@
  * Push  local edits to google/outlook events (origin "local") are queued (settings
  *       `calendar.syncQueue`) and sent in the background: create / patch only the changed fields /
  *       delete, guarded by the etag. Offline or throttled pushes retry with backoff.
- * Conflicts: the provider wins when its copy changed since the last sync (etag mismatch, 412, or an
- *       incoming change for an event with a queued edit); Noir keeps that version and shows a notice.
+ * Conflicts: the provider wins when a synced field (title, times, description, location) changed there
+ *       since the last sync (compared with the queue entry's base); Noir keeps that version and shows
+ *       a notice. An etag bump alone (RSVPs, reminders) keeps the queued edit and adopts the new etag.
+ * Creates are idempotent (client-chosen Google id / Graph transactionId), so a retry can't duplicate.
  *
  * All runs are serialized (one pull/push at a time). The engine starts once, from CalendarPage.tsx.
  */
@@ -22,9 +24,11 @@ import {
 import { SyncError, oauthAdopt, oauthCancel, oauthConnect, oauthDisconnect } from "./api";
 import { google } from "./google";
 import { outlook } from "./outlook";
-import { backoffMs, decodeToken, encodeToken, type EventFields, type RemoteChange, type RemoteProvider } from "./mapping";
+import {
+  backoffMs, decodeToken, encodeToken, remoteCreateId, sameSyncedFields, type EventFields, type RemoteChange, type RemoteProvider,
+} from "./mapping";
 import type { ProviderAdapter, SyncWindow } from "./provider";
-import { dequeue, enqueue, onQueueSize, pendingIds, queued, retryLater, type QueueItem } from "./queue";
+import { dequeue, enqueue, onQueueSize, queued, rebase, retryLater, type QueueItem } from "./queue";
 import {
   deleteAccountRows, getCalendar, insertAccount, listAccounts, listCalendars, saveCalendarSync, setCalendarVisible,
   syncCalendarList, updateAccountProfile, type AccountRow, type CalendarRow,
@@ -122,13 +126,21 @@ async function pullCalendar(cal: CalendarRow): Promise<void> {
 async function applyPull(cal: CalendarRow, adapter: ProviderAdapter, changes: RemoteChange[], fullWindow: SyncWindow | null) {
   const local = await listCalendarEvents(cal.id);
   const byRemote = new Map(local.filter((e) => e.remote_id).map((e) => [e.remote_id as string, e]));
-  const pending = await pendingIds();
+  const pending = new Map((await queued()).map((i) => [i.eventId, i]));
+  // Queued creates whose request reached the provider but whose answer was lost: the pull may list
+  // them under the client-chosen id (Google) before the retried push adopts them.
+  const byCreateId = new Map(local.filter((e) => !e.remote_id && pending.has(e.id)).map((e) => [remoteCreateId(e.id), e]));
   const seen = new Set<string>();
   const conflicts: string[] = [];
 
   for (const c of changes) {
     seen.add(c.remoteId);
     const ex = byRemote.get(c.remoteId);
+    const mine = ex ? undefined : byCreateId.get(c.remoteId);
+    if (mine && !c.deleted) {
+      await updateEvent(mine.id, { remote_id: c.remoteId, etag: c.etag }, "sync");
+      continue;
+    }
     const isPending = !!ex && pending.has(ex.id);
     if (c.deleted) {
       if (!ex || ex.deleted_at) continue;
@@ -138,9 +150,16 @@ async function applyPull(cal: CalendarRow, adapter: ProviderAdapter, changes: Re
     }
     if (ex) {
       const unchangedRemotely = !!c.etag && ex.etag === c.etag;
-      if (unchangedRemotely && isPending) continue; // our queued edit is newer
-      if (unchangedRemotely && !ex.deleted_at && sameFields(ex, c.fields)) continue;
-      if (!unchangedRemotely && isPending) { conflicts.push(c.fields.title || ex.title); await dequeue(ex.id); }
+      if (isPending) {
+        const base = pending.get(ex.id)?.base;
+        if (unchangedRemotely || (base && sameSyncedFields(base, c.fields))) {
+          // Our queued edit is newer; at most unsynced fields changed there. Push against the new etag.
+          if (c.etag && c.etag !== ex.etag) await updateEvent(ex.id, { etag: c.etag }, "sync");
+          continue;
+        }
+        conflicts.push(c.fields.title || ex.title);
+        await dequeue(ex.id);
+      } else if (unchangedRemotely && !ex.deleted_at && sameFields(ex, c.fields)) continue;
     }
     await upsertRemoteEvent(cal.provider, c.remoteId, { ...c.fields, calendar_id: cal.id, etag: c.etag });
   }
@@ -173,7 +192,25 @@ async function takeRemote(ev: CalEvent, cal: CalendarRow, adapter: ProviderAdapt
   return "kept";
 }
 
-async function pushOne(ev: CalEvent, cal: CalendarRow, item: QueueItem): Promise<void> {
+/**
+ * After a conflict (etag moved on): the remote etag to retry with when only unsynced fields changed
+ * there (synced fields still equal the queue entry's base), else null (a real conflict).
+ */
+async function absorbableEtag(ev: CalEvent, cal: CalendarRow, adapter: ProviderAdapter, item: QueueItem): Promise<string | null> {
+  if (!item.base || !ev.remote_id) return null;
+  const remote = await adapter.getEvent(cal.account_id, cal.remote_id, ev.remote_id);
+  if (!remote || remote.deleted || !remote.etag || remote.etag === ev.etag) return null;
+  if (!sameSyncedFields(item.base, remote.fields)) return null;
+  await updateEvent(ev.id, { etag: remote.etag }, "sync");
+  return remote.etag;
+}
+
+async function created(ev: CalEvent, r: { remoteId: string; etag: string | null }) {
+  await updateEvent(ev.id, { remote_id: r.remoteId, etag: r.etag }, "sync");
+  await rebase(ev.id, fieldsOf(ev));
+}
+
+async function pushOne(ev: CalEvent, cal: CalendarRow, item: QueueItem, retried = false): Promise<void> {
   const adapter = ADAPTERS[cal.provider];
   const acc = cal.account_id;
 
@@ -190,6 +227,8 @@ async function pushOne(ev: CalEvent, cal: CalendarRow, item: QueueItem): Promise
       await adapter.deleteEvent(acc, cal.remote_id, ev.remote_id, ev.etag);
     } catch (e) {
       if (asSyncError(e).code !== "conflict") throw e;
+      const etag = retried ? null : await absorbableEtag(ev, cal, adapter, item);
+      if (etag) return pushOne({ ...ev, etag }, cal, item, true);
       if ((await takeRemote(ev, cal, adapter)) === "kept") {
         toast(`${quote(ev.title)} changed in ${adapter.label}, so it wasn't deleted.`);
       }
@@ -198,26 +237,27 @@ async function pushOne(ev: CalEvent, cal: CalendarRow, item: QueueItem): Promise
   }
 
   if (!ev.remote_id) {
-    const r = await adapter.createEvent(acc, cal.remote_id, fieldsOf(ev));
-    await updateEvent(ev.id, { remote_id: r.remoteId, etag: r.etag }, "sync");
+    await created(ev, await adapter.createEvent(acc, cal.remote_id, fieldsOf(ev), remoteCreateId(ev.id)));
     return;
   }
 
   try {
     const r = await adapter.updateEvent(acc, cal.remote_id, ev.remote_id, fieldsOf(ev), ev.etag);
     if (r.etag !== ev.etag) await updateEvent(ev.id, { etag: r.etag }, "sync");
+    await rebase(ev.id, fieldsOf(ev));
   } catch (e) {
     const err = asSyncError(e);
     if (err.code === "conflict") {
+      const etag = retried ? null : await absorbableEtag(ev, cal, adapter, item);
+      if (etag) return pushOne({ ...ev, etag }, cal, item, true);
       const outcome = await takeRemote(ev, cal, adapter);
       toast(outcome === "kept"
         ? `${quote(ev.title)} changed in ${adapter.label}, so Noir kept that version.`
         : `${quote(ev.title)} was deleted in ${adapter.label}.`);
     } else if (err.code === "gone") {
       if (item.restore) {
-        // Undo of a delete that already reached the provider: create it again.
-        const r = await adapter.createEvent(acc, cal.remote_id, fieldsOf(ev));
-        await updateEvent(ev.id, { remote_id: r.remoteId, etag: r.etag }, "sync");
+        // Undo of a delete that already reached the provider: create it again (under a fresh id).
+        await created(ev, await adapter.createEvent(acc, cal.remote_id, fieldsOf(ev), remoteCreateId(ev.id, ev.remote_id)));
       } else {
         await deleteEvent(ev.id, "sync");
         toast(`${quote(ev.title)} was deleted in ${adapter.label}.`);
@@ -230,16 +270,29 @@ async function pushOne(ev: CalEvent, cal: CalendarRow, item: QueueItem): Promise
 }
 
 let flushTimer: number | undefined;
+let flushAt = Infinity;
+/** Flush in `ms`, unless a flush is already due sooner. */
 function scheduleFlush(ms: number) {
+  const at = Date.now() + Math.max(0, ms);
+  if (flushTimer !== undefined && flushAt <= at) return;
   window.clearTimeout(flushTimer);
-  flushTimer = window.setTimeout(() => { void exclusive(() => flushQueue()); }, Math.max(0, ms));
+  flushAt = at;
+  flushTimer = window.setTimeout(() => {
+    flushTimer = undefined;
+    flushAt = Infinity;
+    void exclusive(() => flushQueue());
+  }, Math.max(0, ms));
 }
+
+/** Flushes in a row that left due entries unpushed (offline, sign-in expired): backs off the wake-ups. */
+let stalled = 0;
 
 /** Push due queue entries (optionally for one account). Must run inside `exclusive`. */
 async function flushQueue(onlyAccount?: string): Promise<void> {
   const now = Date.now();
   const blocked = new Set<string>();
   let offline = false;
+  let progressed = false;
   for (const item of await queued()) {
     if (item.nextAt > now) continue;
     const ev = await getEvent(item.eventId);
@@ -251,6 +304,7 @@ async function flushQueue(onlyAccount?: string): Promise<void> {
     try {
       await pushOne(ev, cal, item);
       await dequeue(item.eventId, item.version);
+      progressed = true;
     } catch (e) {
       const err = asSyncError(e);
       if (err.needsReauth) {
@@ -265,9 +319,15 @@ async function flushQueue(onlyAccount?: string): Promise<void> {
       }
     }
   }
-  // Wake up for the earliest retry.
-  const next = (await queued()).reduce((m, i) => Math.min(m, i.nextAt), Infinity);
-  if (Number.isFinite(next) && next > Date.now()) scheduleFlush(next - Date.now() + 250);
+  // Wake up for the earliest retry. Entries that were due but skipped (offline, blocked account) need a
+  // wake-up too, with backoff, or they'd wait for the next poll / focus / reconnect.
+  const rest = await queued();
+  if (!rest.length) { stalled = 0; return; }
+  if (progressed) stalled = 0;
+  const next = rest.reduce((m, i) => Math.min(m, i.nextAt), Infinity);
+  const t = Date.now();
+  const wake = next > t ? next : t + backoffMs(stalled++);
+  scheduleFlush(wake - t + 250);
 }
 
 async function onLocalChange(c: EventsChange) {
@@ -276,7 +336,8 @@ async function onLocalChange(c: EventsChange) {
   for (const id of c.ids) {
     const ev = await getEvent(id).catch(() => null);
     if (!ev || ev.source === "noir" || !ev.calendar_id) continue;
-    await enqueue(id, c.kind === "restore");
+    const before = c.before?.find((b) => b.id === id);
+    await enqueue(id, c.kind === "restore", before?.remote_id ? fieldsOf(before) : undefined);
     any = true;
   }
   if (any) scheduleFlush(FLUSH_DELAY_MS);
@@ -352,12 +413,18 @@ export function syncAccount(accountId: string, refreshCalendars = false): Promis
 /**
  * Browser sign-in, then store the account, fetch its calendars and do the first pull. Reconnecting an
  * account that is already in Noir (same provider + email) keeps its id, calendars and events.
+ *
+ * Credentials live with each account (Rust keeps client id + secret beside its refresh token), so
+ * `builtin` connects with Noir's shipped credentials without saving them as the provider's client id
+ * / secret: the user's own credentials in Settings stay as they were.
  */
-export async function connectAccount(provider: RemoteProvider, clientId: string, clientSecret?: string): Promise<string> {
+export async function connectAccount(
+  provider: RemoteProvider, clientId: string, clientSecret?: string, opts: { builtin?: boolean } = {},
+): Promise<string> {
   setStatus({ connecting: provider });
   try {
-    await setSetting(clientIdKey(provider), clientId.trim());
-    const r = await oauthConnect(provider, clientId.trim(), clientSecret?.trim() || undefined);
+    if (!opts.builtin) await setSetting(clientIdKey(provider), clientId.trim());
+    const r = await oauthConnect(provider, clientId.trim(), clientSecret?.trim() || undefined, !opts.builtin);
     const existing = (await listAccounts()).find((a) => a.provider === provider && a.email.toLowerCase() === r.email.toLowerCase());
     let id = r.accountId;
     if (existing) {

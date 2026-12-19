@@ -14,7 +14,7 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { ContextMenuProvider } from "./app/contextMenu";
 import { installAppLockdown } from "./app/appLockdown";
 import { MotionLevelProvider } from "./app/motionLevel";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { dur, ease, spring } from "./lib/motion";
 
 installAppLockdown();
@@ -39,16 +39,25 @@ function Screen() {
   const { route } = useNav();
   return (
     <AnimatePresence initial={false}>
-      <motion.div
-        key={route}
-        style={{ position: "absolute", inset: 0, transformOrigin: "50% 0" }}
-        initial={{ opacity: 0, y: 6, scale: 0.995 }}
-        animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring.default, opacity: { duration: dur.base, ease: ease.out } } }}
-        exit={{ opacity: 0, transition: { duration: dur.quick * 0.8, ease: ease.out } }}
-      >
-        <ScreenFor route={route} />
-      </motion.div>
+      <ScreenLayer key={route} route={route} />
     </AnimatePresence>
+  );
+}
+
+/** One stacked screen. While exiting it is inert + aria-hidden: focus leaves it and its elements get no clicks/keys during the fade. */
+function ScreenLayer({ route }: { route: ReturnType<typeof useNav>["route"] }) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      inert={!present}
+      aria-hidden={!present || undefined}
+      style={{ position: "absolute", inset: 0, transformOrigin: "50% 0" }}
+      initial={{ opacity: 0, y: 6, scale: 0.995 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring.default, opacity: { duration: dur.base, ease: ease.out } } }}
+      exit={{ opacity: 0, transition: { duration: dur.quick * 0.8, ease: ease.out } }}
+    >
+      <ScreenFor route={route} />
+    </motion.div>
   );
 }
 

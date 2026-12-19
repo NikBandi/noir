@@ -11,8 +11,11 @@ mod winpaths;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
+
+/// Reply channel for a pending tray "Quit" (see `request_quit`).
+static QUIT_REPLY: std::sync::Mutex<Option<std::sync::mpsc::Sender<bool>>> = std::sync::Mutex::new(None);
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -33,7 +36,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
-            "quit" => app.exit(0),
+            "quit" => request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -43,6 +46,32 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// Tray "Quit": asks the frontend first so a strict focus session can refuse (it shows the window and
+/// explains). If the webview doesn't answer within 2 s (hung), Noir quits anyway so it's never unquittable.
+fn request_quit(app: &AppHandle) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    *QUIT_REPLY.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+    if app.emit("quit-requested", ()).is_err() {
+        app.exit(0);
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+        Ok(false) => show_main_window(&app),
+        // A newer Quit click replaced this request; that one decides.
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {}
+        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => app.exit(0),
+    });
+}
+
+/// The frontend's answer to "quit-requested".
+#[tauri::command]
+fn quit_reply(allow: bool) {
+    if let Some(tx) = QUIT_REPLY.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        let _ = tx.send(allow);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -78,6 +107,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            quit_reply,
             titlebar::set_titlebar_theme,
             titlebar::set_titlebar_colors,
             alarms::alarms_sync,

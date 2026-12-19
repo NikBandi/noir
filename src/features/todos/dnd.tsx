@@ -14,6 +14,7 @@ import { motion } from "motion/react";
 import { ease, spring, useReduceMotion } from "../../lib/motion";
 import { Plus } from "lucide-react";
 import { cx } from "../../components/ui";
+import { toast } from "../../app/contextMenu";
 import { createTodo, setSortOrders, type Todo, type TodoInput } from "./repo";
 import { ensureTag } from "./subjects";
 import { TaskCard, taskAriaLabel, type TaskCardProps } from "./TaskCard";
@@ -36,14 +37,31 @@ export interface MoveResult {
 export const byManualOrder = (a: Todo, b: Todo) => a.sort_order - b.sort_order || a.created_at - b.created_at;
 
 /**
- * New sort_orders for a container's ids: reuse the container's existing values (so the cell keeps its
- * position relative to other cells in global order) assigned in the new order, made strictly increasing.
+ * Sort_order writes after `moved` landed in `ids` (the target cell, in its new order). Only the moved card
+ * gets a new value: the midpoint between its neighbours (or one step past an end). If its neighbours leave
+ * no gap, the target cell alone is renumbered, keeping the cell's existing range.
  */
-export function sortOrderWrites(ids: string[], byId: Record<string, Todo>): { id: string; sort_order: number }[] {
-  const pool = ids.map((id) => byId[id]?.sort_order ?? 0).sort((a, b) => a - b);
-  for (let i = 1; i < pool.length; i++) if (pool[i] <= pool[i - 1]) pool[i] = pool[i - 1] + 1;
-  return ids.flatMap((id, i) => (byId[id] && byId[id].sort_order !== pool[i] ? [{ id, sort_order: pool[i] }] : []));
+export function sortOrderWrites(ids: string[], byId: Record<string, Todo>, moved: string): { id: string; sort_order: number }[] {
+  const i = ids.indexOf(moved);
+  if (i < 0 || !byId[moved]) return [];
+  const prev = i > 0 ? byId[ids[i - 1]]?.sort_order : undefined;
+  const next = i < ids.length - 1 ? byId[ids[i + 1]]?.sort_order : undefined;
+  let value: number | null;
+  if (prev === undefined && next === undefined) value = byId[moved].sort_order;
+  else if (prev === undefined) value = next! - 1;
+  else if (next === undefined) value = prev + 1;
+  else value = next - prev > 1e-6 ? (prev + next) / 2 : null;
+  if (value !== null) return value === byId[moved].sort_order ? [] : [{ id: moved, sort_order: value }];
+  // No gap: renumber this cell only, from its lowest existing value, in the new order.
+  const others = ids.filter((x) => x !== moved).map((x) => byId[x]?.sort_order ?? 0);
+  const start = Math.min(...others);
+  return ids.flatMap((id, k) => (byId[id] && byId[id].sort_order !== start + k ? [{ id, sort_order: start + k }] : []));
 }
+
+// True while a drag is in progress, so global Esc handlers (detail panel) leave the cancel to dnd-kit.
+let dragging = false;
+export const isDragging = () => dragging;
+export const setDragging = (v: boolean) => { dragging = v; };
 
 // A click right after a drop shouldn't open the detail panel.
 let lastDropAt = 0;
@@ -97,6 +115,7 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
 
   const onDragStart = useCallback(({ active }: DragStartEvent) => {
     origin.current = findContainer(active.id);
+    dragging = true;
     setActiveId(String(active.id));
     setOverride(columnsRef.current);
   }, [findContainer]);
@@ -129,7 +148,7 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
     });
   }, [findContainer]);
 
-  const finish = useCallback(() => { setActiveId(null); lastOver.current = null; lastDropAt = Date.now(); }, []);
+  const finish = useCallback(() => { window.setTimeout(() => { dragging = false; }); setActiveId(null); lastOver.current = null; lastDropAt = Date.now(); }, []);
 
   const onDragEnd = useCallback(({ active, over }: DragEndEvent) => {
     const id = String(active.id);
@@ -167,7 +186,7 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
 /** Write a finished move: the field patch (if the card changed container) and the target cell's order. */
 export async function commitMove(r: MoveResult, byId: Record<string, Todo>, patch: Promise<void> | null) {
   if (patch) await patch;
-  await setSortOrders(sortOrderWrites(r.next[r.to] ?? [], byId));
+  await setSortOrders(sortOrderWrites(r.next[r.to] ?? [], byId, r.id));
 }
 
 /** A droppable cell / column body. */
@@ -266,7 +285,9 @@ export function InlineAdd({ onCreate, label = "Add task", variant = "quiet" }: {
     const v = value.trim();
     if (!v || busy) return;
     setBusy(true);
-    try { await onCreate(v); setValue(""); } finally { setBusy(false); ref.current?.focus(); }
+    try { await onCreate(v); setValue(""); }
+    catch (e) { console.error("Create failed", e); toast("Couldn't add the task"); }
+    finally { setBusy(false); ref.current?.focus(); }
   };
 
   if (!open) {
@@ -281,6 +302,7 @@ export function InlineAdd({ onCreate, label = "Add task", variant = "quiet" }: {
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") { e.preventDefault(); void submit(); }
         if (e.key === "Escape") { e.preventDefault(); setValue(""); setOpen(false); }
       }}

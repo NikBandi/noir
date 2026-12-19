@@ -348,6 +348,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
 /** Live "blocking active" line under the blocker mode while a session is blocking. */
 function BlockingIndicator() {
   const b = useBlockerState();
+  if (b.problem) return <span className={s.blockerHint} role="alert">⚠ Blocker: {b.problem}</span>;
   if (b.mode === "off" || !b.status) return null;
   const { sitesActive, appsActive, helperInstalled } = b.status;
   return (

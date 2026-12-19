@@ -1,4 +1,4 @@
-import { MotionConfig } from "motion/react";
+import { MotionConfig, MotionGlobalConfig } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { getSetting, setSetting } from "../lib/settings";
 import { MotionLevelContext, spring, type MotionLevel } from "../lib/motion";
@@ -16,7 +16,11 @@ export function MotionLevelProvider({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, []);
 
-  useLayoutEffect(() => { document.documentElement.dataset.motion = level; }, [level]);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.motion = level;
+    // "Off" means instant: MotionConfig's duration 0 doesn't cover springs/explicit per-animation transitions.
+    MotionGlobalConfig.instantAnimations = level === "off";
+  }, [level]);
 
   const setLevel = useCallback((l: MotionLevel) => {
     setLevelState(l);

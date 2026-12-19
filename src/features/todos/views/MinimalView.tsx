@@ -12,9 +12,9 @@ import { Checkbox, cx } from "../../../components/ui";
 import { SwipeRow } from "../../../components/reactbits";
 import { startOfDayMs, todayKey } from "../../../lib/dates";
 import { createTodo, deleteTodo, restoreTodos, setTodoDone, updateTodo, type Priority, type Todo } from "../repo";
-import { DueChip, TaskMeta, useUndoToast } from "../detailBits";
+import { DueChip, TaskMeta } from "../detailBits";
 import { PriorityBars, taskAriaLabel, taskContextItems } from "../TaskCard";
-import { contextActions } from "../../../app/contextMenu";
+import { contextActions, toast } from "../../../app/contextMenu";
 import { useFocus } from "../../focus/FocusContext";
 import { handleStageKey, StageActions } from "../StageActions";
 import type { ViewProps } from "./types";
@@ -25,7 +25,6 @@ const nextPriority = (p: Priority): Priority => (p === 3 ? 1 : ((p + 1) as Prior
 export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, recentDone, tagFilter }: ViewProps) {
   const reduce = useReduceMotion();
   const today = todayKey();
-  const toast = useUndoToast(5000);
   const { lockIn } = useFocus();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,8 +37,10 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
   const complete = (t: Todo) => void setTodoDone(t.id, true);
   const remove = async (t: Todo) => {
-    const ids = await deleteTodo(t.id);
-    toast.show(`Deleted “${t.title}”`, () => void restoreTodos(ids));
+    try {
+      const ids = await deleteTodo(t.id);
+      toast(`Deleted “${t.title}”`, { undo: () => void restoreTodos(ids) });
+    } catch (e) { console.error("Delete failed", e); toast("Couldn't delete the task"); }
   };
 
   const add = async () => {
@@ -84,6 +85,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
             aria-label="Add a task"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") { e.preventDefault(); void add(); }
               else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
             }} />
@@ -105,7 +107,6 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
           </ul>
         </>
       )}
-      {toast.node}
     </div>
   );
 }

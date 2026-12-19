@@ -91,3 +91,110 @@ pub fn run_hidden(exe: &std::path::Path, args: &[&str]) -> (bool, String) {
         Err(e) => (false, e.to_string()),
     }
 }
+
+/// Written by the helper into its admin-only install dir; Noir reads it to show helper failures.
+pub const LAST_ERROR_FILE: &str = "last-error.txt";
+
+/// String SID ("S-1-5-21-…") of the user this process runs as, read from the process token (not from the
+/// spoofable USERNAME/USERDOMAIN environment variables).
+#[cfg(windows)]
+pub fn current_user_sid() -> Option<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut tok = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let mut buf = vec![0u64; 64]; // 512 bytes, 8-aligned: plenty for TOKEN_USER + SID
+        let mut len = 0u32;
+        let ok = GetTokenInformation(tok, TokenUser, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32, &mut len);
+        CloseHandle(tok);
+        if ok == 0 {
+            return None;
+        }
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut s: windows_sys::core::PWSTR = std::ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut s) == 0 || s.is_null() {
+            return None;
+        }
+        let mut n = 0;
+        while *s.add(n) != 0 {
+            n += 1;
+        }
+        let out = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+        LocalFree(s as _);
+        Some(out)
+    }
+}
+#[cfg(not(windows))]
+pub fn current_user_sid() -> Option<String> {
+    None
+}
+
+/// Whether this account can run the helper task elevated: a UAC split-token admin (limited or elevated) or an
+/// admin with UAC off. A standard user's "HighestAvailable" is just their normal token, which cannot edit the
+/// hosts file, so installing the task for them would silently do nothing.
+#[cfg(windows)]
+pub fn is_admin_capable() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{
+        CheckTokenMembership, CreateWellKnownSid, GetTokenInformation, TokenElevationType, WinBuiltinAdministratorsSid,
+        TOKEN_ELEVATION_TYPE, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut tok = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
+            return false;
+        }
+        let mut ty: TOKEN_ELEVATION_TYPE = 0;
+        let mut len = 0u32;
+        let ok = GetTokenInformation(tok, TokenElevationType, (&mut ty as *mut TOKEN_ELEVATION_TYPE).cast(), 4, &mut len);
+        CloseHandle(tok);
+        // TokenElevationTypeFull (2) / Limited (3) only exist for administrators under UAC.
+        if ok != 0 && (ty == 2 || ty == 3) {
+            return true;
+        }
+        // Default (1): UAC off or a standard user — check for an enabled Administrators group.
+        let mut sid = [0u64; 12];
+        let mut sid_len = (sid.len() * 8) as u32;
+        if CreateWellKnownSid(WinBuiltinAdministratorsSid, std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut sid_len) == 0 {
+            return false;
+        }
+        let mut member = 0;
+        CheckTokenMembership(std::ptr::null_mut(), sid.as_mut_ptr().cast(), &mut member) != 0 && member != 0
+    }
+}
+#[cfg(not(windows))]
+pub fn is_admin_capable() -> bool {
+    false
+}
+
+/// FILE_ATTRIBUTE_REPARSE_POINT.
+pub const ATTR_REPARSE_POINT: u32 = 0x400;
+
+/// True if `p` exists and is a symlink/junction/other reparse point (does not follow it).
+#[cfg(windows)]
+pub fn is_reparse_point(p: &std::path::Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    std::fs::symlink_metadata(p).map(|m| m.file_attributes() & ATTR_REPARSE_POINT != 0).unwrap_or(false)
+}
+#[cfg(not(windows))]
+pub fn is_reparse_point(p: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(false)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_queries_work() {
+        let sid = current_user_sid().expect("sid");
+        assert!(sid.starts_with("S-1-"), "{sid}");
+        let _ = is_admin_capable(); // must not crash; value depends on the machine
+    }
+}

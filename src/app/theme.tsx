@@ -36,13 +36,11 @@ const LEGACY_KEY = "theme";
 const media = () => window.matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function applyToDocument(th: Theme, animate: boolean) {
+/** localStorage copy of the last applied theme, so startup can paint it before settings load (no flash). */
+const CACHE_KEY = "noir.theme.cache";
+
+function writeVars(th: Theme) {
   const root = document.documentElement;
-  if (animate && !reducedMotion()) {
-    root.setAttribute("data-theme-switching", "");
-    window.clearTimeout((applyToDocument as { t?: number }).t);
-    (applyToDocument as { t?: number }).t = window.setTimeout(() => root.removeAttribute("data-theme-switching"), 260);
-  }
   const dark = themeIsDark(th);
   root.dataset.theme = dark ? "dark" : "light";
   root.dataset.themeId = th.id;
@@ -55,11 +53,34 @@ function applyToDocument(th: Theme, animate: boolean) {
   });
 }
 
+function applyToDocument(th: Theme, animate: boolean) {
+  const root = document.documentElement;
+  if (animate && !reducedMotion()) {
+    root.setAttribute("data-theme-switching", "");
+    window.clearTimeout((applyToDocument as { t?: number }).t);
+    (applyToDocument as { t?: number }).t = window.setTimeout(() => root.removeAttribute("data-theme-switching"), 260);
+  }
+  writeVars(th);
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(th)); } catch { /* storage full/disabled: next launch just flashes */ }
+}
+
+/** Call before the first render (main.tsx): paints the last-used theme synchronously, titlebar included. */
+export function applyCachedTheme(): void {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    const th: unknown = raw ? JSON.parse(raw) : null;
+    if (isValidTheme(th)) writeVars(th);
+  } catch { /* corrupt cache: ignore */ }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [active, setActiveState] = useState<string>(SYSTEM);
   const [custom, setCustom] = useState<Theme[]>([]);
   const [systemPair, setSystemPairState] = useState({ light: DEFAULT_LIGHT, dark: DEFAULT_DARK });
   const [systemDark, setSystemDark] = useState(media().matches);
+  /** Saved settings have been read; until then keep the cached theme main.tsx painted. */
+  const [ready, setReady] = useState(false);
+  /** The real theme has been applied once; later changes crossfade. */
   const loaded = useRef(false);
 
   useEffect(() => {
@@ -79,7 +100,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setCustom(Array.isArray(c) ? c.filter(isValidTheme).map((x) => ({ ...x, group: "Custom" as const })) : []);
       if (sp && typeof sp.light === "string" && typeof sp.dark === "string") setSystemPairState(sp);
       setActiveState(act);
-    })().catch(() => {});
+    })().catch(() => {}).finally(() => setReady(true));
   }, []);
 
   useEffect(() => {
@@ -97,9 +118,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       : find(active)) ?? BUILTIN_THEMES[systemDark ? 1 : 0];
 
   useEffect(() => {
+    if (!ready) return;
     applyToDocument(theme, loaded.current);
     loaded.current = true;
-  }, [theme]);
+  }, [theme, ready]);
 
   const setActive = (id: string) => { setActiveState(id); setSetting(KEY_ACTIVE, id); };
   const setSystemPair = (p: { light: string; dark: string }) => { setSystemPairState(p); setSetting(KEY_SYSTEM, p); };
@@ -126,8 +148,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setActive(themes[(i + 1) % themes.length].id);
   };
   useEffect(() => {
+    // Latin e.key when there is one (AZERTY/Dvorak), physical KeyT on non-Latin layouts.
+    const isT = (e: KeyboardEvent) => (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === "t" : e.code === "KeyT");
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "t") { e.preventDefault(); cycleRef.current(); }
+      if (e.ctrlKey && e.shiftKey && !e.altKey && isT(e)) { e.preventDefault(); cycleRef.current(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

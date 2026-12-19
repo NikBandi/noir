@@ -41,6 +41,7 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
         <input className={s.subInput} value={draft} placeholder="Add a subtask" aria-label="Add a subtask"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter") { e.preventDefault(); void add(); }
             else if (e.key === "Escape") { e.preventDefault(); setDraft(""); e.currentTarget.blur(); }
           }} />

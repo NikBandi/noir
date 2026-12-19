@@ -11,14 +11,16 @@ import { useNav } from "../../app/nav";
 import { PHASE_LABEL, formatClock, useFocus } from "../focus/FocusContext";
 import type { Todo } from "../todos/repo";
 import type { TaskData } from "../todos/useTaskData";
-import { formatMinutes, useFocusWeek } from "./data";
+import { toDateKey } from "../../lib/dates";
+import { formatMinutes, useFocusWeek, useNow } from "./data";
 import s from "./Today.module.css";
 
 export function FocusHero({ data, candidates, style }: { data: TaskData; candidates: Todo[]; style?: CSSProperties }) {
   const f = useFocus();
   const { go } = useNav();
-  useEffect(() => { f.refreshStats(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const week = useFocusWeek(`${f.stats.sessions}:${f.stats.minutes}`);
+  const today = toDateKey(useNow(60_000));
+  useEffect(() => { f.refreshStats(); }, [today]); // eslint-disable-line react-hooks/exhaustive-deps -- and again at midnight
+  const week = useFocusWeek(`${f.stats.sessions}:${f.stats.minutes}`, today);
   const active = f.status !== "idle";
 
   return (

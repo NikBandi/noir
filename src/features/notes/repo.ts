@@ -17,7 +17,10 @@ export interface Note {
   updated_at: number;
 }
 
-/** A list row: everything but the (potentially large) document. */
+/**
+ * A list row: everything but the (potentially large) document. From `listNotes`, `plain_text` is only a
+ * snippet-sized excerpt of the body (around the first search match, when searching).
+ */
 export type NoteSummary = Omit<Note, "content">;
 
 export type NoteFilter =
@@ -37,6 +40,8 @@ interface NoteRow extends Omit<Note, "pinned"> { pinned: number }
 const SUMMARY_COLS = "id, title, plain_text, subject_id, folder_id, pinned, todo_id, event_id, created_at, updated_at";
 const ALL_COLS = `${SUMMARY_COLS}, content`;
 const LIVE_SUBJECTS = "SELECT id FROM subjects WHERE deleted_at IS NULL";
+/** Characters of body text a list row carries (the snippet shows ~180). */
+const EXCERPT = 300;
 
 const toNote = <T extends { pinned: number }>(r: T) => ({ ...r, pinned: bool(r.pinned) });
 
@@ -79,12 +84,18 @@ export function listNotes(filter: NoteFilter = { kind: "all" }, search = ""): Pr
     else if (filter.kind === "unfiled") where.push(`(subject_id IS NULL OR subject_id NOT IN (${LIVE_SUBJECTS}))`);
     else if (filter.kind === "subject") { args.push(filter.id); where.push(`subject_id = $${args.length}`); }
     const q = search.trim();
+    // The list only shows a snippet: don't ship every note's whole body across IPC.
+    let excerpt = `substr(plain_text, 1, ${EXCERPT})`;
     if (q) {
       args.push(likeArg(q));
       where.push(`(title LIKE $${args.length} ESCAPE '\\' OR plain_text LIKE $${args.length} ESCAPE '\\')`);
+      args.push(q.toLowerCase());
+      const at = `instr(lower(plain_text), $${args.length})`;
+      excerpt = `CASE WHEN ${at} > 60 THEN '…' || substr(plain_text, ${at} - 30, ${EXCERPT}) ELSE ${excerpt} END`;
     }
+    const cols = SUMMARY_COLS.replace("plain_text", `${excerpt} AS plain_text`);
     const rows = await (await db()).select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
-      `${cte}SELECT ${SUMMARY_COLS} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
+      `${cte}SELECT ${cols} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
     return rows.map(toNote);
   });
 }
@@ -143,14 +154,15 @@ export async function createNote(input: NoteInput = {}): Promise<Note> {
 
 /**
  * Patch a note. Content edits bump `updated_at` (returned); pin toggles alone do not,
- * so pinning never reshuffles the "recent" order.
+ * so pinning never reshuffles the "recent" order. `touch: false` saves without bumping
+ * (e.g. only fold state changed).
  */
-export async function updateNote(id: string, patch: NotePatch): Promise<number | null> {
+export async function updateNote(id: string, patch: NotePatch, { touch = true }: { touch?: boolean } = {}): Promise<number | null> {
   const keys = (Object.keys(patch) as (keyof NotePatch)[]).filter((k) => patch[k] !== undefined);
   if (!keys.length) return null;
   const vals: unknown[] = keys.map((k) => (k === "pinned" ? (patch.pinned ? 1 : 0) : patch[k]));
   const sets = keys.map((k, i) => `${k} = $${i + 1}`);
-  const bump = keys.some((k) => k !== "pinned");
+  const bump = touch && keys.some((k) => k !== "pinned");
   const t = now();
   if (bump) { vals.push(t); sets.push(`updated_at = $${vals.length}`); }
   vals.push(id);
@@ -307,7 +319,12 @@ export async function restoreFolder(del: DeletedFolder): Promise<void> {
     const t = now();
     await d.execute("UPDATE note_folders SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, del.id]);
     for (const n of del.noteIds) await d.execute("UPDATE notes SET folder_id = $1 WHERE id = $2", [del.id, n]);
-    for (const f of del.folderIds) await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE id = $3", [del.id, t, f]);
+    // A child moved since the delete (e.g. under a folder that is now the restored folder's ancestor) would
+    // form a cycle if pulled back in: leave it where it is.
+    for (const f of del.folderIds) {
+      if (await isWithin(del.id, f)) continue;
+      await d.execute("UPDATE note_folders SET parent_id = $1, updated_at = $2 WHERE id = $3", [del.id, t, f]);
+    }
   });
   emitNotesChanged();
 }

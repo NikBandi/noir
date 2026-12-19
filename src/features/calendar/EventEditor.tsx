@@ -8,7 +8,7 @@ import { toDateKey } from "../../lib/dates";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import type { CalEvent, EventPatch } from "./events";
-import { DAY_MS, MIN_MS, fmtRange } from "./calUtils";
+import { MIN_MS, fmtRange } from "./calUtils";
 import type { Draft } from "./shared";
 import { CalendarPicker, type CalendarChoice } from "./sync/CalendarPicker";
 import type { AccountRow, CalendarRow } from "./sync/store";
@@ -107,7 +107,7 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
   }, [onClose]);
 
   const when = draft.all_day
-    ? `${format(draft.start_at, "EEE, MMM d")}${draft.end_at - draft.start_at > DAY_MS ? ` – ${format(draft.end_at - 1, "EEE, MMM d")}` : ""} · All day`
+    ? `${format(draft.start_at, "EEE, MMM d")}${toDateKey(new Date(draft.end_at - 1)) !== toDateKey(new Date(draft.start_at)) ? ` – ${format(draft.end_at - 1, "EEE, MMM d")}` : ""} · All day`
     : `${format(draft.start_at, "EEE, MMM d")} · ${fmtRange(draft.start_at, draft.end_at)}`;
 
   return (
@@ -141,8 +141,24 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
 
 export type EditTarget = { kind: "new"; draft: Draft } | { kind: "edit"; event: CalEvent };
 
+/** Everything the form holds. `calendar_id` only for new events. */
+export type EventFormValues = Required<Pick<EventPatch, "title" | "start_at" | "end_at" | "all_day" | "subject_id" | "description" | "location">>
+  & { calendar_id?: string };
+/**
+ * Save callback. `changed` holds only what the user changed against the event as it was when the form
+ * opened (empty for new events), so a save doesn't overwrite fields a sync pulled in meanwhile.
+ */
+export type EventSaveHandler = (target: EditTarget, values: EventFormValues, changed: EventPatch) => void;
+
 const toTV = (ms: number): TimeValue => { const d = new Date(ms); return { hours: d.getHours(), minutes: d.getMinutes() }; };
 const combine = (dateKey: string, t: TimeValue) => { const d = parseISO(dateKey); d.setHours(t.hours, t.minutes, 0, 0); return d.getTime(); };
+/** The [start, end) the form's fields describe (all-day: local midnights, end exclusive). */
+function spanOf(allDay: boolean, startDate: string, startTime: TimeValue, endDate: string, endTime: TimeValue) {
+  if (allDay) {
+    return { start: parseISO(startDate).getTime(), end: addDays(parseISO(endDate < startDate ? startDate : endDate), 1).getTime() };
+  }
+  return { start: combine(startDate, startTime), end: combine(endDate, endTime) };
+}
 
 interface CalendarProps {
   /** Calendar choices for new events (Noir + writable remote calendars). */
@@ -157,7 +173,7 @@ export function EventModal({ target, subjects, todoById, onClose, onSave, onDele
   subjects: Subject[];
   todoById: Record<string, Todo>;
   onClose: () => void;
-  onSave: (target: EditTarget, patch: EventPatch & { title: string; start_at: number; end_at: number; all_day: boolean }) => void;
+  onSave: EventSaveHandler;
   onDelete: (ev: CalEvent) => void;
 }) {
   return (
@@ -173,7 +189,7 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, cale
   subjects: Subject[];
   todoById: Record<string, Todo>;
   onClose: () => void;
-  onSave: (target: EditTarget, patch: EventPatch & { title: string; start_at: number; end_at: number; all_day: boolean }) => void;
+  onSave: EventSaveHandler;
   onDelete: (ev: CalEvent) => void;
 }) {
   const src = target.kind === "edit" ? target.event : { ...target.draft, description: "", location: "" };
@@ -193,23 +209,31 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, cale
   const remoteCal = target.kind === "edit" && target.event.calendar_id ? calendarById[target.event.calendar_id] : undefined;
   const readOnly = !!remoteCal && !remoteCal.can_write;
 
-  let start: number, end: number;
-  if (allDay) {
-    start = parseISO(startDate).getTime();
-    end = addDays(parseISO(endDate < startDate ? startDate : endDate), 1).getTime();
-  } else {
-    start = combine(startDate, startTime);
-    end = combine(endDate, endTime);
-  }
+  const { start, end } = spanOf(allDay, startDate, startTime, endDate, endTime);
+  // The times as the form first showed them, derived the same way, so untouched times never count as changed.
+  const [initial] = useState(() => spanOf(allDay, startDate, startTime, endDate, endTime));
   const badRange = !allDay && end <= start;
   const invalid = badRange || readOnly;
 
   const save = () => {
     if (invalid) return;
-    onSave(target, {
+    const values: EventFormValues = {
       title: title.trim(), start_at: start, end_at: end, all_day: allDay, subject_id: subjectId, description, location,
       ...(target.kind === "new" ? { calendar_id: calendarId } : {}),
-    });
+    };
+    const changed: EventPatch = {};
+    if (target.kind === "edit") {
+      if (values.title !== (src.title ?? "").trim()) changed.title = values.title;
+      if (allDay !== src.all_day) Object.assign(changed, { all_day: allDay, start_at: start, end_at: end });
+      else {
+        if (start !== initial.start) changed.start_at = start;
+        if (end !== initial.end) changed.end_at = end;
+      }
+      if (subjectId !== (src.subject_id ?? null)) changed.subject_id = subjectId;
+      if (description !== (src.description ?? "")) changed.description = description;
+      if (location !== (src.location ?? "")) changed.location = location;
+    }
+    onSave(target, values, changed);
   };
 
   return (

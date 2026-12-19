@@ -4,6 +4,7 @@
  * `version` bumps on every enqueue, so an entry edited while its push was in flight stays queued.
  */
 import { getSetting, setSetting } from "../../../lib/settings";
+import type { EventFields } from "./mapping";
 
 export interface QueueItem {
   eventId: string;
@@ -13,6 +14,11 @@ export interface QueueItem {
   nextAt: number;
   version: number;
   error?: string;
+  /**
+   * The synced fields as of the last sync, before the first queued local edit. Conflicts are judged
+   * against it: the remote copy only conflicts when those fields changed there, not on every etag bump.
+   */
+  base?: EventFields;
 }
 
 const KEY = "calendar.syncQueue";
@@ -44,7 +50,8 @@ export function onQueueSize(fn: (n: number) => void): () => void {
   return () => { listeners.delete(fn); };
 }
 
-export async function enqueue(eventId: string, restore = false): Promise<void> {
+/** `base`: the synced fields before this edit; kept from the first edit while an entry is queued. */
+export async function enqueue(eventId: string, restore = false, base?: EventFields): Promise<void> {
   const m = await load();
   const cur = m.get(eventId);
   m.set(eventId, {
@@ -53,7 +60,17 @@ export async function enqueue(eventId: string, restore = false): Promise<void> {
     attempts: 0,
     nextAt: 0,
     version: (cur?.version ?? 0) + 1,
+    base: cur ? cur.base : base,
   });
+  await persist(m);
+}
+
+/** The remote copy now matches `base` (a push landed, or a non-conflicting remote change was absorbed). */
+export async function rebase(eventId: string, base: EventFields): Promise<void> {
+  const m = await load();
+  const cur = m.get(eventId);
+  if (!cur) return;
+  m.set(eventId, { ...cur, base });
   await persist(m);
 }
 

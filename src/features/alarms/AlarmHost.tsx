@@ -8,7 +8,7 @@ import { dur, ease, spring } from "../../lib/motion";
 import { BellRing } from "lucide-react";
 import { Button } from "../../components/ui";
 import { alarmDismiss, alarmSnooze, onAlarmFired, soundPlay, soundStop, type AlarmDto } from "../../lib/native";
-import { disableAlarm, displayTime, syncAlarms } from "./api";
+import { disableAlarm, disableMissedOneOffs, displayTime, syncAlarms } from "./api";
 import { ALARM_RINGING } from "./usePreview";
 import s from "./alarms.module.css";
 
@@ -24,7 +24,9 @@ export function AlarmHost() {
   };
 
   useEffect(() => {
-    void syncAlarms();
+    void disableMissedOneOffs()
+      .catch((e) => console.error("[alarms] missed one-off cleanup failed", e))
+      .finally(() => void syncAlarms());
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     onAlarmFired((a) => {

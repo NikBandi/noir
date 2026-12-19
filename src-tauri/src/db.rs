@@ -214,5 +214,12 @@ CREATE TABLE calendars (
 CREATE INDEX idx_calendars_account ON calendars(account_id);
 CREATE INDEX idx_events_remote ON events(source, remote_id);
 "#,
+    },
+    Migration {
+        version: 4,
+        description: "focus session active time",
+        kind: MigrationKind::Up,
+        // Focused time excluding pauses. NULL on rows from before v4 (readers fall back to ended - started).
+        sql: "ALTER TABLE focus_sessions ADD COLUMN active_ms INTEGER;",
     }]
 }
