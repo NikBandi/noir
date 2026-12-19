@@ -93,6 +93,16 @@ pub fn run() {
             build_tray(app.handle())?;
             if let Some(w) = app.get_webview_window("main") {
                 titlebar::apply(&w, true);
+                // The window starts hidden so the WebView's default white never flashes; the frontend
+                // shows it after the cached theme is painted. Fallback in case the frontend never does.
+                let w2 = w.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    if !w2.is_visible().unwrap_or(true) {
+                        let _ = w2.show();
+                        let _ = w2.set_focus();
+                    }
+                });
             }
             alarms::init(app.handle());
             Ok(())
