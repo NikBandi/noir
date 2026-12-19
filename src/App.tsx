@@ -1,4 +1,5 @@
 import { NavProvider, useNav } from "./app/nav";
+import { LockInHost } from "./features/focus/FocusPage";
 import { ThemeProvider } from "./app/theme";
 import { Sidebar } from "./shell/Sidebar";
 import { FocusProvider } from "./features/focus/FocusContext";
@@ -77,6 +78,7 @@ export default function App() {
               <main style={{ flex: 1, minWidth: 0, height: "100%", position: "relative", overflow: "hidden" }}><Screen /></main>
             </div>
             <AlarmHost />
+            <LockInHost />
             <UpdateBanner />
           </ContextMenuProvider>
         </FocusProvider>

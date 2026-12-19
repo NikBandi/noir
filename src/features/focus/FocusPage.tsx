@@ -7,6 +7,8 @@ import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../compo
 import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { setLockInView, useAutoFullscreen, useLockInView } from "./autoFullscreen";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -28,25 +30,16 @@ const MAX_MINUTES = 180;
 
 export function FocusPage() {
   const f = useFocus();
-  const [fullscreen, setFullscreen] = useState(false);
   const [pickTodo, setPickTodo] = useState(false);
   const active = f.status !== "idle";
 
   useEffect(() => { f.refreshStats(); }, []); // stats may be stale after midnight / other screens
 
-  // Esc leaves full screen, unless a strict session is running.
-  useEffect(() => {
-    if (!fullscreen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !f.locked) setFullscreen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [fullscreen, f.locked]);
-
   return (
     <Page
       title="Focus"
       subtitle={f.locked ? <span className={s.lockNote}><Lock size={12} /> Strict session — blocker locked</span> : "Lock in on one thing."}
-      actions={<Button variant="ghost" onClick={() => setFullscreen(true)}><Maximize2 size={15} /> Full screen</Button>}
+      actions={<Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>}
     >
       <div className={s.stage}>
         <div inert={active} className={cx(s.segWrap, active && s.disabled)} title={active ? "Stop the session to switch" : undefined}>
@@ -81,7 +74,6 @@ export function FocusPage() {
       </footer>
 
       <TodoPicker open={pickTodo} onClose={() => setPickTodo(false)} />
-      <FullScreen open={fullscreen} onClose={() => setFullscreen(false)} />
     </Page>
   );
 }
@@ -381,7 +373,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
           )}
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
-            initial={reduce ? false : { scale: 0.99, y: 6 }} animate={{ scale: 1, y: 0 }}
+            initial={reduce ? false : { y: 6 }} animate={{ y: 0 }}
             transition={spring.default}>
             {f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}
             <TimerDisplay big />
@@ -407,4 +399,33 @@ function BlockingIndicator() {
       {!helperInstalled && " (install the blocker helper in Settings to block sites)"}
     </span>
   );
+}
+
+/**
+ * App-level host for the lock-in view (mounted once in App.tsx, so Lock in from the sidebar or Today works
+ * too). "Full screen during focus" opens it when a focus phase starts running and closes it when the
+ * session ends; it also takes the OS window full screen while open. Esc exits, except in Strict.
+ */
+export function LockInHost() {
+  const f = useFocus();
+  const open = useLockInView();
+  const autoFull = useAutoFullscreen();
+  const prevStatus = useRef(f.status);
+  useEffect(() => {
+    const was = prevStatus.current;
+    prevStatus.current = f.status;
+    if (autoFull && was === "idle" && f.status === "running" && f.phase === "focus") setLockInView(true);
+    if (was !== "idle" && f.status === "idle") setLockInView(false);
+  }, [f.status, f.phase, autoFull]);
+
+  useEffect(() => {
+    if (!open) return;
+    const w = getCurrentWindow();
+    void w.setFullscreen(true).catch(() => {});
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !f.locked) setLockInView(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); void w.setFullscreen(false).catch(() => {}); };
+  }, [open, f.locked]);
+
+  return <FullScreen open={open} onClose={() => setLockInView(false)} />;
 }
