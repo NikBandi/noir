@@ -8,7 +8,7 @@ import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
 import { useBlockerState } from "./blocker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
+import { isLockInViewOpen, setLockInView, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -374,7 +374,9 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => { if (open) setOrigin(zoomOrigin()); else setReady(false); }, [open]);
   const goFull = () => {
-    if (!open) return;
+    // Read the live store, not `open`: AnimatePresence keeps the exiting element with its last props
+    // (open = true), so its exit-complete callback would otherwise put the window back in full screen.
+    if (!isLockInViewOpen()) return;
     const w = getCurrentWindow();
     let done = false;
     const finish = () => { if (!done) { done = true; setReady(true); } };
@@ -394,7 +396,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
           animate={reduce ? { opacity: 1 } : { clipPath: full }}
           exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0, delay: 0.12 } }}
           transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.55, bounce: 0 }}
-          onAnimationComplete={(def) => { if (open && def !== "exit") goFull(); }}>
+          onAnimationComplete={() => goFull()}>
           <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
@@ -406,7 +408,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             <SessionDots />
             <Controls large />
           </motion.div>
-          <span className={s.overlayHint}><X size={11} /> Esc to exit</span>
+          <span className={s.overlayHint}><X size={11} /> Esc to exit · Space to pause</span>
         </motion.div>
       )}
     </AnimatePresence>
@@ -435,19 +437,19 @@ function BlockingIndicator() {
 export function LockInHost() {
   const f = useFocus();
   const open = useLockInView();
-  const autoFull = useAutoFullscreen();
   const prevStatus = useRef(f.status);
   const prevPhase = useRef(f.phase);
   useEffect(() => {
     const was = prevStatus.current;
     prevStatus.current = f.status;
-    if (autoFull && was === "idle" && f.status === "running" && f.phase === "focus") setLockInView(true);
+    // Focus always runs full screen; Esc opts out until the next focus phase starts.
+    if (was === "idle" && f.status === "running" && f.phase === "focus") setLockInView(true);
     if (was !== "idle" && f.status === "idle") setLockInView(false);
     // Breaks happen in the normal window: a focus phase ending closes the view; the next focus reopens it.
     if (f.phase !== "focus") setLockInView(false);
-    else if (autoFull && f.status === "running" && prevPhase.current !== "focus") setLockInView(true);
+    else if (f.status === "running" && prevPhase.current !== "focus") setLockInView(true);
     prevPhase.current = f.phase;
-  }, [f.status, f.phase, autoFull]);
+  }, [f.status, f.phase]);
 
   useEffect(() => {
     if (!open) return;
@@ -457,6 +459,19 @@ export function LockInHost() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); void w.setFullscreen(false).catch(() => {}); };
   }, [open]);
+
+  // Space pauses / resumes a session (anywhere a text field or button isn't focused).
+  useEffect(() => {
+    const onSpace = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, button, [contenteditable], [role=button], [role=slider]")) return;
+      if (f.status === "running") { e.preventDefault(); f.pause(); }
+      else if (f.status === "paused") { e.preventDefault(); f.resume(); }
+    };
+    window.addEventListener("keydown", onSpace);
+    return () => window.removeEventListener("keydown", onSpace);
+  }, [f.status, f.pause, f.resume]);
 
   return <FullScreen open={open} onClose={() => setLockInView(false)} />;
 }

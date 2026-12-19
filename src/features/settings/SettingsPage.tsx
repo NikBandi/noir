@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { setAutoFullscreen, useAutoFullscreen } from "../focus/autoFullscreen";
 import { Bell, ChevronRight, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
@@ -140,9 +139,6 @@ export function SettingsPage() {
         </SettingRow>
         <SettingRow id="auto-start" hint="Begin the break (or next focus) as soon as a phase ends.">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
-        </SettingRow>
-        <SettingRow id="focus-fullscreen" hint="Starting a focus session opens the lock-in view full screen; breaks and the end of the session return to the normal window. Esc exits any time.">
-          <FocusFullscreenSwitch />
         </SettingRow>
         <SettingRow id="default-blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
@@ -345,9 +341,4 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       <span className={s.knob} />
     </button>
   );
-}
-
-function FocusFullscreenSwitch() {
-  const on = useAutoFullscreen();
-  return <Switch checked={on} onChange={setAutoFullscreen} label="Full screen during focus" />;
 }

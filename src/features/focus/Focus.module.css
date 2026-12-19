@@ -14,7 +14,12 @@
 .timerBig { font-size: clamp(120px, 20vw, 280px); }
 .timerEditable { transition: background var(--dur-fast); }
 .timerEditable:hover { background: var(--surface); }
-.timerPaused { color: var(--muted); }
+/* Pausing: the digits ease down to a dim, soft state and then breathe very slowly; resuming eases back. */
+.timer { transition: opacity 420ms var(--ease-out), filter 420ms var(--ease-out), letter-spacing 420ms var(--ease-out); }
+.timerPaused { opacity: 0.42; filter: blur(0.4px); letter-spacing: -0.03em; animation: timerBreathe 3.2s ease-in-out 420ms infinite; }
+@keyframes timerBreathe { 0%, 100% { opacity: 0.42; } 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .timerPaused { animation: none; filter: none; } }
+:global(html[data-motion="off"]) .timerPaused, :global(html[data-motion="reduced"]) .timerPaused { animation: none; filter: none; }
 
 .track { width: min(360px, 70%); height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
 .fill { height: 100%; width: 100%; background: var(--accent); transform-origin: left center; transition: transform 250ms linear; }
