@@ -25,3 +25,9 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [c
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* A screen fading out must not show scrollbars: WebView2 paints native scrollbars at full strength even
+   while their layer fades, so the old page's scrollbar would flash over the new one. Applies to every
+   screen via App.tsx's ScreenLayer; no per-page fix needed. */
+[data-screen-exiting] * { scrollbar-width: none !important; }
+[data-screen-exiting] *::-webkit-scrollbar { display: none !important; }

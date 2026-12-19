@@ -54,6 +54,7 @@ function ScreenLayer({ route }: { route: ReturnType<typeof useNav>["route"] }) {
     <motion.div
       inert={!present}
       aria-hidden={!present || undefined}
+      data-screen-exiting={!present || undefined}
       style={{ position: "absolute", inset: 0, transformOrigin: "50% 0" }}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0, transition: { ...spring.default, opacity: { duration: dur.base, ease: ease.out } } }}
