@@ -2,7 +2,7 @@
  * Theme catalogue. Each theme maps a published palette (Monkeytype themes, VS Code / editor schemes,
  * all MIT/open-source) onto Noir's tokens. Noir Light/Dark stay pure monochrome (accent = fg).
  */
-import { isDarkHex } from "../../../lib/palette";
+import { contrastRatio, hexToRgb, isDarkHex, readableOn } from "../../../lib/palette";
 
 export const TOKEN_KEYS = ["bg", "surface", "line", "fg", "muted", "strongMuted", "accent", "accentFg"] as const;
 export type TokenKey = (typeof TOKEN_KEYS)[number];
@@ -91,3 +91,42 @@ export const isValidTheme = (x: unknown): x is Theme => {
   return !!th && typeof th.id === "string" && typeof th.name === "string" && !!th.colors &&
     TOKEN_KEYS.every((k) => typeof th.colors[k] === "string" && HEX.test(th.colors[k]));
 };
+
+/* ---- Derivation: a coherent theme from three picks (background, text, accent) ---- */
+
+
+export const PRIMARY_KEYS = ["bg", "fg", "accent"] as const satisfies readonly TokenKey[];
+export const SECONDARY_KEYS = TOKEN_KEYS.filter((k) => !(PRIMARY_KEYS as readonly TokenKey[]).includes(k));
+
+const toHex = (rgb: number[]) => "#" + rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+
+/** Linear mix: t = 0 → a, t = 1 → b. */
+export function mixHex(a: string, b: string, t: number): string {
+  const x = hexToRgb(a), y = hexToRgb(b);
+  return toHex(x.map((v, i) => v + (y[i] - v) * t));
+}
+
+/** Walk `from` toward `to` until it clears `ratio` against `bg` (or reaches `to`). */
+function ensureContrast(c: string, to: string, bg: string, ratio: number): string {
+  for (let t = 0; t <= 1.0001; t += 0.05) {
+    const m = mixHex(c, to, t);
+    if (contrastRatio(m, bg) >= ratio) return m;
+  }
+  return to;
+}
+
+/** Secondary tokens from the three primaries, keeping text readable on the background. */
+export function deriveColors(bg: string, fg: string, accent: string): ThemeColors {
+  // Text stays exactly as picked (the editor warns on low contrast); only derived tokens are adjusted.
+  const ink = fg;
+  return {
+    bg,
+    fg: ink,
+    accent,
+    surface: mixHex(bg, ink, isDarkHex(bg) ? 0.07 : 0.035),
+    line: mixHex(bg, ink, isDarkHex(bg) ? 0.15 : 0.1),
+    muted: ensureContrast(mixHex(ink, bg, 0.5), ink, bg, 3),
+    strongMuted: ensureContrast(mixHex(ink, bg, 0.25), ink, bg, 4.5),
+    accentFg: readableOn(accent),
+  };
+}
