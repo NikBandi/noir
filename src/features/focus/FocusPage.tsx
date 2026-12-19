@@ -383,9 +383,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
           animate={reduce ? { opacity: 1 } : { clipPath: full }}
           exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0 } }}
           transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.6, bounce: 0 }}>
-          {!f.locked && (
-            <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
-          )}
+          <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
             initial={reduce ? false : { opacity: 0, y: 14, filter: "blur(6px)" }}
@@ -396,7 +394,7 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             <SessionDots />
             <Controls large />
           </motion.div>
-          {!f.locked && <span className={s.overlayHint}><X size={11} /> Esc to exit</span>}
+          <span className={s.overlayHint}><X size={11} /> Esc to exit</span>
         </motion.div>
       )}
     </AnimatePresence>
@@ -427,21 +425,27 @@ export function LockInHost() {
   const open = useLockInView();
   const autoFull = useAutoFullscreen();
   const prevStatus = useRef(f.status);
+  const prevPhase = useRef(f.phase);
   useEffect(() => {
     const was = prevStatus.current;
     prevStatus.current = f.status;
     if (autoFull && was === "idle" && f.status === "running" && f.phase === "focus") setLockInView(true);
     if (was !== "idle" && f.status === "idle") setLockInView(false);
+    // Breaks happen in the normal window: a focus phase ending closes the view; the next focus reopens it.
+    if (f.phase !== "focus") setLockInView(false);
+    else if (autoFull && f.status === "running" && prevPhase.current !== "focus") setLockInView(true);
+    prevPhase.current = f.phase;
   }, [f.status, f.phase, autoFull]);
 
   useEffect(() => {
     if (!open) return;
     const w = getCurrentWindow();
     void w.setFullscreen(true).catch(() => {});
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !f.locked) setLockInView(false); };
+    // Esc always leaves the view (even in Strict: Strict locks the blocker, not the window).
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLockInView(false); };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); void w.setFullscreen(false).catch(() => {}); };
-  }, [open, f.locked]);
+  }, [open]);
 
   return <FullScreen open={open} onClose={() => setLockInView(false)} />;
 }

@@ -141,7 +141,7 @@ export function SettingsPage() {
         <SettingRow id="auto-start" hint="Begin the break (or next focus) as soon as a phase ends.">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
         </SettingRow>
-        <SettingRow id="focus-fullscreen" hint="Starting a focus session opens the lock-in view full screen; it closes when the session ends. Esc exits early (not in Strict).">
+        <SettingRow id="focus-fullscreen" hint="Starting a focus session opens the lock-in view full screen; breaks and the end of the session return to the normal window. Esc exits any time.">
           <FocusFullscreenSwitch />
         </SettingRow>
         <SettingRow id="default-blocker" hint="Soft can be switched off any time; Strict needs a 3-second hold to end early.">
