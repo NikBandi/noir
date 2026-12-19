@@ -123,7 +123,7 @@
 
 /* ---- sections */
 .section { margin-bottom: var(--space-5); }
-.sectionTitle { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.sectionTitle { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-label); color: var(--muted); }
 .count { font-weight: 500; letter-spacing: 0; color: var(--strong-muted); }
 
 /* move to */

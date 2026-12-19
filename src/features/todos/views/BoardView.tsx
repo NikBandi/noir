@@ -88,7 +88,7 @@ export function BoardView({ data, tasks, showTags, onOpen, subjectFilter, recent
           <RubberSegment size="sm" label="Group by" value={groupBy} onChange={changeGroup} options={GROUPS} />
         </div>
         <div className={s.boardScroll}>
-          <div className={s.board} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(272px, 1fr))` }}>
+          <div className={s.board} style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
             {cols.map((c) => {
               const ids = columns[c.key] ?? [];
               return (

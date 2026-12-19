@@ -17,8 +17,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  overflow: hidden;
   padding: 2px;
 }
 .viewSwitch { flex: none; margin-left: auto; }
@@ -48,7 +48,7 @@
 .toolbar { display: flex; align-items: center; gap: var(--space-4); min-width: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 .tagSlot { flex: 1; min-width: 0; }
 
-.tagBar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px 2px; }
+.tagBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; overflow: hidden; padding: 3px 2px; }
 .tagEmpty { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 .tagBtn {
   flex: none;
@@ -100,7 +100,7 @@
 /* ---- body ------------------------------------------------------------------------------------ */
 
 .main { flex: 1; min-height: 0; display: flex; gap: var(--space-4); }
-.viewArea { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+.viewArea { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-x: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pill, .tagBtn, .tagsToggle { transition: none; }

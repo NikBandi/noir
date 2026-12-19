@@ -36,10 +36,11 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
   const todayIdx = dayIndex(today);
   const selIdx = dayIndex(selected);
 
-  // Glide the highlight only when the selected day changes, never on resize (e.g. sidebar toggling).
-  const prevSelForHl = useRef(selIdx);
-  const selChanged = prevSelForHl.current !== selIdx;
-  useEffect(() => { prevSelForHl.current = selIdx; }, [selIdx]);
+  // The week band glides only when the selection moves to another week, never on resize (e.g. sidebar toggling).
+  const selWeek = weekStartOf(selIdx);
+  const prevWeekForHl = useRef(selWeek);
+  const weekChanged = prevWeekForHl.current !== selWeek;
+  useEffect(() => { prevWeekForHl.current = selWeek; }, [selWeek]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const [dayW, setDayW] = useState(120);
@@ -241,10 +242,11 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onClickCapture={(e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
         <motion.div className={s.stripTrack} style={{ x }}>
-          {/* One indicator inside the moving track: it glides between days and travels with the scroll. */}
-          <motion.span className={s.stripSel} aria-hidden initial={false}
-            animate={{ x: selIdx * dayW }} transition={reduce || !selChanged ? { duration: 0 } : spring.default}
-            style={{ width: dayW }} />
+          {/* One soft band behind the selected day's week (Mon–Sun), inside the moving track: it travels with the
+              scroll and glides only when the selection lands in another week. */}
+          <motion.span className={s.stripWeek} aria-hidden initial={false}
+            animate={{ x: selWeek * dayW }} transition={reduce || !weekChanged ? { duration: 0 } : spring.default}
+            style={{ width: dayW * 7 }} />
           {Array.from({ length: count }, (_, k) => {
             const i = first + k;
             const d = dayAt(i);

@@ -14,8 +14,8 @@
 
 /* ---- Groups + accordion sections ---- */
 .group { margin-bottom: var(--space-6); }
-.groupTitle { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); }
+.groupTitle { margin: 0 0 var(--space-2) var(--space-1); font-size: var(--text-xs); font-weight: 600;
+  letter-spacing: var(--tracking-label); color: var(--muted); }
 .groupList { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .section + .section { border-top: 1px solid var(--line); }
 .sectionHead { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-4);

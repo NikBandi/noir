@@ -42,7 +42,7 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 .empty { animation: m-rise 240ms var(--ease-out-strong) both; text-align: center; color: var(--muted); padding: var(--space-8) var(--space-4); }
 .emptyTitle { color: var(--fg); font-weight: 600; margin-bottom: var(--space-1); }
 
-.label { display: block; font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: var(--space-2); }
+.label { display: block; font-size: var(--text-xs); font-weight: 600; letter-spacing: var(--tracking-label); color: var(--muted); margin-bottom: var(--space-2); }
 .field { margin-bottom: var(--space-4); }
 
 /* Tinted chip: set --chip via chipStyle(color). Pure-mono mode ([data-mono]) neutralises it. */

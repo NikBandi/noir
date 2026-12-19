@@ -7,8 +7,10 @@
 .brandRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
   padding: 0 0 0 var(--space-3); margin-bottom: var(--space-6); min-height: 28px; }
 .collapsed .brandRow { flex-direction: column; padding: 0; gap: var(--space-3); margin-bottom: var(--space-5); }
-.brand { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.35em; font-size: var(--text-lg); white-space: nowrap; }
-.collapsed .brand { letter-spacing: 0; }
+/* Wordmark: semibold sans, lightly tracked caps. Trailing letter-spacing is cancelled so it stays optically aligned. */
+.brand { font-family: var(--font-sans); font-weight: 600; font-size: 15px; letter-spacing: 0.18em; margin-right: -0.18em;
+  line-height: 1; white-space: nowrap; font-feature-settings: "cv11", "ss01", "case"; }
+.collapsed .brand { letter-spacing: 0; margin-right: 0; }
 .collapseBtn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast); }
 .collapseBtn:hover { background: var(--surface); color: var(--fg); }

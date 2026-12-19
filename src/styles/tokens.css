@@ -11,8 +11,19 @@
   --accent: #000000;    /* emphasis fills (primary buttons, checked, today). Noir: = fg */
   --accent-fg: #ffffff; /* text on --accent */
 
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  /* UI sans: Inter (as in Notion, Linear, Obsidian). Mono/numerals: Geist Mono. "… Variable" = the self-hosted
+     @fontsource-variable faces; the plain names pick up a locally installed copy; Segoe UI is the last resort. */
+  --font-sans: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
+  /* Inter: cv11 single-storey a, ss01 open digits, ss03 rounded quotes. */
+  --font-features: "cv11", "ss01", "ss03";
+
+  /* Weights and rhythm: calm hierarchy, 600 for headings, never shouty. */
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600;
+  --leading-body: 1.55; --leading-tight: 1.2;
+  --tracking-display: -0.022em; /* >= 24px */
+  --tracking-heading: -0.012em; /* 16-20px */
+  --tracking-label: 0.02em;     /* small labels: sentence case, barely opened */
 
   --radius-sm: 6px;
   --radius: 10px;

@@ -56,13 +56,13 @@
 .trayChevClosed { transform: rotate(-90deg); }
 .trayHint { margin-left: auto; font-weight: 400; font-size: var(--text-xs); color: var(--muted); }
 .trayCards {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 6px;
   padding: 0 var(--space-2) var(--space-2); min-height: 48px; align-items: start;
 }
 .trayEmpty { grid-column: 1 / -1; padding: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
 
 @media (max-width: 900px) {
-  .grid { grid-template-columns: repeat(7, minmax(130px, 1fr)); overflow-x: auto; }
+  .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
 }
 
 @media (prefers-reduced-motion: reduce) {

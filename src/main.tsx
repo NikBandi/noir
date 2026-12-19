@@ -1,6 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/geist-mono";
 import "./styles/global.css";
 import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";
@@ -16,6 +18,20 @@ window.addEventListener("pointerdown", () => { document.documentElement.dataset.
 window.addEventListener("keydown", (e) => {
   if (e.key === "Tab" || e.key.startsWith("Arrow")) document.documentElement.dataset.input = "keyboard";
 }, true);
+
+// No sideways scrolling: drop horizontal wheel/trackpad scrolling unless something under the pointer genuinely scrolls
+// sideways (none do today). Components with their own horizontal gestures (the Today day strip) handle the wheel
+// themselves; preventDefault here doesn't stop their listeners.
+const scrollsX = (el: Element | null): boolean => {
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true;
+  }
+  return false;
+};
+window.addEventListener("wheel", (e) => {
+  const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) || (e.shiftKey && e.deltaY !== 0);
+  if (sideways && !e.ctrlKey && !scrollsX(e.target as Element)) e.preventDefault();
+}, { passive: false });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

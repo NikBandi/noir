@@ -3,12 +3,22 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+/* No sideways scrolling anywhere in the app: clip (not hidden) so these never become scroll containers, and
+   stop horizontal overscroll/back-swipe. Sources of overflow are fixed at the component level; this is the net. */
+html, body, #root { overflow-x: clip; overscroll-behavior-x: none; }
+h1, h2, h3 { font-weight: var(--weight-semibold); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); text-wrap: balance; }
+code, kbd, pre, samp { font-family: var(--font-mono); font-feature-settings: normal; }
 body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: var(--text-md);
-  line-height: 1.5;
+  line-height: var(--leading-body);
+  font-feature-settings: var(--font-features);
+  font-optical-sizing: auto;
+  /* Keep a fallback face at the primary font's x-height so a late swap doesn't reflow text. */
+  font-size-adjust: from-font;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
@@ -24,7 +34,9 @@ html[data-input="pointer"] :focus-visible { outline: none !important; }
 input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [contenteditable]:focus { outline: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-feature-settings: normal; font-variant-numeric: tabular-nums; }
+/* Large display text (>= 24px): Inter Display-style tighter tracking. */
+.display { letter-spacing: var(--tracking-display); }
 
 /* A screen fading out must not show scrollbars: WebView2 paints native scrollbars at full strength even
    while their layer fades, so the old page's scrollbar would flash over the new one. Applies to every
