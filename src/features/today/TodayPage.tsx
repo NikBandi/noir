@@ -1,9 +1,10 @@
 /**
- * Today: a dense dashboard. Header (greeting, date, clock, next alarm) and week strip on top, then a 12-column
- * grid of cards: Focus, Today's tasks, Timeline, In progress, Up next, Quick note. Columns collapse when narrow.
+ * Today: a dense dashboard. Header (greeting, date, clock, next alarm) and week strip on top, then a masonry of
+ * collapsible, reorderable cards (CardGrid): Focus, Today's tasks, Timeline, In progress, Up next, Quick note.
  * Keys: L lock in (or open the running session), N new task, Esc back to today in the timeline.
  */
-import { TodayToolbar, useHiddenCards } from "./collapse";
+import { TodayToolbar } from "./collapse";
+import { CardGrid } from "./CardGrid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, parseISO } from "date-fns";
 import { useNav } from "../../app/nav";
@@ -17,7 +18,6 @@ import { FocusHero } from "./FocusHero";
 import { TasksCard } from "./TasksCard";
 import { Timeline } from "./Timeline";
 import { InProgress, QuickNote, UpNext } from "./Side";
-import { cx } from "../../components/ui";
 import s from "./Today.module.css";
 
 const at = (i: number) => ({ ["--i" as string]: i });
@@ -88,7 +88,15 @@ export function TodayPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const hiddenCards = useHiddenCards();
+  const cards = {
+    focus: <FocusHero data={data} candidates={candidates} style={at(2)} />,
+    doing: <InProgress data={data} tasks={doing} style={at(5)} />,
+    note: <QuickNote style={at(7)} />,
+    tasks: <TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} />,
+    upnext: <UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} />,
+    timeline: <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
+      data={data} onBackToToday={() => setPicked(null)} style={at(4)} />,
+  };
   return (
     <div className={s.page}>
       <div className={s.inner}>
@@ -98,26 +106,7 @@ export function TodayPage() {
         </div>
 
         <TodayToolbar />
-        <div className={s.grid}>
-          {/* Columns are `display: contents` below the wide breakpoint (grid areas place the cards), and flex stacks above it
-              so small cards size to content while the list-like cards (tasks, timeline, note) take the remaining height. */}
-          <div className={s.colA}>
-            {!hiddenCards.has("focus") && <div className={s.aFocus}><FocusHero data={data} candidates={candidates} style={at(2)} /></div>}
-            {!hiddenCards.has("doing") && <div className={s.aDoing}><InProgress data={data} tasks={doing} style={at(5)} /></div>}
-            {!hiddenCards.has("note") && <div className={cx(s.aNote, s.grow)}><QuickNote style={at(7)} /></div>}
-          </div>
-          <div className={s.colB}>
-            {!hiddenCards.has("tasks") && <div className={cx(s.aTasks, s.grow)}><TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} /></div>}
-            {!hiddenCards.has("upnext") && <div className={s.aNext}><UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} /></div>}
-          </div>
-          <div className={s.colC}>
-            {!hiddenCards.has("timeline") && (
-            <div className={cx(s.aTime, s.grow)}>
-              <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
-                data={data} onBackToToday={() => setPicked(null)} style={at(4)} />
-            </div>)}
-          </div>
-        </div>
+        <CardGrid cards={cards} />
       </div>
     </div>
   );

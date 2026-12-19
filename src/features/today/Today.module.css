@@ -63,48 +63,36 @@
 .dotMore { font-size: 10px; font-weight: 700; line-height: 6px; }
 .weekPast .weekNum, .weekPast .weekDots { opacity: 0.45; }
 
-/* ================================================================ grid */
-.grid { flex: 1; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start;
-  grid-template-areas: "focus" "tasks" "time" "doing" "next" "note"; }
-.colA, .colB, .colC { display: contents; }
-.aFocus { grid-area: focus; } .aTasks { grid-area: tasks; } .aTime { grid-area: time; }
-.aDoing { grid-area: doing; } .aNext { grid-area: next; } .aNote { grid-area: note; }
-.aFocus, .aTasks, .aTime, .aDoing, .aNext, .aNote { display: flex; min-width: 0; min-height: 0; }
-.aFocus > *, .aTasks > *, .aTime > *, .aDoing > *, .aNext > *, .aNote > * { flex: 1; min-width: 0; }
+/* ================================================================ grid (masonry; see CardGrid.tsx) */
+/* --cols is set from the grid's width (1 / 2 at ≥760 / 3 at ≥1360). Each slot spans its own height in 1px rows. */
+.grid { position: relative; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); column-gap: 14px;
+  grid-auto-rows: 1px; grid-auto-flow: dense; align-items: start; }
+.slot { position: relative; align-self: start; min-width: 0; }
+.slot > section { width: 100%; }
+/* Drag placeholder: the card's place stays reserved as a soft dashed outline. */
+.slotActive > section { opacity: 0; }
+.slotActive::after { content: ""; position: absolute; inset: 0; border: 1.5px dashed color-mix(in srgb, var(--fg) 22%, var(--line));
+  border-radius: 14px; background: color-mix(in srgb, var(--fg) 3%, transparent); pointer-events: none; }
+/* Grip: in the card's left padding, beside the title; shows on hover / keyboard focus. */
+.grip { position: absolute; z-index: 2; left: 2px; top: 17px; display: grid; place-items: center; width: 13px; height: 20px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: grab; opacity: 0; touch-action: none;
+  transition: opacity var(--dur-fast), color var(--dur-fast); }
+.slot:hover > .grip, .grip:focus-visible { opacity: 1; }
+.grip:hover { color: var(--fg); }
+.slotActive > .grip { opacity: 0; }
+.slot:has(> section[data-collapsed]) { cursor: grab; }
+/* The lifted copy under the pointer: shadow only (no scale), fades back down while it drops. */
+.dragLift { border-radius: 14px; cursor: grabbing; box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.45), 0 2px 8px -4px rgb(0 0 0 / 0.2);
+  animation: liftIn 180ms var(--ease-out) both; transition: box-shadow 240ms var(--ease-out); }
+.dragLift[data-dropping] { box-shadow: 0 0 0 0 rgb(0 0 0 / 0); }
+.dragLift > section { width: 100%; height: 100%; }
+@keyframes liftIn { from { box-shadow: 0 0 0 0 rgb(0 0 0 / 0); } }
 
-@container (min-width: 760px) {
-  .grid {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: auto auto auto auto;
-    grid-template-areas:
-      "focus tasks"
-      "time  tasks"
-      "doing doing"
-      "next  note";
-    align-items: stretch;
-  }
-  .aDoing, .aNext, .aNote { align-self: start; }
-}
-/* Wide: three flex columns. Content-sized cards stay compact; tasks, timeline and the note grow into the leftover height. */
-@container (min-width: 1360px) {
-  .grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr); grid-template-areas: none; grid-template-rows: none; align-items: stretch; }
-  .colA, .colB, .colC { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; }
-  .aFocus, .aTasks, .aTime, .aDoing, .aNext, .aNote { grid-area: auto; flex: none; align-self: stretch; }
-  .grow { flex: 1 1 auto; }
-  .grow .tasksCard, .grow .timelineCard { min-height: 360px; }
-  .grow .taskScroll { max-height: none; flex: 1 1 0; }
-  .grow .tlScroll { max-height: none; flex: 1 1 0; }
-  .grow .noteCard .noteBox { flex: 1; }
-  .grow .noteCard .noteInput { flex: 1; }
-}
-@container (min-width: 1880px) {
-  .grid { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 3fr); }
-}
 /* ================================================================ cards */
-.card { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 14px;
+.card { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: 14px;
   background: var(--bg); transition: border-color var(--dur); }
 .card:hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--line)); }
-.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 26px; margin-bottom: 10px; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 26px; }
 .cardTitle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .headTools { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -119,8 +107,7 @@
 .dotBlank { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--line); }
 
 /* ================================================================ focus */
-.focusCard { gap: 12px; }
-.focusCard .cardHead { margin-bottom: 0; }
+.focusCard { --card-gap: 12px; --head-gap: 12px; }
 /* Running: the card inverts. Re-pointing the tokens locally flips every child (buttons, HoldButton, chart). */
 .focusActive { --fg: var(--inverse-fg); --bg: var(--inverse-bg);
   --line: color-mix(in srgb, var(--inverse-fg) 18%, var(--inverse-bg));
@@ -209,7 +196,6 @@
 .barToday .barDay { color: var(--fg); font-weight: 700; }
 
 /* ================================================================ tasks */
-.tasksCard { min-height: 320px; }
 .ring { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--strong-muted); }
 .ring svg { transform: rotate(-90deg); }
 .ringTrack { fill: none; stroke: var(--line); stroke-width: 2.5; }
@@ -328,7 +314,6 @@
 .stepTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ================================================================ quick note */
-.noteCard { gap: 0; }
 .noteBox { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; transition: border-color var(--dur-fast); }
 .noteBox:focus-within { border-color: var(--fg); }
 .noteInput { width: 100%; min-height: 72px; padding: 10px 12px; border: 0; background: transparent; resize: none; outline: none; font-size: var(--text-md); line-height: 1.5; }
@@ -357,21 +342,23 @@
   .lockIn:hover, .lockIn:active, .ctlPrimary:active, .ctl:active { transform: none; }
 }
 
-/* ---- collapsible cards: collapsed shows only the header row; open fades the body in ---- */
+/* ---- collapsible cards: CardBody springs its height (collapse.tsx); the header row is always visible ---- */
 .cardToggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit;
   font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
-.cardChevron { transition: transform 220ms var(--ease-out); opacity: 0.7; }
+.cardChevron { transition: transform 260ms var(--ease-out); opacity: 0.7; }
 .cardToggle[aria-expanded="true"] .cardChevron { transform: rotate(90deg); }
-.card[data-collapsed] { height: auto !important; min-height: 0 !important; padding-bottom: 12px; }
-.card[data-collapsed] > :not(.cardHead) { display: none !important; }
-.card[data-collapsed] > .cardHead { margin-bottom: 0; }
-.card:not([data-collapsed]) > :not(.cardHead) { animation: cardBodyIn 240ms var(--ease-out); }
-@keyframes cardBodyIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.grow:has(> [data-collapsed]) { flex-grow: 0 !important; }
-
-.card[data-collapsed] { cursor: pointer; }
+.cardBody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* Head gap and bottom breathing room live inside the animated body, so a collapsed card is just its header. */
+.cardBodyInner { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--card-gap, 0px);
+  padding: var(--head-gap, 10px) 0 4px; }
+.card[data-collapsed] { min-height: 0 !important; cursor: pointer; }
+.tasksCard:not([data-collapsed]) .cardBodyInner { min-height: 280px; }
+.tasksCard { min-height: 0; }
 .card[data-collapsed]:hover .cardTitle { color: var(--fg); }
 [data-card-head] { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .cardChevron, .grip, .dragLift { transition: none; animation: none; }
+}
 /* ---- toolbar: expand/collapse all + card picker ---- */
 .toolbar { display: flex; justify-content: flex-end; gap: 6px; margin: 4px 0 8px; }
 .toolBtn { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--line);
@@ -380,7 +367,7 @@
 .toolBtn:hover, .toolBtn[aria-expanded="true"] { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 30%, var(--line)); }
 .menuWrap { position: relative; }
 .cardMenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 190px; padding: 6px; border: 1px solid var(--line);
-  border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); animation: cardBodyIn 160ms var(--ease-out); }
+  border-radius: 10px; background: var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35); transform-origin: top right; }
 .cardMenuTitle { padding: 4px 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
 .cardMenuItem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: var(--text-sm); cursor: pointer; }
 .cardMenuItem:hover { background: var(--surface); }

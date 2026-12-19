@@ -1,5 +1,5 @@
 /** Smaller Today modules: Up next (3 days), In progress (stage 'doing'), Quick note. */
-import { CardToggle, cardClick, useCardOpen } from "./collapse";
+import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { addDays, format } from "date-fns";
 import { ArrowUpRight, CalendarClock, Contrast, CornerDownLeft, NotebookPen } from "lucide-react";
@@ -35,44 +35,46 @@ export function UpNext({ now, data, events, onPreview, style }: {
         <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}><CalendarClock size={13} aria-hidden /> Up next</CardToggle>
         <span className={cx(s.count, "mono")}>3 days</span>
       </div>
-      <div className={s.upList}>
-        {days.map(({ d, key, tasks, evs }, i) => (
-          <div key={key} className={s.upDay}>
-            <button type="button" className={s.upHead} onClick={() => onPreview(key)} title="Preview this day in the timeline">
-              <span className={s.upName}>{i === 0 ? "Tomorrow" : format(d, "EEEE")}</span>
-              <span className={cx(s.upDate, "mono")}>{format(d, "MMM d")}</span>
-            </button>
-            {tasks.length + evs.length === 0 ? (
-              <div className={s.upFree}>Free</div>
-            ) : (
-              <ul className={s.upItems}>
-                {evs.slice(0, 4).map((e) => (
-                  <li key={e.id}>
-                    <button type="button" className={s.upItem} onClick={() => go("calendar")}>
-                      <span className={cx(s.upTime, "mono")}>{e.all_day ? "all day" : format(e.start_at, "H:mm")}</span>
-                      <span className={s.upEv} aria-hidden />
-                      <span className={s.upTitle}>{e.title || "Untitled"}</span>
-                    </button>
-                  </li>
-                ))}
-                {tasks.slice(0, 4).map((t) => {
-                  const sub = t.subject_id ? data.subjectById[t.subject_id] : undefined;
-                  return (
-                    <li key={t.id}>
-                      <button type="button" className={s.upItem} onClick={() => go("todos")}>
-                        <span className={cx(s.upTime, "mono")}>P{t.priority}</span>
-                        {sub ? <ColorDot color={sub.color} /> : <span className={s.upTask} aria-hidden />}
-                        <span className={s.upTitle}>{t.title}</span>
+      <CardBody id="upnext" open={open_upnext[0]}>
+        <div className={s.upList}>
+          {days.map(({ d, key, tasks, evs }, i) => (
+            <div key={key} className={s.upDay}>
+              <button type="button" className={s.upHead} onClick={() => onPreview(key)} title="Preview this day in the timeline">
+                <span className={s.upName}>{i === 0 ? "Tomorrow" : format(d, "EEEE")}</span>
+                <span className={cx(s.upDate, "mono")}>{format(d, "MMM d")}</span>
+              </button>
+              {tasks.length + evs.length === 0 ? (
+                <div className={s.upFree}>Free</div>
+              ) : (
+                <ul className={s.upItems}>
+                  {evs.slice(0, 4).map((e) => (
+                    <li key={e.id}>
+                      <button type="button" className={s.upItem} onClick={() => go("calendar")}>
+                        <span className={cx(s.upTime, "mono")}>{e.all_day ? "all day" : format(e.start_at, "H:mm")}</span>
+                        <span className={s.upEv} aria-hidden />
+                        <span className={s.upTitle}>{e.title || "Untitled"}</span>
                       </button>
                     </li>
-                  );
-                })}
-                {evs.length + tasks.length > 8 && <li className={s.upMore}>+{evs.length + tasks.length - 8} more</li>}
-              </ul>
-            )}
-          </div>
-        ))}
-      </div>
+                  ))}
+                  {tasks.slice(0, 4).map((t) => {
+                    const sub = t.subject_id ? data.subjectById[t.subject_id] : undefined;
+                    return (
+                      <li key={t.id}>
+                        <button type="button" className={s.upItem} onClick={() => go("todos")}>
+                          <span className={cx(s.upTime, "mono")}>P{t.priority}</span>
+                          {sub ? <ColorDot color={sub.color} /> : <span className={s.upTask} aria-hidden />}
+                          <span className={s.upTitle}>{t.title}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {evs.length + tasks.length > 8 && <li className={s.upMore}>+{evs.length + tasks.length - 8} more</li>}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      </CardBody>
     </section>
   );
 }
@@ -89,19 +91,21 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
         <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}><Contrast size={13} aria-hidden /> In progress</CardToggle>
         <span className={cx(s.count, "mono")}>{tasks.length}</span>
       </div>
-      {tasks.length === 0 ? (
-        <div className={s.emptyInline}>
-          <Contrast size={16} aria-hidden />
-          <span>Nothing in progress. Use the half-circle on a task to start it.</span>
-        </div>
-      ) : (
-        <div className={s.doingList}>
-          {shown.map((t) => <DoingItem key={t.id} task={t} data={data} onOpen={() => go("todos")} />)}
-        </div>
-      )}
-      {tasks.length > shown.length && (
-        <button type="button" className={cx(s.linkBtn, s.moreLink)} onClick={() => go("todos")}>+{tasks.length - shown.length} more in Todos</button>
-      )}
+      <CardBody id="doing" open={open_doing[0]}>
+        {tasks.length === 0 ? (
+          <div className={s.emptyInline}>
+            <Contrast size={16} aria-hidden />
+            <span>Nothing in progress. Use the half-circle on a task to start it.</span>
+          </div>
+        ) : (
+          <div className={s.doingList}>
+            {shown.map((t) => <DoingItem key={t.id} task={t} data={data} onOpen={() => go("todos")} />)}
+          </div>
+        )}
+        {tasks.length > shown.length && (
+          <button type="button" className={cx(s.linkBtn, s.moreLink)} onClick={() => go("todos")}>+{tasks.length - shown.length} more in Todos</button>
+        )}
+      </CardBody>
     </section>
   );
 }
@@ -234,23 +238,25 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
         <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}><NotebookPen size={13} aria-hidden /> Quick note</CardToggle>
         <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes <ArrowUpRight size={12} /></button>
       </div>
-      <div className={s.noteBox}>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={3}
-          placeholder="Capture a thought…" aria-label="Quick note" className={s.noteInput} />
-        <div className={s.noteBar}>
-          <span className={s.noteState} aria-live="polite">
-            {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : "Shift+Enter for a new line"}
-          </span>
-          <button type="button" className={s.noteSave} onClick={() => void save()} disabled={!text.trim()}>
-            Save <CornerDownLeft size={12} aria-hidden />
-          </button>
+      <CardBody id="note" open={open_note[0]}>
+        <div className={s.noteBox}>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={3}
+            placeholder="Capture a thought…" aria-label="Quick note" className={s.noteInput} />
+          <div className={s.noteBar}>
+            <span className={s.noteState} aria-live="polite">
+              {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : "Shift+Enter for a new line"}
+            </span>
+            <button type="button" className={s.noteSave} onClick={() => void save()} disabled={!text.trim()}>
+              Save <CornerDownLeft size={12} aria-hidden />
+            </button>
+          </div>
         </div>
-      </div>
-      {recent.length > 0 && (
-        <ul className={s.noteRecent} aria-label="Recent quick notes">
-          {recent.map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
-        </ul>
-      )}
+        {recent.length > 0 && (
+          <ul className={s.noteRecent} aria-label="Recent quick notes">
+            {recent.map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
+          </ul>
+        )}
+      </CardBody>
     </section>
   );
 }

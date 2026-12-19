@@ -1,33 +1,87 @@
 /**
- * Collapsible Today cards. Every card starts collapsed (just its header); clicking the title opens it.
- * Open/closed state is remembered per card (setting "today.openCards").
+ * Today card preferences and the pieces that animate them.
+ *   - open cards     (setting "today.openCards")   every card starts collapsed; CardBody animates height.
+ *   - hidden cards   (setting "today.hiddenCards") chosen in the toolbar's Cards menu.
+ *   - card order     (setting "today.cardOrder")   changed by dragging (see CardGrid.tsx).
  */
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, SlidersHorizontal } from "lucide-react";
 import { getSetting, setSetting } from "../../lib/settings";
+import { dur, ease, spring, useReduceMotion } from "../../lib/motion";
 import s from "./Today.module.css";
 
-const KEY = "today.openCards";
-let open = new Set<string>();
-let loaded: Promise<void> | null = null;
-const subs = new Set<() => void>();
-const emit = () => subs.forEach((f) => f());
+export const CARDS = [
+  { id: "focus", label: "Focus" },
+  { id: "doing", label: "In progress" },
+  { id: "note", label: "Quick note" },
+  { id: "tasks", label: "Today's tasks" },
+  { id: "upnext", label: "Up next" },
+  { id: "timeline", label: "Timeline" },
+] as const;
+export type CardId = (typeof CARDS)[number]["id"];
+
+/* ---- tiny persisted string-list store shared by every subscriber ---- */
+function listStore(key: string) {
+  let value: string[] = [];
+  let loaded = false;
+  let loading: Promise<void> | null = null;
+  const subs = new Set<() => void>();
+  const emit = () => subs.forEach((f) => f());
+  return {
+    get: () => value,
+    isLoaded: () => loaded,
+    set(next: string[]) { value = next; emit(); void setSetting(key, next); },
+    useValue(): string[] {
+      const [, force] = useState(0);
+      useEffect(() => {
+        const f = () => force((n) => n + 1);
+        subs.add(f);
+        loading ??= getSetting<string[]>(key, []).then(
+          (v) => { value = Array.isArray(v) ? v : []; loaded = true; emit(); },
+          () => { loaded = true; emit(); });
+        return () => { subs.delete(f); };
+      }, []);
+      return value;
+    },
+  };
+}
+
+const openStore = listStore("today.openCards");
+const hiddenStore = listStore("today.hiddenCards");
+const orderStore = listStore("today.cardOrder");
+
+/** True once open / hidden / order have loaded, so the grid's first paint is already in its saved state (no startup animation). */
+export function useTodayPrefsReady(): boolean {
+  openStore.useValue(); hiddenStore.useValue(); orderStore.useValue();
+  return openStore.isLoaded() && hiddenStore.isLoaded() && orderStore.isLoaded();
+}
+
+/* ---- stagger for Expand all / Collapse all: per-card delay, valid for a moment after the click ---- */
+let stagger = new Map<string, number>();
+let staggerAt = 0;
+const staggerFor = (id: string) => (Date.now() - staggerAt < 150 ? stagger.get(id) ?? 0 : 0);
 
 export function useCardOpen(id: string): [boolean, () => void] {
-  const [, force] = useState(0);
-  useEffect(() => {
-    const f = () => force((n) => n + 1);
-    subs.add(f);
-    loaded ??= getSetting<string[]>(KEY, []).then((ids) => { open = new Set(ids); emit(); });
-    return () => { subs.delete(f); };
-  }, []);
+  const ids = openStore.useValue();
   const toggle = () => {
-    open = new Set(open);
-    if (open.has(id)) open.delete(id); else open.add(id);
-    emit();
-    void setSetting(KEY, [...open]);
+    stagger.delete(id);
+    const cur = openStore.get();
+    openStore.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   };
-  return [open.has(id), toggle];
+  return [ids.includes(id), toggle];
+}
+
+function setAllOpen(v: boolean, ids: readonly string[]) {
+  // Stagger top-to-bottom in what the user sees (masonry columns), not in data order.
+  const cur = new Set(openStore.get());
+  const changing = [...document.querySelectorAll<HTMLElement>("[data-today-card]")]
+    .filter((el) => ids.includes(el.dataset.todayCard!) && cur.has(el.dataset.todayCard!) !== v)
+    .map((el) => ({ id: el.dataset.todayCard!, r: el.getBoundingClientRect() }))
+    .sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+  stagger = new Map(changing.map((c, i) => [c.id, i * 0.03]));
+  staggerAt = Date.now();
+  openStore.set(v ? [...new Set([...cur, ...ids])] : [...cur].filter((x) => !ids.includes(x)));
 }
 
 /** The card's title as a disclosure button (chevron rotates when open). */
@@ -42,20 +96,39 @@ export function CardToggle({ isOpen, onToggle, children }: { isOpen: boolean; on
   );
 }
 
-export const CARDS = [
-  { id: "focus", label: "Focus" },
-  { id: "doing", label: "In progress" },
-  { id: "note", label: "Quick note" },
-  { id: "tasks", label: "Today's tasks" },
-  { id: "upnext", label: "Up next" },
-  { id: "timeline", label: "Timeline" },
-] as const;
-export type CardId = (typeof CARDS)[number]["id"];
-
-function setAllOpen(v: boolean, ids: readonly string[]) {
-  open = v ? new Set(ids) : new Set();
-  emit();
-  void setSetting(KEY, [...open]);
+/**
+ * Everything below a card's header. Height springs between 0 and auto (interruptible), content fades and rises 4px.
+ * Stays mounted while closed (inert) so scroll positions and drafts survive; overflow is clipped only while
+ * closed or moving, so popovers inside an open card aren't cut off.
+ */
+export function CardBody({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
+  const reduce = useReduceMotion();
+  const [moving, setMoving] = useState(false);
+  const delay = staggerFor(id);
+  return (
+    <motion.div
+      className={s.cardBody}
+      initial={false}
+      animate={{ height: open ? "auto" : 0 }}
+      transition={reduce ? { duration: 0 } : { ...spring.default, delay }}
+      onAnimationStart={() => setMoving(true)}
+      onAnimationComplete={() => setMoving(false)}
+      style={{ overflow: open && !moving ? "visible" : "hidden" }}
+      inert={!open}
+      aria-hidden={!open || undefined}
+    >
+      <motion.div
+        className={s.cardBodyInner}
+        initial={false}
+        animate={open ? { opacity: 1, y: 0 } : { opacity: 0, y: reduce ? 0 : 4 }}
+        transition={open
+          ? { opacity: { duration: dur.base, ease: ease.out, delay: delay + (reduce ? 0 : 0.05) }, y: { ...spring.default, delay } }
+          : { duration: dur.quick, ease: ease.out, delay }}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  );
 }
 
 /**
@@ -64,39 +137,41 @@ function setAllOpen(v: boolean, ids: readonly string[]) {
  */
 export function cardClick(e: MouseEvent<HTMLElement>, [isOpen, toggle]: [boolean, () => void]) {
   const target = e.target as HTMLElement;
+  if (target.closest("[data-card-grip]")) return;
   if (!isOpen) { e.preventDefault(); toggle(); return; }
   if (target.closest("a, button, input, textarea, select, [role=button], [contenteditable]")) return;
   if (target.closest("[data-card-head]")) toggle();
 }
 
-/* ---- which cards are shown (setting "today.hiddenCards") ---- */
-const HIDDEN_KEY = "today.hiddenCards";
-let hidden = new Set<string>();
-let hiddenLoaded: Promise<void> | null = null;
-const hiddenSubs = new Set<() => void>();
+/* ---- which cards are shown ---- */
 export function useHiddenCards(): Set<string> {
-  const [, force] = useState(0);
-  useEffect(() => {
-    const f = () => force((n) => n + 1);
-    hiddenSubs.add(f);
-    hiddenLoaded ??= getSetting<string[]>(HIDDEN_KEY, []).then((ids) => { hidden = new Set(ids); hiddenSubs.forEach((g) => g()); });
-    return () => { hiddenSubs.delete(f); };
-  }, []);
-  return hidden;
+  const ids = hiddenStore.useValue();
+  return useMemo(() => new Set(ids), [ids]);
 }
 function toggleHidden(id: string) {
-  hidden = new Set(hidden);
-  if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
-  hiddenSubs.forEach((g) => g());
-  void setSetting(HIDDEN_KEY, [...hidden]);
+  const cur = hiddenStore.get();
+  hiddenStore.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
 }
+
+/* ---- card order: saved ids first (unknown dropped), any new cards appended ---- */
+const KNOWN = CARDS.map((c) => c.id as string);
+export function useCardOrder(): string[] {
+  const saved = orderStore.useValue();
+  return useMemo(() => {
+    const seen = new Set<string>();
+    const out = saved.filter((id) => KNOWN.includes(id) && !seen.has(id) && !!seen.add(id));
+    return [...out, ...KNOWN.filter((id) => !seen.has(id))];
+  }, [saved]);
+}
+export const setCardOrder = (ids: string[]) => orderStore.set(ids);
 
 /** Small toolbar above the grid: expand / collapse all, and a "Cards" menu to choose which cards show. */
 export function TodayToolbar() {
   const hiddenNow = useHiddenCards();
-  useCardOpen("__toolbar"); // re-render on open/close changes
-  const shown = CARDS.filter((c) => !hiddenNow.has(c.id)).map((c) => c.id);
-  const allOpen = shown.length > 0 && shown.every((id) => open.has(id));
+  const openIds = openStore.useValue();
+  const reduce = useReduceMotion();
+  const shown = CARDS.filter((c) => !hiddenNow.has(c.id)).map((c) => c.id as string);
+  const allOpen = shown.length > 0 && shown.every((id) => openIds.includes(id));
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -107,26 +182,35 @@ export function TodayToolbar() {
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [menu]);
+  const shift = reduce ? 0 : -4;
   return (
     <div className={s.toolbar}>
       <button type="button" className={s.toolBtn} onClick={() => setAllOpen(!allOpen, shown)}>
         {allOpen ? <ChevronsDownUp size={13} /> : <ChevronsUpDown size={13} />} {allOpen ? "Collapse all" : "Expand all"}
       </button>
       <div className={s.menuWrap} ref={ref}>
-        <button type="button" className={s.toolBtn} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        <button type="button" className={s.toolBtn} aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
           <SlidersHorizontal size={13} /> Cards
         </button>
-        {menu && (
-          <div className={s.cardMenu} role="menu">
-            <div className={s.cardMenuTitle}>Show on Today</div>
-            {CARDS.map((c) => (
-              <label key={c.id} className={s.cardMenuItem}>
-                <input type="checkbox" checked={!hiddenNow.has(c.id)} onChange={() => toggleHidden(c.id)} />
-                {c.label}
-              </label>
-            ))}
-          </div>
-        )}
+        <AnimatePresence>
+          {menu && (
+            <motion.div
+              className={s.cardMenu}
+              role="menu"
+              initial={{ opacity: 0, y: shift }}
+              animate={{ opacity: 1, y: 0, transition: reduce ? { duration: dur.quick } : { ...spring.snappy, opacity: { duration: dur.quick, ease: ease.out } } }}
+              exit={{ opacity: 0, y: shift, transition: { duration: dur.quick, ease: ease.out } }}
+            >
+              <div className={s.cardMenuTitle}>Show on Today</div>
+              {CARDS.map((c) => (
+                <label key={c.id} className={s.cardMenuItem}>
+                  <input type="checkbox" checked={!hiddenNow.has(c.id)} onChange={() => toggleHidden(c.id)} />
+                  {c.label}
+                </label>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

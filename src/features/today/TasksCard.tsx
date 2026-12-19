@@ -2,7 +2,7 @@
  * Today's tasks: overdue + due today, grouped by subject, priority-sorted, with stage quick actions,
  * a progress ring, continuous inline add (due today) and a "Done today" tail struck through.
  */
-import { CardToggle, cardClick, useCardOpen } from "./collapse";
+import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { CornerDownLeft, ListTodo, Plus, Target, Timer } from "lucide-react";
@@ -46,46 +46,47 @@ export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: To
             <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
           </div>
         </div>
+        <CardBody id="tasks" open={open_tasks[0]}>
+          <AddTask ref={addRef} />
 
-        <AddTask ref={addRef} />
-
-        <div className={s.taskScroll}>
-          {total === 0 ? (
-            <div className={s.empty}>
-              <div className={s.emptyArt} aria-hidden><span /><span /><span /></div>
-              <div className={s.emptyTitle}>A clean slate</div>
-              <div className={s.emptyText}>Nothing due today. Add a task above or press <kbd className={s.kbd}>N</kbd>.</div>
-            </div>
-          ) : (
-            <>
-              {open.length === 0 && (
-                <div className={s.allDone}>Everything for today is done. Nice work.</div>
-              )}
-              {groups.map((g) => (
-                <div key={g.id || "none"} className={s.group}>
-                  {(groups.length > 1 || g.id) && (
-                    <div className={s.groupHead}>
-                      {g.color ? <ColorDot color={g.color} /> : <span className={s.dotBlank} />}
-                      <span>{g.name}</span>
-                      <span className={cx(s.groupCount, "mono")}>{g.tasks.length}</span>
-                    </div>
-                  )}
-                  <ul className={s.taskList}>
-                    {g.tasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
-                  </ul>
-                </div>
-              ))}
-              {doneToday.length > 0 && (
-                <div className={s.group}>
-                  <div className={s.groupHead}><span>Done today</span><span className={cx(s.groupCount, "mono")}>{doneToday.length}</span></div>
-                  <ul className={s.taskList}>
-                    {doneToday.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+          <div className={s.taskScroll}>
+            {total === 0 ? (
+              <div className={s.empty}>
+                <div className={s.emptyArt} aria-hidden><span /><span /><span /></div>
+                <div className={s.emptyTitle}>A clean slate</div>
+                <div className={s.emptyText}>Nothing due today. Add a task above or press <kbd className={s.kbd}>N</kbd>.</div>
+              </div>
+            ) : (
+              <>
+                {open.length === 0 && (
+                  <div className={s.allDone}>Everything for today is done. Nice work.</div>
+                )}
+                {groups.map((g) => (
+                  <div key={g.id || "none"} className={s.group}>
+                    {(groups.length > 1 || g.id) && (
+                      <div className={s.groupHead}>
+                        {g.color ? <ColorDot color={g.color} /> : <span className={s.dotBlank} />}
+                        <span>{g.name}</span>
+                        <span className={cx(s.groupCount, "mono")}>{g.tasks.length}</span>
+                      </div>
+                    )}
+                    <ul className={s.taskList}>
+                      {g.tasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
+                    </ul>
+                  </div>
+                ))}
+                {doneToday.length > 0 && (
+                  <div className={s.group}>
+                    <div className={s.groupHead}><span>Done today</span><span className={cx(s.groupCount, "mono")}>{doneToday.length}</span></div>
+                    <ul className={s.taskList}>
+                      {doneToday.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </CardBody>
       </section>
     );
   },

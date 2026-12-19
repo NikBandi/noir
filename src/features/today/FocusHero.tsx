@@ -2,7 +2,7 @@
  * Focus hero. Idle: big Lock in button, a task picker, today's stats and a 7-day bar chart.
  * Active: live timer with phase progress, linked task, pause/resume/stop and the cycle dots.
  */
-import { CardToggle, cardClick, useCardOpen } from "./collapse";
+import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format } from "date-fns";
 import { ArrowUpRight, ChevronDown, Coffee, Pause, Play, Search, Square, Target, X } from "lucide-react";
@@ -34,15 +34,17 @@ export function FocusHero({ data, candidates, style }: { data: TaskData; candida
           <button type="button" className={s.linkBtn} onClick={() => go("focus")}>Open <ArrowUpRight size={12} /></button>
         </div>
       </div>
-      {active ? <Running /> : <Idle data={data} candidates={candidates} />}
-      <div className={s.focusFoot}>
-        <div className={s.statsRow}>
-          <Stat value={String(f.stats.sessions)} label={f.stats.sessions === 1 ? "session" : "sessions"} />
-          <Stat value={formatMinutes(f.stats.minutes)} label="focused today" />
-          <Stat value={formatMinutes(Math.round(week.reduce((a, d) => a + d.minutes, 0) / 7))} label="daily avg (7d)" />
+      <CardBody id="focus" open={open_focus[0]}>
+        {active ? <Running /> : <Idle data={data} candidates={candidates} />}
+        <div className={s.focusFoot}>
+          <div className={s.statsRow}>
+            <Stat value={String(f.stats.sessions)} label={f.stats.sessions === 1 ? "session" : "sessions"} />
+            <Stat value={formatMinutes(f.stats.minutes)} label="focused today" />
+            <Stat value={formatMinutes(Math.round(week.reduce((a, d) => a + d.minutes, 0) / 7))} label="daily avg (7d)" />
+          </div>
+          <WeekBars days={week} />
         </div>
-        <WeekBars days={week} />
-      </div>
+      </CardBody>
     </section>
   );
 }
