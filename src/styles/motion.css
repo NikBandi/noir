@@ -1,0 +1,50 @@
+/*
+ * Shared motion tokens. One curve family, one duration scale; springs for JS live in src/lib/motion.ts.
+ * No ease-in on UI. Exits are faster than entrances. Everything is transform/opacity.
+ */
+:root {
+  /* Curves */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);   /* entering / exiting UI */
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1); /* moving on screen */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);      /* panels, sheets */
+  --ease-standard: ease;                              /* hover / color */
+
+  /* Durations */
+  --dur-instant: 80ms;   /* press feedback */
+  --dur-quick: 150ms;    /* hover, small popovers, exits */
+  --dur-base: 200ms;     /* menus, toasts, list items */
+  --dur-panel: 280ms;    /* drawers, modals, screens */
+
+  /* Press */
+  --press-scale: 0.97;
+}
+
+/* Motion setting (Settings → Motion). "reduced" keeps fades, drops movement; "off" stops everything. */
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+  scroll-behavior: auto !important;
+}
+html[data-motion="reduced"] .m-press:active, html[data-motion="off"] .m-press:active { transform: none !important; }
+
+/* Reusable press feedback for ad-hoc buttons. */
+.m-press { transition: transform var(--dur-instant) var(--ease-out-strong); }
+.m-press:active:not(:disabled) { transform: scale(var(--press-scale)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-press:active:not(:disabled) { transform: none; }
+}
+
+/* Shared entrance keyframes (CSS-only popovers). Pair with transform-origin at the trigger. */
+@keyframes m-pop { from { opacity: 0; transform: scale(0.96); } }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-rise { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes m-pop { from { opacity: 0; } }
+  @keyframes m-rise { from { opacity: 0; } }
+}
+html[data-motion="reduced"] { --m-pop: m-fade; }

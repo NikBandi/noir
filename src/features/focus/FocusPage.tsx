@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer, X } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
 import { PHASE_LABEL, formatClock, useFocus, type BlockerMode, type FocusPhase } from "./FocusContext";
+import { useBlockerState } from "./blocker";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -68,6 +70,7 @@ export function FocusPage() {
           <span className={s.blockerHint}>
             {f.blockerMode === "strict" ? "Ending early takes a 3-second hold." : f.blockerMode === "soft" ? "Can be turned off any time." : "No blocking."}
           </span>
+          <BlockingIndicator />
         </div>
       </div>
 
@@ -89,7 +92,7 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: boolean }) {
   const f = useFocus();
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const [editing, setEditing] = useState(false);
   const progress = f.plannedMs > 0 ? 1 - f.remainingMs / f.plannedMs : 0;
   const editable = f.status === "idle" && !!canEdit;
@@ -135,7 +138,7 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
  * number field (Enter applies, Esc returns to the wheel).
  */
 function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current: number; onDone: (minutes: number | null) => void }) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const [value, setValue] = useState(current);
   const [typed, setTyped] = useState<string | null>(null);
   const wheelRef = useRef<HTMLDivElement>(null);
@@ -316,7 +319,7 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
   const f = useFocus();
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   return (
     <AnimatePresence>
       {open && (
@@ -339,5 +342,18 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Live "blocking active" line under the blocker mode while a session is blocking. */
+function BlockingIndicator() {
+  const b = useBlockerState();
+  if (b.mode === "off" || !b.status) return null;
+  const { sitesActive, appsActive, helperInstalled } = b.status;
+  return (
+    <span className={s.blockerHint} role="status">
+      ● Blocking {sitesActive.length} site{sitesActive.length === 1 ? "" : "s"} · {appsActive.length} app{appsActive.length === 1 ? "" : "s"}
+      {!helperInstalled && " (install the blocker helper in Settings to block sites)"}
+    </span>
   );
 }

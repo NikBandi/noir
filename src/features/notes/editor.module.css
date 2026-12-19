@@ -309,7 +309,7 @@
   transform: translateY(-1px) rotate(-45deg) scale(0);
   transition: transform var(--dur-fast) var(--ease-spring);
 }
-.prose ul[data-type="taskList"] input[type="checkbox"]:checked { background: var(--fg); border-color: var(--fg); }
+.prose ul[data-type="taskList"] input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
 .prose ul[data-type="taskList"] input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(-45deg) scale(1); }
 .prose ul[data-type="taskList"] input[type="checkbox"]:active { transform: scale(0.9); }
 .prose ul[data-type="taskList"] input[type="checkbox"]:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 2px; }
@@ -343,6 +343,36 @@
   color: var(--muted); opacity: 0.7; font-style: normal;
 }
 
+/* Folding (folding.ts): gutter chevron on hover, always shown when collapsed; hidden children. */
+.prose li, .prose > :is(h1, h2, h3, h4) { position: relative; }
+.foldToggle {
+  position: absolute; top: 0; left: -1.55em; z-index: 1;
+  width: 1.2em; height: 1.65em; padding: 0; border: 0; background: none;
+  display: inline-grid; place-items: center;
+  color: var(--muted); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-fast, 120ms), color var(--dur-fast, 120ms);
+}
+.foldToggle svg { transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); transform: rotate(90deg); }
+.foldToggle:hover { color: var(--fg); }
+.prose > :is(h1, h2, h3, h4) > .foldToggle { height: 1.3em; left: -1.25em; }
+.prose ul[data-type="taskList"] > li > div > .foldToggle { left: -1.55em; }
+.prose li:hover:not(:has(li:hover)) > .foldToggle,
+.prose li:hover:not(:has(li:hover)) > div > .foldToggle,
+.prose > :is(h1, h2, h3, h4):hover > .foldToggle,
+.foldCollapsed > .foldToggle, .foldCollapsed > div > .foldToggle { opacity: 1; }
+.foldCollapsed > .foldToggle svg, .foldCollapsed > div > .foldToggle svg { transform: rotate(0deg); }
+.foldHidden { display: none !important; }
+/* A quiet "…" after a folded line. */
+.foldCollapsed:is(h1, h2, h3, h4)::after,
+li.foldCollapsed > p:first-of-type::after,
+li.foldCollapsed > div > p:first-of-type::after {
+  content: "…"; margin-left: 0.35em; padding: 0 0.3em; border-radius: 4px;
+  color: var(--muted); background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-weight: 400; font-size: 0.85em;
+}
+.prose > :is(h1, h2, h3, h4) > .foldToggle svg { width: 0.6em; height: 0.6em; min-width: 14px; min-height: 14px; }
+
 @media (prefers-reduced-motion: reduce) {
   .slash, .bubble, .prose :global(.noir-autocorrected) { animation: none; }
+  .foldToggle svg { transition: none; }
 }

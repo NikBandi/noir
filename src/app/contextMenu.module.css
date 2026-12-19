@@ -8,7 +8,7 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.12);
   font-size: var(--text-sm); line-height: 1;
   user-select: none; outline: none;
-  animation: menuIn var(--dur-fast) var(--ease-out);
+  animation: menuIn var(--dur-quick) var(--ease-out-strong);
 }
 [data-theme="dark"] .menu { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.6); }
 
@@ -17,7 +17,7 @@
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .menu { animation: none; }
+  .menu { animation-name: m-fade; }
 }
 
 .item {
@@ -51,8 +51,8 @@
   background: var(--inverse-bg); color: var(--inverse-fg);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: 999px;
   font-size: var(--text-sm); font-weight: 500; white-space: nowrap; max-width: 90vw;
-  transform: translateX(-50%);
-  animation: toastIn var(--dur) var(--ease-out);
+  /* Centred without a transform so motion/react owns transform (enter/exit). */
+  left: 0; right: 0; margin-inline: auto; width: fit-content;
 }
 .toast.noUndo { padding-right: var(--space-4); }
 .toastText { overflow: hidden; text-overflow: ellipsis; }
@@ -61,11 +61,7 @@
   background: var(--inverse-fg); color: var(--inverse-bg);
   font-size: var(--text-sm); font-weight: 600; cursor: pointer;
 }
+.toastUndo { transition: opacity var(--dur-quick) var(--ease-standard), transform var(--dur-instant) var(--ease-out-strong); }
 .toastUndo:hover { opacity: 0.85; }
-@keyframes toastIn {
-  from { opacity: 0; transform: translate(-50%, 12px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .toast { animation: none; }
-}
+.toastUndo:active { transform: scale(var(--press-scale)); }
+

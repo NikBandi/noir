@@ -20,6 +20,8 @@ import { DetailPanel } from "./DetailPanel";
 import { DoneView } from "./DoneView";
 import { SubjectManager } from "./SubjectManager";
 import { TagFilterBar } from "./TagFilterBar";
+import { motion } from "motion/react";
+import { dur, ease } from "../../lib/motion";
 import s from "./TodosPage.module.css";
 
 const VIEWS: { value: TodoView; label: string }[] = [
@@ -142,9 +144,13 @@ export function TodosPage() {
 
       <div className={s.main}>
         <div className={s.viewArea}>
-          {tab === "active"
-            ? <View {...props} />
-            : <DoneView data={data} subjectFilter={subjectFilter} onOpen={setOpenId} />}
+          {/* View switch: new view fades in (no exit layer, so rapid switching never stacks). */}
+          <motion.div key={tab === "active" ? view : "done"} style={{ height: "100%" }}
+            initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: dur.base, ease: ease.out }}>
+            {tab === "active"
+              ? <View {...props} />
+              : <DoneView data={data} subjectFilter={subjectFilter} onOpen={setOpenId} />}
+          </motion.div>
         </div>
         <DetailPanel taskId={openId} data={data} onClose={() => setOpenId(null)} />
       </div>

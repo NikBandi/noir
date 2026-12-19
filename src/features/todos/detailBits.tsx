@@ -3,7 +3,8 @@
  * priority bars, task meta (subject dot, tags, due chip), relative times, focus-session history and an undo toast.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import { differenceInCalendarDays, format, isSameYear } from "date-fns";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import { db } from "../../lib/db";
@@ -79,7 +80,7 @@ interface ToastState { id: number; message: string; undo?: () => void }
 export function useUndoToast(ms = 5000): { show: (message: string, undo?: () => void) => void; node: ReactNode } {
   const [toast, setToast] = useState<ToastState | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const dismiss = useCallback(() => { window.clearTimeout(timer.current); setToast(null); }, []);
   const show = useCallback((message: string, undo?: () => void) => {

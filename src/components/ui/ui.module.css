@@ -13,7 +13,7 @@
 .sm { height: 28px; padding: 0 var(--space-3); font-size: var(--text-sm); }
 .md { height: 34px; padding: 0 var(--space-4); }
 .lg { height: 44px; padding: 0 var(--space-5); font-size: var(--text-lg); }
-.primary { background: var(--fg); color: var(--bg); }
+.primary { background: var(--accent); color: var(--accent-fg); }
 .primary:hover:not(:disabled) { background: var(--strong-muted); }
 .outline { border-color: var(--line); background: transparent; }
 .outline:hover:not(:disabled) { border-color: var(--fg); }
@@ -29,7 +29,7 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 
 .checkbox { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--fg); border-radius: 5px; background: transparent;
   display: grid; place-items: center; padding: 0; transition: background var(--dur-fast); }
-.checkbox[aria-checked="true"] { background: var(--fg); color: var(--bg); }
+.checkbox[aria-checked="true"] { background: var(--accent); color: var(--accent-fg); }
 .checkbox svg { width: 12px; height: 12px; }
 
 .dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--bg); color: var(--fg);
@@ -51,3 +51,29 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--chip, var(--muted)); }
 :global([data-mono]) .chip { background: var(--surface); color: var(--fg); }
 :global([data-mono]) .dot { background: var(--fg); }
+
+/* ---- motion (see styles/motion.css) ---- */
+.btn { transition-timing-function: var(--ease-standard); }
+.checkbox { transition: background var(--dur-quick) var(--ease-standard), transform var(--dur-instant) var(--ease-out-strong); }
+.checkbox:active { transform: scale(0.92); }
+/* Tick draws itself in when checked. */
+.checkbox svg path, .checkbox svg polyline { stroke-dasharray: 24; animation: tick var(--dur-base) var(--ease-out-strong) both; }
+@keyframes tick { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+/* Modal: scale + fade from 0.96, symmetric exit (Modal sets data-closing, then closes on animationend). */
+.dialog[open] { animation: dialogIn var(--dur-panel) var(--ease-out-strong); }
+.dialog[open]::backdrop { animation: backdropIn var(--dur-panel) var(--ease-out-strong); }
+.dialog[data-closing] { animation: dialogOut var(--dur-quick) var(--ease-out-strong) forwards; }
+.dialog[data-closing]::backdrop { animation: backdropOut var(--dur-quick) var(--ease-out-strong) forwards; }
+@keyframes dialogIn { from { opacity: 0; transform: scale(0.96); } }
+@keyframes dialogOut { to { opacity: 0; transform: scale(0.96); } }
+@keyframes backdropIn { from { opacity: 0; } }
+@keyframes backdropOut { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .checkbox:active { transform: none; }
+  .checkbox svg path, .checkbox svg polyline { animation: none; }
+  @keyframes dialogIn { from { opacity: 0; } }
+  @keyframes dialogOut { to { opacity: 0; } }
+}
+:global(html[data-motion="reduced"]) .dialog[open] { animation-name: backdropIn; }
+:global(html[data-motion="reduced"]) .dialog[data-closing] { animation-name: backdropOut; }
+:global(html[data-motion="reduced"]) .checkbox:active { transform: none; }

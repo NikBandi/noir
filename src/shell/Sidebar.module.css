@@ -1,6 +1,6 @@
 .sidebar { width: var(--sidebar-w); flex: none; height: 100%; border-right: 1px solid var(--line); overflow: hidden;
   display: flex; flex-direction: column; padding: var(--space-5) var(--space-3) var(--space-4); }
-.ready { transition: width var(--dur) var(--ease-out), padding var(--dur) var(--ease-out); }
+.ready { transition: width var(--dur-panel) var(--ease-drawer), padding var(--dur-panel) var(--ease-drawer); }
 .collapsed { width: 60px; padding-left: var(--space-2); padding-right: var(--space-2); }
 
 /* ---- brand + collapse toggle ---- */
@@ -24,13 +24,19 @@
 
 .item { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 34px; padding: 0 var(--space-3);
   border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--strong-muted);
-  white-space: nowrap; overflow: hidden; transition: background var(--dur-fast), color var(--dur-fast), padding var(--dur) var(--ease-out); }
+  white-space: nowrap; transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard),
+  padding var(--dur-panel) var(--ease-drawer), transform var(--dur-instant) var(--ease-out-strong); }
+.item:active { transform: scale(var(--press-scale)); }
 .item svg { width: 16px; height: 16px; flex: none; }
 .item:hover { background: var(--surface); color: var(--fg); }
-.active, .active:hover { background: var(--fg); color: var(--bg); font-weight: 600; }
+.active, .active:hover { background: transparent; color: var(--bg); font-weight: 600; }
+/* Active fill: drawn by a motion span (layoutId) so it glides between items. Content sits above it. */
+.pill { position: absolute; inset: 0; z-index: 1; border-radius: var(--radius-sm); background: var(--fg); pointer-events: none; }
+.item > :not(.pill) { position: relative; z-index: 2; }
 .collapsed .item { padding: 0 14px; }
 
-.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-fast); }
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--dur-quick) var(--ease-out-strong); }
+.collapsed .label { transition-duration: var(--dur-instant); }
 .collapsed .label { opacity: 0; pointer-events: none; }
 
 /* Subtle grip: only on hover, only in the expanded sidebar. */
@@ -65,7 +71,7 @@
 .collapsed .divider { margin: var(--space-3) var(--space-1); }
 .lockIn { margin: var(--space-3) var(--space-2) 0; height: 44px; border: 0; border-radius: var(--radius); background: var(--fg); color: var(--bg);
   font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
-  white-space: nowrap; overflow: hidden; transition: transform var(--dur-fast), margin var(--dur) var(--ease-out); }
+  white-space: nowrap; overflow: hidden; transition: transform var(--dur-instant) var(--ease-out-strong), margin var(--dur-panel) var(--ease-drawer); }
 .lockIn:active { transform: scale(0.97); }
 .collapsed .lockIn { margin: var(--space-3) 0 0; padding: 0; }
 .timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -73,11 +79,14 @@
 
 /* ---- context menu ---- */
 .menu { position: fixed; z-index: 1000; min-width: 160px; padding: var(--space-1); border: 1px solid var(--line);
-  border-radius: var(--radius); background: var(--bg); box-shadow: 0 8px 24px -8px rgb(0 0 0 / 25%); }
+  border-radius: var(--radius); background: var(--bg); box-shadow: 0 8px 24px -8px rgb(0 0 0 / 25%);
+  transform-origin: top left; animation: var(--m-pop, m-pop) var(--dur-quick) var(--ease-out-strong); }
 .menuItem { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 30px; padding: 0 var(--space-2);
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); text-align: left; font-size: var(--text-sm); }
 .menuItem:hover, .menuItem:focus-visible { background: var(--surface); outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .ready, .item, .label, .grip, .lockIn, .restore, .collapseBtn, .showHidden { transition: none; }
+  .item:active { transform: none; }
+  .menu { animation-name: m-fade; }
 }

@@ -6,11 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import {
   closestCenter, closestCorners, getFirstCollision, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection,
   useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent,
-  type DragStartEvent, type DropAnimation, type UniqueIdentifier,
+  type DragStartEvent, type DropAnimation, type UniqueIdentifier, useDndContext,
 } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { ease, spring, useReduceMotion } from "../../lib/motion";
 import { Plus } from "lucide-react";
 import { cx } from "../../components/ui";
 import { createTodo, setSortOrders, type Todo, type TodoInput } from "./repo";
@@ -56,7 +57,8 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
   columnsRef.current = columns;
   const origin = useRef<string | null>(null);
   const lastOver = useRef<UniqueIdentifier | null>(null);
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
+  useState(markBoardMounted);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -153,7 +155,7 @@ export function useKanbanDnd(base: Columns, commit: (r: MoveResult) => Promise<v
 
   const onDragCancel = useCallback(() => { finish(); setOverride(null); }, [finish]);
 
-  const dropAnimation: DropAnimation | null = reduce ? null : { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+  const dropAnimation: DropAnimation | null = reduce ? null : { duration: 220, easing: `cubic-bezier(${ease.out.join(", ")})` };
 
   return {
     columns, activeId, findContainer,
@@ -172,6 +174,34 @@ export async function commitMove(r: MoveResult, byId: Record<string, Todo>, patc
 export function DropZone({ id, className, children, label }: { id: string; className?: string; children: ReactNode; label?: string }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return <div ref={setNodeRef} className={cx(className, isOver && s.over)} data-over={isOver || undefined} aria-label={label}>{children}</div>;
+}
+
+// Cards that mount within this window after a board mounts appear without an entrance (first paint, view switch).
+let boardMountedAt = 0;
+export const markBoardMounted = () => { boardMountedAt = Date.now(); };
+
+/**
+ * Layout motion for a draggable card, on a wrapper *inside* the element dnd-kit transforms. While any drag is
+ * active, layout / layoutId are off so motion never fights dnd-kit's transforms; otherwise cards glide when
+ * siblings are added / removed / reordered, glide across cells (layoutId) when their stage changes by key or
+ * button, and new cards fade/scale in.
+ */
+export function CardMotion({ id, children }: { id: string; children: ReactNode }) {
+  const { active } = useDndContext();
+  const reduce = useReduceMotion();
+  const live = !active && !reduce;
+  const [fresh] = useState(() => !active && Date.now() - boardMountedAt > 600);
+  return (
+    <motion.div
+      layout={live ? "position" : false}
+      layoutId={live ? `card-${id}` : undefined}
+      initial={fresh && !reduce ? { opacity: 0, scale: 0.97 } : false}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={spring.snappy}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 /**
@@ -195,7 +225,9 @@ export function SortableTaskCard(props: Omit<TaskCardProps, "dragging">) {
       aria-roledescription="Task card. Space to pick up, arrows to move, Enter to open, 1 2 3 to set stage"
       aria-keyshortcuts="1 2 3 [ ]"
       aria-label={taskAriaLabel(props.task, props.data)}>
-      <TaskCard {...props} focusable={false} onOpen={(id) => { if (!recentlyDropped()) props.onOpen(id); }} />
+      <CardMotion id={props.task.id}>
+        <TaskCard {...props} focusable={false} onOpen={(id) => { if (!recentlyDropped()) props.onOpen(id); }} />
+      </CardMotion>
     </div>
   );
 }

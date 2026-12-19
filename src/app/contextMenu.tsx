@@ -18,6 +18,8 @@ import {
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { dur, ease, spring } from "../lib/motion";
 import { Check, ChevronRight, ClipboardPaste, Copy, Delete, Scissors, TextSelect } from "lucide-react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import s from "./contextMenu.module.css";
@@ -571,7 +573,11 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
             aria-orientation="vertical"
             aria-activedescendant={active >= 0 ? `ctx-0-${active}` : undefined}
             className={s.menu}
-            style={{ left: pos?.x ?? menu.x, top: pos?.y ?? menu.y, visibility: pos ? "visible" : "hidden" }}
+            style={{
+              left: pos?.x ?? menu.x, top: pos?.y ?? menu.y, visibility: pos ? "visible" : "hidden",
+              // Grow from the click point: flipped menus grow from their right / bottom edge.
+              transformOrigin: pos ? `${pos.x < menu.x ? "right" : "left"} ${pos.y < menu.y ? "bottom" : "top"}` : undefined,
+            }}
             onMouseDown={swallow}
             onContextMenu={swallow}
           >
@@ -584,7 +590,10 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
               aria-orientation="vertical"
               aria-activedescendant={sub.active >= 0 ? `ctx-1-${sub.active}` : undefined}
               className={s.menu}
-              style={{ left: subPos?.x ?? 0, top: subPos?.y ?? 0, visibility: subPos ? "visible" : "hidden" }}
+              style={{
+                left: subPos?.x ?? 0, top: subPos?.y ?? 0, visibility: subPos ? "visible" : "hidden",
+                transformOrigin: subPos && menuRef.current && subPos.x < menuRef.current.getBoundingClientRect().left ? "right top" : "left top",
+              }}
               onMouseDown={swallow}
               onContextMenu={swallow}
             >
@@ -594,16 +603,23 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
         </>,
         document.body,
       )}
-      {toastState && createPortal(
-        <div key={toastState.id} className={[s.toast, !toastState.undo && s.noUndo].filter(Boolean).join(" ")} role="status">
-          <span className={s.toastText}>{toastState.message}</span>
-          {toastState.undo && (
-            <button type="button" className={s.toastUndo}
-              onClick={() => { toastState.undo?.(); window.clearTimeout(toastTimer.current); setToast(null); }}>
-              Undo
-            </button>
+      {createPortal(
+        <AnimatePresence>
+          {toastState && (
+            <motion.div key={toastState.id} className={[s.toast, !toastState.undo && s.noUndo].filter(Boolean).join(" ")} role="status"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: spring.snappy }}
+              exit={{ opacity: 0, y: 6, transition: { duration: dur.quick, ease: ease.out } }}>
+              <span className={s.toastText}>{toastState.message}</span>
+              {toastState.undo && (
+                <button type="button" className={s.toastUndo}
+                  onClick={() => { toastState.undo?.(); window.clearTimeout(toastTimer.current); setToast(null); }}>
+                  Undo
+                </button>
+              )}
+            </motion.div>
           )}
-        </div>,
+        </AnimatePresence>,
         document.body,
       )}
     </>

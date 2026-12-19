@@ -1,0 +1,4 @@
+export { useEditorCaret } from "./useEditorCaret";
+export { installInputCaret } from "./inputCaret";
+export { useSmoothCaretEnabled, setSmoothCaret, SMOOTH_CARET_KEY } from "./caretSetting";
+export { motionAllowed } from "./overlay";

@@ -1,0 +1,263 @@
+#![allow(dead_code)] // shared with the noir-blocker bin; each side uses a different subset
+//! Pure hosts-file logic shared by Noir (validation) and the elevated `noir-blocker` helper (rewrite).
+//! No I/O beyond what callers pass in, so it is fully unit-tested.
+//!
+//! Security model: the helper runs elevated and reads a request written by an unprivileged process, so
+//! everything here is strict. Only the block between `BEGIN`/`END` markers is ever touched, every domain is
+//! validated against a tight hostname grammar, and the output contains nothing but `0.0.0.0`/`::` lines.
+
+pub const BEGIN: &str = "# >>> noir-blocker";
+pub const END: &str = "# <<< noir-blocker";
+pub const MAX_DOMAINS: usize = 500;
+/// Hard cap on the hosts file we are willing to process (a normal one is a few KB).
+pub const MAX_HOSTS_BYTES: usize = 4 * 1024 * 1024;
+/// Hard cap on the request file the helper reads.
+pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
+
+/// Normalise and strictly validate one domain. Returns the canonical lowercase form (leading `www.` stripped,
+/// since both variants are always written) or `None` if anything is off.
+pub fn normalize_domain(raw: &str) -> Option<String> {
+    let d = raw.trim().trim_end_matches('.').to_ascii_lowercase();
+    let d = d.strip_prefix("www.").unwrap_or(&d).to_string();
+    if d.is_empty() || d.len() > 249 /* room for "www." within 253 */ {
+        return None;
+    }
+    if !d.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-') {
+        return None;
+    }
+    let labels: Vec<&str> = d.split('.').collect();
+    if labels.len() < 2 {
+        return None; // single labels ("localhost", "com") are never blocked
+    }
+    for l in &labels {
+        if l.is_empty() || l.len() > 63 || l.starts_with('-') || l.ends_with('-') {
+            return None;
+        }
+    }
+    // Reject anything that looks like an IPv4 address (all-numeric labels) and reserved names.
+    if labels.iter().all(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    if labels.last().is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit())) {
+        return None; // numeric TLD
+    }
+    if d == "localhost.localdomain" || d.ends_with(".localhost") {
+        return None;
+    }
+    // The helper lets unprivileged code add hosts lines, so never allow blocking OS update / connectivity
+    // infrastructure (stops malware from using Noir to cut off Windows Update or Defender signatures).
+    if PROTECTED_SUFFIXES.iter().any(|p| d == *p || d.ends_with(&format!(".{p}"))) {
+        return None;
+    }
+    Some(d)
+}
+
+const PROTECTED_SUFFIXES: &[&str] = &[
+    "microsoft.com", "windowsupdate.com", "windows.com", "windows.net", "msftncsi.com", "msftconnecttest.com",
+    "microsoftonline.com", "digicert.com", "verisign.com", "msocsp.com",
+];
+
+/// Validate + dedupe a list. Invalid entries are dropped; returns (valid, rejected).
+pub fn sanitize_domains<S: AsRef<str>>(raw: &[S]) -> (Vec<String>, Vec<String>) {
+    let mut ok: Vec<String> = Vec::new();
+    let mut bad = Vec::new();
+    for r in raw {
+        match normalize_domain(r.as_ref()) {
+            Some(d) if !ok.contains(&d) => {
+                if ok.len() < MAX_DOMAINS {
+                    ok.push(d)
+                } else {
+                    bad.push(r.as_ref().to_string())
+                }
+            }
+            Some(_) => {}
+            None => bad.push(r.as_ref().to_string()),
+        }
+    }
+    (ok, bad)
+}
+
+/// Rewrite hosts contents: remove any existing marker block, then (if `domains` is non-empty) append a fresh one.
+/// Preserves a UTF-8 BOM and the file's dominant line ending. Errors (never panics) on input it won't touch:
+/// non-UTF-8 (e.g. UTF-16) files, oversize files, or unbalanced markers.
+pub fn rewrite(original: &[u8], domains: &[String]) -> Result<Vec<u8>, String> {
+    if original.len() > MAX_HOSTS_BYTES {
+        return Err("hosts file is unexpectedly large".into());
+    }
+    let (bom, body) = match original.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        Some(rest) => (true, rest),
+        None => (false, original),
+    };
+    let text = std::str::from_utf8(body).map_err(|_| "hosts file is not UTF-8/ASCII; refusing to edit".to_string())?;
+    let crlf = text.matches("\r\n").count();
+    let lf_only = text.matches('\n').count() - crlf;
+    let eol = if crlf >= lf_only && (crlf > 0 || lf_only == 0) { "\r\n" } else { "\n" };
+
+    // Strip our block (line-based; markers must be whole lines).
+    let mut out_lines: Vec<&str> = Vec::new();
+    let mut inside = false;
+    for line in text.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\r', '\n']);
+        if bare.trim() == BEGIN {
+            if inside {
+                return Err("nested noir-blocker markers in hosts file".into());
+            }
+            inside = true;
+            continue;
+        }
+        if bare.trim() == END {
+            if !inside {
+                return Err("unbalanced noir-blocker end marker in hosts file".into());
+            }
+            inside = false;
+            continue;
+        }
+        if !inside {
+            out_lines.push(line);
+        }
+    }
+    if inside {
+        // A begin marker with no end: we cannot know where our block stops, so refuse rather than eat user lines.
+        return Err("unterminated noir-blocker block in hosts file".into());
+    }
+
+    let mut out = String::with_capacity(text.len() + domains.len() * 80);
+    for l in &out_lines {
+        out.push_str(l);
+    }
+    if !domains.is_empty() {
+        // Defence in depth: re-validate even though callers already did.
+        let (valid, _) = sanitize_domains(domains);
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(eol);
+        }
+        out.push_str(BEGIN);
+        out.push_str(eol);
+        for d in &valid {
+            for host in [d.clone(), format!("www.{d}")] {
+                out.push_str(&format!("0.0.0.0 {host}{eol}:: {host}{eol}"));
+            }
+        }
+        out.push_str(END);
+        out.push_str(eol);
+    }
+    let mut bytes = Vec::with_capacity(out.len() + 3);
+    if bom {
+        bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    }
+    bytes.extend_from_slice(out.as_bytes());
+    Ok(bytes)
+}
+
+/// Domains currently inside our marker block (used for status). Tolerant: returns empty on unreadable input.
+pub fn active_domains(contents: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(contents);
+    let mut inside = false;
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t == BEGIN {
+            inside = true;
+        } else if t == END {
+            inside = false;
+        } else if inside {
+            if let Some(h) = t.strip_prefix("0.0.0.0 ") {
+                let h = h.trim();
+                if !h.starts_with("www.") && !out.iter().any(|x| x == h) {
+                    out.push(h.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn validates_domains() {
+        assert_eq!(normalize_domain("YouTube.com").as_deref(), Some("youtube.com"));
+        assert_eq!(normalize_domain("www.reddit.com.").as_deref(), Some("reddit.com"));
+        assert_eq!(normalize_domain(" news.ycombinator.com ").as_deref(), Some("news.ycombinator.com"));
+        for bad in [
+            "", "com", "localhost", "a b.com", "evil.com\n127.0.0.1 bank.com", "x.com#c", "1.2.3.4", "::1",
+            "-a.com", "a-.com", "a..com", "ex_ample.com", "exämple.com", "foo.123", "http://x.com", "x.com/path",
+            "a.localhost", "microsoft.com", "download.windowsupdate.com", "go.microsoft.com",
+        ] {
+            assert!(normalize_domain(bad).is_none(), "should reject {bad:?}");
+        }
+        let long_label = format!("{}.com", "a".repeat(64));
+        assert!(normalize_domain(&long_label).is_none());
+        let long_total = format!("{}.com", vec!["a".repeat(60); 5].join("."));
+        assert!(normalize_domain(&long_total).is_none());
+    }
+
+    #[test]
+    fn caps_and_dedupes() {
+        let many: Vec<String> = (0..600).map(|i| format!("site{i}.com")).collect();
+        let (ok, bad) = sanitize_domains(&many);
+        assert_eq!(ok.len(), MAX_DOMAINS);
+        assert_eq!(bad.len(), 100);
+        let (ok, _) = sanitize_domains(&s(&["a.com", "www.a.com", "A.COM"]));
+        assert_eq!(ok, s(&["a.com"]));
+    }
+
+    #[test]
+    fn adds_and_removes_block_crlf_with_bom() {
+        let orig = b"\xEF\xBB\xBF# Copyright\r\n127.0.0.1 local.test\r\n".to_vec();
+        let blocked = rewrite(&orig, &s(&["youtube.com"])).unwrap();
+        let text = String::from_utf8(blocked.clone()).unwrap();
+        assert!(text.starts_with('\u{feff}'));
+        assert!(text.contains("# >>> noir-blocker\r\n0.0.0.0 youtube.com\r\n:: youtube.com\r\n0.0.0.0 www.youtube.com\r\n:: www.youtube.com\r\n# <<< noir-blocker\r\n"));
+        assert!(!text.replace("\r\n", "").contains('\n'), "no bare LF introduced");
+        assert_eq!(active_domains(&blocked), s(&["youtube.com"]));
+        // Re-blocking replaces, never duplicates.
+        let again = rewrite(&blocked, &s(&["x.com"])).unwrap();
+        assert_eq!(String::from_utf8_lossy(&again).matches(BEGIN).count(), 1);
+        assert_eq!(active_domains(&again), s(&["x.com"]));
+        // Unblock restores the original byte-for-byte.
+        assert_eq!(rewrite(&again, &[]).unwrap(), orig);
+    }
+
+    #[test]
+    fn lf_file_without_trailing_newline() {
+        let orig = b"# c\n127.0.0.1 a.test".to_vec();
+        let out = rewrite(&orig, &s(&["b.com"])).unwrap();
+        let t = String::from_utf8(out.clone()).unwrap();
+        assert!(t.starts_with("# c\n127.0.0.1 a.test\n# >>> noir-blocker\n"));
+        assert!(!t.contains('\r'));
+        // Removing leaves the user's content (plus the newline we had to add) intact.
+        assert_eq!(rewrite(&out, &[]).unwrap(), b"# c\n127.0.0.1 a.test\n".to_vec());
+        // No line endings at all: default to Windows CRLF.
+        assert!(String::from_utf8(rewrite(b"x", &s(&["b.com"])).unwrap()).unwrap().contains("x\r\n# >>> noir-blocker\r\n"));
+    }
+
+    #[test]
+    fn user_lines_around_block_are_preserved() {
+        let orig = "a\r\n# >>> noir-blocker\r\n0.0.0.0 old.com\r\n# <<< noir-blocker\r\nb\r\n";
+        assert_eq!(rewrite(orig.as_bytes(), &[]).unwrap(), b"a\r\nb\r\n".to_vec());
+    }
+
+    #[test]
+    fn refuses_unsafe_inputs() {
+        assert!(rewrite(b"# >>> noir-blocker\r\nuser line\r\n", &[]).is_err());
+        assert!(rewrite(b"# <<< noir-blocker\r\n", &[]).is_err());
+        assert!(rewrite(&[0xFF, 0xFE, b'#', 0], &[]).is_err()); // UTF-16
+        assert!(rewrite(&vec![b'#'; MAX_HOSTS_BYTES + 1], &[]).is_err());
+    }
+
+    #[test]
+    fn injected_domains_never_reach_output() {
+        let out = rewrite(b"", &s(&["ok.com", "bad.com\r\n0.0.0.0 bank.com", "1.1.1.1"])).unwrap();
+        let t = String::from_utf8(out).unwrap();
+        assert!(t.contains("ok.com"));
+        assert!(!t.contains("bank.com"));
+        assert!(!t.contains("1.1.1.1"));
+    }
+}

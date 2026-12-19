@@ -1,23 +1,137 @@
 /**
- * Site & app blocker hooks for focus sessions.
- * TODO(phase 3 — Blocker): implement via Rust commands: hosts-file entries between marker comments for sites,
- * a process watcher for blocklisted .exe names, and crash-safe cleanup on launch (SPEC §6).
- * Both calls are no-ops for now so the focus engine can call them at the right moments.
+ * Site & app blocker for focus sessions (SPEC §6). Rust side: src-tauri/src/blocker.rs (+ the elevated
+ * `noir-blocker` helper for the hosts file). The blocklist lives in the `blocklist` table: type "site" | "app".
  */
+import { useSyncExternalStore } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { db, newId, now } from "../../lib/db";
 import type { BlockerMode } from "./FocusContext";
 
-let active: BlockerMode = "off";
+export type BlockKind = "site" | "app";
+export interface BlockItem { id: string; type: BlockKind; value: string; grp: string }
 
-/** Called when a focus phase starts (or resumes after an app restart) with a blocker mode other than "off". */
-export async function startBlocking(mode: BlockerMode): Promise<void> {
+export interface BlockerStatus {
+  helperInstalled: boolean;
+  helperBundled: boolean;
+  sitesActive: string[];
+  appsActive: string[];
+  rejected: string[];
+  warning: string | null;
+}
+
+/** Safety net if Noir dies mid-session: the helper drops expired blocks on its next run (or at logon). */
+const DEFAULT_EXPIRY_MS = 3 * 60 * 60 * 1000;
+
+export const blockerStatus = () => invoke<BlockerStatus>("blocker_status");
+export const blockerInstallHelper = () => invoke<BlockerStatus>("blocker_install_helper");
+export const listRunningApps = () => invoke<string[]>("list_running_apps");
+const blockerStart = (domains: string[], apps: string[], until: number) => invoke<BlockerStatus>("blocker_start", { domains, apps, until });
+const blockerStop = () => invoke<BlockerStatus>("blocker_stop");
+
+// ---- blocklist persistence ----
+
+export async function loadBlocklist(): Promise<BlockItem[]> {
+  return (await db()).select<BlockItem[]>(
+    "SELECT id, type, value, grp FROM blocklist WHERE deleted_at IS NULL ORDER BY type, value",
+  );
+}
+
+export async function addBlockItems(type: BlockKind, values: string[], grp = ""): Promise<void> {
+  if (state.mode === "strict") throw new Error("The blocklist is locked during a strict session.");
+  const existing = new Set((await loadBlocklist()).filter((i) => i.type === type).map((i) => i.value));
+  const d = await db();
+  const t = now();
+  for (const v of values) {
+    if (existing.has(v)) continue;
+    existing.add(v);
+    await d.execute("INSERT INTO blocklist (id, type, value, grp, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)", [newId(), type, v, grp, t]);
+  }
+  await refreshBlocking();
+}
+
+export async function removeBlockItem(id: string): Promise<void> {
+  if (state.mode === "strict") throw new Error("The blocklist is locked during a strict session.");
+  const t = now();
+  await (await db()).execute("UPDATE blocklist SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
+  await refreshBlocking();
+}
+
+/** Same grammar the Rust side enforces (it re-validates everything; this is just for instant feedback). */
+export function normalizeSite(raw: string): string | null {
+  let d = raw.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0].replace(/\.$/, "");
+  if (d.startsWith("www.")) d = d.slice(4);
+  if (!d || d.length > 249 || !/^[a-z0-9.-]+$/.test(d)) return null;
+  const labels = d.split(".");
+  if (labels.length < 2 || labels.some((l) => !l || l.length > 63 || l.startsWith("-") || l.endsWith("-"))) return null;
+  if (/^\d+$/.test(labels[labels.length - 1])) return null;
+  return d;
+}
+
+export function normalizeApp(raw: string): string | null {
+  const base = raw.trim().toLowerCase().split(/[\\/]/).pop() ?? "";
+  const name = base.endsWith(".exe") ? base : `${base}.exe`;
+  return name.length > 4 && name.length <= 64 && /^[a-z0-9 ._\-+()]+\.exe$/.test(name) ? name : null;
+}
+
+// ---- session state (tiny store so Settings / Focus can show what's active) ----
+
+interface BlockerState { mode: BlockerMode; until: number | null; status: BlockerStatus | null }
+let state: BlockerState = { mode: "off", until: null, status: null };
+const listeners = new Set<() => void>();
+const set = (patch: Partial<BlockerState>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const useBlockerState = () => useSyncExternalStore(subscribe, () => state);
+export const blockingMode = () => state.mode;
+
+async function apply(until: number): Promise<BlockerStatus> {
+  const items = await loadBlocklist();
+  const status = await blockerStart(
+    items.filter((i) => i.type === "site").map((i) => i.value),
+    items.filter((i) => i.type === "app").map((i) => i.value),
+    until,
+  );
+  if (status.warning) console.warn("[blocker]", status.warning);
+  return status;
+}
+
+/** Called when a focus phase starts (or resumes after a restart) with a mode other than "off". */
+export async function startBlocking(mode: BlockerMode, until?: number | null): Promise<void> {
   if (mode === "off") return stopBlocking();
-  active = mode;
+  const u = until && until > Date.now() ? until : Date.now() + DEFAULT_EXPIRY_MS;
+  set({ mode, until: u });
+  set({ status: await apply(u) });
 }
 
-/** Called when a focus phase ends, is stopped early, or the blocker mode is switched off. Must be idempotent. */
+/** Called when a focus phase ends, is stopped early, or the mode is switched off. Idempotent. */
 export async function stopBlocking(): Promise<void> {
-  if (active === "off") return;
-  active = "off";
+  if (state.mode === "off") return;
+  set({ mode: "off", until: null });
+  set({ status: await blockerStop() });
 }
 
-export const blockingMode = () => active;
+/** Re-apply the current blocklist to a running (non-strict-locked) session after edits. */
+export async function refreshBlocking(): Promise<void> {
+  if (state.mode === "off" || !state.until) return;
+  set({ status: await apply(state.until) });
+}
+
+/** Launch-time crash safety: clear any leftover blocks when no session is being resumed. */
+export async function cleanupBlocking(): Promise<void> {
+  if (state.mode !== "off") return;
+  set({ status: await blockerStop() });
+}
+
+export async function refreshBlockerStatus(): Promise<BlockerStatus> {
+  const s = await blockerStatus();
+  set({ status: s });
+  return s;
+}
+
+/** Settings "Test": round-trip a harmless domain through the helper, then clear it. Not during sessions. */
+export async function testSiteBlocking(): Promise<{ ok: boolean; warning: string | null }> {
+  if (state.mode !== "off") throw new Error("Stop the focus session to run the test.");
+  const started = await blockerStart(["example.com"], [], Date.now() + 60_000);
+  const stopped = await blockerStop();
+  set({ status: stopped });
+  return { ok: started.sitesActive.includes("example.com") && !stopped.sitesActive.includes("example.com"), warning: started.warning ?? stopped.warning };
+}

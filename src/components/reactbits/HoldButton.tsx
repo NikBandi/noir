@@ -4,7 +4,8 @@
  * over `duration` ms. Releasing early rewinds it smoothly; completing fires `onComplete`.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useTransform } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import styles from "./HoldButton.module.css";
 
 export interface HoldButtonProps {
@@ -39,7 +40,7 @@ export function HoldButton({
   className,
   hint = "Press and hold to confirm",
 }: HoldButtonProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const hintId = useId();
   const progress = useMotionValue(0);
   const clipPath = useTransform(progress, (v) => `inset(0 ${(1 - v) * 100}% 0 0)`);

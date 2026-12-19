@@ -17,7 +17,7 @@
 .timerPaused { color: var(--muted); }
 
 .track { width: min(360px, 70%); height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
-.fill { height: 100%; width: 100%; background: var(--fg); transform-origin: left center; transition: transform 250ms linear; }
+.fill { height: 100%; width: 100%; background: var(--accent); transform-origin: left center; transition: transform 250ms linear; }
 .noAnim { transition: none; }
 
 .phaseCaption { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
@@ -25,7 +25,7 @@
 /* ---- dots ---- */
 .dots { display: flex; gap: var(--space-2); }
 .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--fg); transition: background var(--dur) var(--ease-out); }
-.dotOn { background: var(--fg); }
+.dotOn { background: var(--accent); }
 
 /* ---- controls ---- */
 .controls { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
@@ -61,7 +61,7 @@
   padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent;
 }
 .pickItem:hover { background: var(--surface); }
-.pickItemOn, .pickItemOn:hover { background: var(--fg); color: var(--bg); }
+.pickItemOn, .pickItemOn:hover { background: var(--accent); color: var(--accent-fg); }
 .pickTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickDue { flex: none; font-size: var(--text-xs); color: var(--muted); font-family: var(--font-mono); }
 .pickItemOn .pickDue { color: inherit; opacity: 0.7; }
@@ -94,8 +94,8 @@
   transition: color var(--dur-fast), border-color var(--dur-fast), background var(--dur-fast);
 }
 .typeBtn:hover, .editorBtn:hover { color: var(--fg); border-color: var(--fg); }
-.editorBtnPrimary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
-.editorBtnPrimary:hover { background: var(--fg); color: var(--bg); opacity: 0.88; }
+.editorBtnPrimary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.editorBtnPrimary:hover { background: var(--accent); color: var(--accent-fg); opacity: 0.88; }
 .editorBtn:disabled, .editorBtn:disabled:hover { opacity: 0.4; cursor: not-allowed; }
 
 .timerEditing { display: inline-flex; align-items: baseline; gap: var(--space-3); background: var(--surface); }

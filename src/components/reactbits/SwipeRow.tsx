@@ -20,7 +20,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useTransform } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import { Check } from "lucide-react";
 import styles from "./SwipeRow.module.css";
 
@@ -106,7 +107,7 @@ export function SwipeRow({
   closeOnAction = true,
 }: SwipeRowProps) {
   const uid = useId();
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const s = direction === "left" ? -1 : 1;
   const A = actionWidth;
   const n = actions.length;

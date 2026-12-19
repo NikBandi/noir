@@ -36,7 +36,7 @@
 .dotNone { background: var(--line); }
 .dotMore { font-size: 10px; font-weight: 700; line-height: 6px; }
 .weekPast .weekNum, .weekPast .weekDots { opacity: 0.45; }
-.weekToday { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.weekToday { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .weekToday:hover { border-color: var(--fg); }
 .weekToday .weekName { color: var(--bg); opacity: 0.7; }
 .weekToday .dotTask { background: var(--bg); }

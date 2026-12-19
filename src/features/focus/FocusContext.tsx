@@ -13,7 +13,7 @@ import { db, newId } from "../../lib/db";
 import { getSetting, setSetting } from "../../lib/settings";
 import { startOfDayMs } from "../../lib/dates";
 import { soundPlay } from "../../lib/native";
-import { startBlocking, stopBlocking } from "./blocker";
+import { cleanupBlocking, startBlocking, stopBlocking } from "./blocker";
 
 export type FocusPhase = "focus" | "short" | "long";
 export type FocusStatus = "idle" | "running" | "paused";
@@ -184,7 +184,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         [id, phase, plannedMin, t, base.todoId, loggedMode],
       );
     })().catch(logErr);
-    if (blockerOn({ phase, blockerMode: base.blockerMode })) startBlocking(base.blockerMode).catch(logErr);
+    if (blockerOn({ phase, blockerMode: base.blockerMode })) startBlocking(base.blockerMode, t + plannedMs).catch(logErr);
     commit({ ...base, phase, status: "running", endsAt: t + plannedMs, remainingMs: plannedMs, plannedMs, sessionId: id });
   };
 
@@ -244,18 +244,22 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const fresh: Engine = { ...engRef.current, blockerMode: c.blockerDefault, todoId: saved?.todoId ?? null, cycle: saved?.cycle ?? 0 };
       if (saved && saved.status !== "idle" && saved.sessionId) {
         if (saved.status === "running" && saved.endsAt && saved.endsAt > Date.now()) {
-          if (blockerOn(saved)) startBlocking(saved.blockerMode).catch(logErr);
+          if (blockerOn(saved)) startBlocking(saved.blockerMode, saved.endsAt).catch(logErr);
+          else cleanupBlocking().catch(logErr);
           commit(saved);
         } else if (saved.status === "paused") {
           if (blockerOn(saved)) startBlocking(saved.blockerMode).catch(logErr);
+          else cleanupBlocking().catch(logErr);
           commit(saved);
         } else {
           // Ran out while the app was closed: count it as completed, quietly.
+          cleanupBlocking().catch(logErr);
           await finalizeSession(saved.sessionId, saved.endsAt ?? Date.now(), true).catch(logErr);
           const cycle = saved.phase === "focus" ? (saved.cycle >= c.longEvery ? 0 : saved.cycle) + 1 : saved.phase === "long" ? 0 : saved.cycle;
           commit(idleAt(nextPhase(saved.phase, cycle, c.longEvery), { ...fresh, cycle, blockerMode: saved.blockerMode }));
         }
       } else {
+        cleanupBlocking().catch(logErr); // crash safety: no session to resume, so no blocks may remain
         commit(idleAt(saved?.phase ?? "focus", fresh));
       }
     })()
@@ -355,7 +359,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     if (isLocked(e) || e.blockerMode === m) return;
     if (e.status !== "idle" && e.phase === "focus") {
       if (m === "off") stopBlocking().catch(logErr);
-      else startBlocking(m).catch(logErr);
+      else startBlocking(m, e.endsAt).catch(logErr);
       (async () => {
         await (await db()).execute("UPDATE focus_sessions SET blocker_mode = $1, updated_at = $2 WHERE id = $3", [m, Date.now(), e.sessionId]);
       })().catch(logErr);

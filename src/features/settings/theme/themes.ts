@@ -1,0 +1,93 @@
+/**
+ * Theme catalogue. Each theme maps a published palette (Monkeytype themes, VS Code / editor schemes,
+ * all MIT/open-source) onto Noir's tokens. Noir Light/Dark stay pure monochrome (accent = fg).
+ */
+import { isDarkHex } from "../../../lib/palette";
+
+export const TOKEN_KEYS = ["bg", "surface", "line", "fg", "muted", "strongMuted", "accent", "accentFg"] as const;
+export type TokenKey = (typeof TOKEN_KEYS)[number];
+export type ThemeColors = Record<TokenKey, string>;
+
+export interface Theme {
+  id: string;
+  name: string;
+  group: "Noir" | "Monkeytype" | "Editor" | "Custom";
+  colors: ThemeColors;
+}
+
+export const TOKEN_LABELS: Record<TokenKey, string> = {
+  bg: "Background", surface: "Surface", line: "Lines", fg: "Text", muted: "Muted text",
+  strongMuted: "Secondary text", accent: "Accent", accentFg: "Text on accent",
+};
+
+/** CSS custom property each token writes to. */
+export const TOKEN_VARS: Record<TokenKey, string> = {
+  bg: "--bg", surface: "--surface", line: "--line", fg: "--fg", muted: "--muted",
+  strongMuted: "--strong-muted", accent: "--accent", accentFg: "--accent-fg",
+};
+
+const t = (id: string, name: string, group: Theme["group"], c: [string, string, string, string, string, string, string, string]): Theme => ({
+  id, name, group,
+  colors: { bg: c[0], surface: c[1], line: c[2], fg: c[3], muted: c[4], strongMuted: c[5], accent: c[6], accentFg: c[7] },
+});
+
+//                                               bg         surface    line       fg         muted      strong     accent     accentFg
+export const BUILTIN_THEMES: Theme[] = [
+  t("noir-light",       "Noir Light",       "Noir",       ["#ffffff", "#f6f6f6", "#e6e6e6", "#000000", "#8a8a8a", "#4a4a4a", "#000000", "#ffffff"]),
+  t("noir-dark",        "Noir Dark",        "Noir",       ["#000000", "#141414", "#262626", "#ffffff", "#7a7a7a", "#b5b5b5", "#ffffff", "#000000"]),
+  // Monkeytype (bg / sub-alt / sub / text / main)
+  t("serika-dark",      "Serika Dark",      "Monkeytype", ["#323437", "#2c2e31", "#3e4044", "#d1d0c5", "#646669", "#a3a29a", "#e2b714", "#323437"]),
+  t("serika",           "Serika",           "Monkeytype", ["#e1e1e3", "#d1d3d8", "#c4c6cb", "#323437", "#aaaeb3", "#5a5c60", "#e2b714", "#323437"]),
+  t("botanical",        "Botanical",        "Monkeytype", ["#7b9c98", "#6f8f8b", "#62807c", "#eaf1f3", "#495755", "#cfdcdc", "#abc6c4", "#2f3b39"]),
+  t("8008",             "8008",             "Monkeytype", ["#333a45", "#2e343d", "#454d5a", "#e9ecf0", "#939eae", "#c4cad3", "#f44c7f", "#ffffff"]),
+  t("carbon",           "Carbon",           "Monkeytype", ["#313131", "#2b2b2b", "#424242", "#f5e6c8", "#616161", "#bdb19a", "#f66e0d", "#1f1f1f"]),
+  t("miami-nights",     "Miami Nights",     "Monkeytype", ["#18181a", "#202022", "#2c2c30", "#ffffff", "#47bac0", "#b9b9c0", "#e4609b", "#18181a"]),
+  t("olivia",           "Olivia",           "Monkeytype", ["#1c1b1d", "#262527", "#3a3537", "#f2efed", "#7a6a6a", "#c9bfbb", "#deaf9d", "#1c1b1d"]),
+  // Editor schemes
+  t("dracula",          "Dracula",          "Editor",     ["#282a36", "#343746", "#44475a", "#f8f8f2", "#6272a4", "#bfbfbf", "#bd93f9", "#282a36"]),
+  t("nord",             "Nord",             "Editor",     ["#2e3440", "#3b4252", "#434c5e", "#eceff4", "#7b88a1", "#d8dee9", "#88c0d0", "#2e3440"]),
+  t("catppuccin-latte", "Catppuccin Latte", "Editor",     ["#eff1f5", "#e6e9ef", "#ccd0da", "#4c4f69", "#8c8fa1", "#5c5f77", "#8839ef", "#eff1f5"]),
+  t("catppuccin-mocha", "Catppuccin Mocha", "Editor",     ["#1e1e2e", "#313244", "#45475a", "#cdd6f4", "#7f849c", "#bac2de", "#cba6f7", "#1e1e2e"]),
+  t("gruvbox-dark",     "Gruvbox Dark",     "Editor",     ["#282828", "#3c3836", "#504945", "#ebdbb2", "#928374", "#d5c4a1", "#fabd2f", "#282828"]),
+  t("tokyo-night",      "Tokyo Night",      "Editor",     ["#1a1b26", "#24283b", "#292e42", "#c0caf5", "#565f89", "#a9b1d6", "#7aa2f7", "#1a1b26"]),
+  t("one-dark",         "One Dark",         "Editor",     ["#282c34", "#2c313a", "#3e4451", "#abb2bf", "#5c6370", "#9da5b4", "#61afef", "#282c34"]),
+  t("solarized-light",  "Solarized Light",  "Editor",     ["#fdf6e3", "#eee8d5", "#e0d9c3", "#586e75", "#93a1a1", "#657b83", "#268bd2", "#fdf6e3"]),
+  t("solarized-dark",   "Solarized Dark",   "Editor",     ["#002b36", "#073642", "#0f4350", "#93a1a1", "#586e75", "#839496", "#268bd2", "#fdf6e3"]),
+  t("monokai",          "Monokai",          "Editor",     ["#272822", "#3e3d32", "#49483e", "#f8f8f2", "#75715e", "#cfcfc2", "#a6e22e", "#272822"]),
+  t("github-dark",      "GitHub Dark",      "Editor",     ["#0d1117", "#161b22", "#30363d", "#e6edf3", "#7d8590", "#c9d1d9", "#2f81f7", "#ffffff"]),
+  t("github-light",     "GitHub Light",     "Editor",     ["#ffffff", "#f6f8fa", "#d0d7de", "#1f2328", "#656d76", "#424a53", "#0969da", "#ffffff"]),
+  t("rose-pine",        "Rosé Pine",        "Editor",     ["#191724", "#1f1d2e", "#26233a", "#e0def4", "#6e6a86", "#908caa", "#c4a7e7", "#191724"]),
+];
+
+export const DEFAULT_LIGHT = "noir-light";
+export const DEFAULT_DARK = "noir-dark";
+
+export const themeIsDark = (th: Theme) => isDarkHex(th.colors.bg);
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Short share string: base64 of `{n, c:[8 hex without #]}`. */
+export function exportTheme(th: Theme): string {
+  const json = JSON.stringify({ n: th.name, c: TOKEN_KEYS.map((k) => th.colors[k].slice(1)) });
+  return "noir1:" + btoa(unescape(encodeURIComponent(json)));
+}
+
+export function importTheme(code: string): Omit<Theme, "id" | "group"> | null {
+  try {
+    const raw = code.trim().replace(/^noir1:/, "");
+    const o = JSON.parse(decodeURIComponent(escape(atob(raw)))) as { n?: unknown; c?: unknown };
+    if (!Array.isArray(o.c) || o.c.length !== TOKEN_KEYS.length) return null;
+    const hex = o.c.map((x) => "#" + String(x).replace(/^#/, ""));
+    if (!hex.every((h) => HEX.test(h))) return null;
+    const colors = Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, hex[i].toLowerCase()])) as ThemeColors;
+    return { name: typeof o.n === "string" && o.n.trim() ? o.n.trim().slice(0, 40) : "Imported", colors };
+  } catch {
+    return null;
+  }
+}
+
+export const isValidTheme = (x: unknown): x is Theme => {
+  const th = x as Theme;
+  return !!th && typeof th.id === "string" && typeof th.name === "string" && !!th.colors &&
+    TOKEN_KEYS.every((k) => typeof th.colors[k] === "string" && HEX.test(th.colors[k]));
+};

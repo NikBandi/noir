@@ -1,5 +1,5 @@
 /** Shared monochrome primitives. Feature screens build on these + components/reactbits. */
-import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { Check } from "lucide-react";
 import s from "./ui.module.css";
 import { chipStyle } from "../../lib/palette";
@@ -54,17 +54,35 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <div className={s.field}><span className={s.label}>{label}</span>{children}</div>;
 }
 
-/** Modal built on native <dialog>. */
+/** Modal built on native <dialog>. Scales/fades in from 0.96 and plays the same path out before closing. */
 export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Keep content rendered during the exit animation.
+  const [shown, setShown] = useState(open);
   useEffect(() => {
     const d = ref.current; if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (open) {
+      delete d.dataset.closing;
+      setShown(true);
+      if (!d.open) d.showModal();
+      return;
+    }
+    if (!d.open) { setShown(false); return; }
+    const done = () => { delete d.dataset.closing; if (d.open) d.close(); setShown(false); };
+    const instant = getComputedStyle(d).animationName === "none" || document.documentElement.dataset.motion === "off";
+    if (instant) { done(); return; }
+    d.dataset.closing = "";
+    const t = window.setTimeout(done, 220); // fallback if animationend never fires
+    const onEnd = (e: AnimationEvent) => { if (e.target === d) done(); };
+    d.addEventListener("animationend", onEnd);
+    return () => { window.clearTimeout(t); d.removeEventListener("animationend", onEnd); };
   }, [open]);
   return (
-    <dialog ref={ref} className={s.dialog} onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
-      {open && <>
+    <dialog ref={ref} className={s.dialog}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClose={() => { if (open) onClose(); }}
+      onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+      {(open || shown) && <>
         <div className={s.dialogBody}><h2 className={s.dialogTitle}>{title}</h2>{children}</div>
         {footer && <div className={s.dialogFooter}>{footer}</div>}
       </>}

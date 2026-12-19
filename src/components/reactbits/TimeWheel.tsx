@@ -17,7 +17,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { animate, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
+import { animate, useMotionValue, useMotionValueEvent } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import styles from "./TimeWheel.module.css";
 
 type Controls = { stop: () => void };
@@ -60,7 +61,7 @@ function WheelColumn({
   loop = false,
   className,
 }: WheelColumnProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const pos = useMotionValue(index);
   const [p, setP] = useState(index);
   useMotionValueEvent(pos, "change", setP);

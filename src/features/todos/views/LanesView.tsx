@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { dur, ease, useReduceMotion } from "../../../lib/motion";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { Button, ColorDot, cx } from "../../../components/ui";
 import { getSetting, setSetting } from "../../../lib/settings";
@@ -31,7 +32,7 @@ interface Lane { key: string; name: string; color: string | null }
 const stageCol: Record<Stage, string | undefined> = { todo: undefined, doing: s.colDoing, done: s.colDone };
 
 export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recentDone = [], tagFilter = [] }: ViewProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const all = useMemo(() => [...tasks, ...recentDone], [tasks, recentDone]);
   const byId = useById(all);
 
@@ -113,7 +114,7 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
                       initial={reduce ? false : { height: 0, opacity: 0 }}
                       animate={{ height: "auto", opacity: 1 }}
                       exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+                      transition={{ duration: dur.panel, ease: ease.out }}>
                       <div className={s.panels3}>
                         {STAGES.map((st, i) => {
                           const id = cellId(lane.key, st.value);

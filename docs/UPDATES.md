@@ -1,0 +1,53 @@
+# Updates and releases
+
+Noir uses the official Tauri 2 updater (`tauri-plugin-updater` and `tauri-plugin-process`).
+Installed copies fetch
+
+    https://github.com/NikBandi/noir/releases/latest/download/latest.json
+
+about 10 seconds after launch and then every 6 hours, as long as Settings → Updates → "Automatically check for updates" is on.
+If a newer version is listed, a small toast offers **Update & restart** or **Later**. The update installs in
+passive mode (progress window only, no prompts) and Noir relaunches. Users can also check by hand in Settings → Updates.
+
+## Signing key
+
+Every update must be signed. The installed app checks the signature against the public key in
+`src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+
+- Private key: `C:\Users\Sri Nikhil\.tauri\noir-updater.key` (no password). **Never commit it.** `.gitignore` excludes `*.key`.
+- Public key: `C:\Users\Sri Nikhil\.tauri\noir-updater.key.pub`. It is also embedded in `tauri.conf.json`.
+
+**Back up the private key** to a password manager or an offline drive. If you lose it, installed copies
+cannot verify any new update. You would have to ship a new key and ask every user to reinstall by hand.
+If the key leaks, anyone who can serve `latest.json` could push a signed build. Rotate the key the same way.
+
+To use a key stored somewhere else, set `TAURI_SIGNING_PRIVATE_KEY_PATH`. If you regenerate the key with a
+password, set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as well.
+
+## Cutting a release
+
+1. Make sure the working tree is clean and on the branch you ship from.
+2. Run `npm run release -- patch`. You can pass `minor`, `major` or an exact `x.y.z` instead of `patch`.
+   Add `--notes "What changed"` or `--notes-file notes.md` for the release notes shown in the app.
+   The script:
+   - updates the version in `package.json` (and the lock file), `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`
+   - runs `npm run tauri build` with the signing key, which produces the NSIS setup, its `.sig` file and the MSI
+   - writes `release/vX.Y.Z/latest.json` and copies the installers into `release/vX.Y.Z/` (this folder is git-ignored)
+   - prints the `git` and `gh release create` commands to run next
+3. Commit the version bump, tag it and push: `git commit -am "Release vX.Y.Z" && git tag vX.Y.Z && git push --tags`.
+4. Publish by running the printed `gh release create ...` command. Or run the script with `--publish` to do it in step 2.
+   The release must **not** be a draft or a pre-release, because `/releases/latest/` only resolves to the newest
+   full release. `latest.json` must be attached to it.
+
+Add `--skip-build` to regenerate `latest.json` from an existing build.
+
+## Requirements and alternatives
+
+- The endpoint only works while `NikBandi/noir` is a **public** repository. Release assets from private repos
+  need authentication, which the updater does not send.
+- Alternatives: host `latest.json` and the installers on any static HTTPS host (GitHub Pages, S3/R2, your own
+  server) and change `plugins.updater.endpoints`. Old installs keep checking the old URL, so keep it working,
+  or keep shipping one last `latest.json` there that points to the new location.
+- Only the NSIS installer (`windows-x86_64`) is listed in `latest.json`. People who installed from the MSI are
+  updated by the NSIS package too. NSIS is a per-user install, so mixing the two can leave two copies. Ship the
+  setup `.exe` as the main download.

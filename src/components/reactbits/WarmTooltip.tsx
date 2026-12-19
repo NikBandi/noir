@@ -25,15 +25,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue, useSpring, useTransform } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import styles from "./WarmTooltip.module.css";
 
 type Side = "top" | "bottom" | "left" | "right";
@@ -165,7 +158,7 @@ export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGr
   { delay = 400, warmWindow = 300, travel = 320, lean = 8, onWarmChange, children },
   ref,
 ) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const id = useId();
   const [current, setCurrent] = useState<Payload | null>(null);
   const [state, setState] = useState<GroupState>("closed");

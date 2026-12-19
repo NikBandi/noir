@@ -6,7 +6,9 @@ import { WarmTooltip } from "../../components/reactbits";
 import type { Subject } from "../todos/subjects";
 import { deleteNote, restoreNote, setNotePinned, type Folder, type NoteFilter, type NoteSummary } from "./repo";
 import { moveToFolderItem } from "./folders";
-import { useNoteDrag } from "./dnd";
+import { useDropHint, useNoteDrag } from "./dnd";
+import { motion } from "motion/react";
+import { spring, useReduceMotion } from "../../lib/motion";
 import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { highlight, relativeDate, snippet } from "./text";
 import s from "./notes.module.css";
@@ -169,8 +171,13 @@ function DraggableRow({ note, selected, onSelect, menu, children }: {
   children: ReactNode;
 }) {
   const { ref, listeners, isDragging } = useNoteDrag(note);
+  const { dragging } = useDropHint();
+  const reduce = useReduceMotion();
+  // Rows glide when the list re-sorts (pin, edit bumps to top, delete). Off mid-drag (tree grows under the pointer).
   return (
-    <div
+    <motion.div
+      layout={!dragging && !reduce ? "position" : false}
+      transition={spring.snappy}
       ref={ref}
       {...listeners}
       id={`note-row-${note.id}`}
@@ -182,6 +189,6 @@ function DraggableRow({ note, selected, onSelect, menu, children }: {
       {...contextActions(menu)}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }

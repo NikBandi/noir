@@ -4,7 +4,8 @@
  * + main grid. Google / Outlook sync lives in ./sync (started below, once per app run).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { fade, spring, useReduceMotion } from "../../lib/motion";
 import { isSameDay, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { Button, IconButton } from "../../components/ui";
@@ -42,7 +43,7 @@ const isTyping = (el: EventTarget | null) => {
 };
 
 export function CalendarPage() {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const [view, setViewState] = useState<CalView>("week");
   const [anchor, setAnchor] = useState(() => new Date());
   const [miniMonth, setMiniMonth] = useState(() => startOfMonth(new Date()));
@@ -390,10 +391,10 @@ export function CalendarPage() {
         </div>
       </section>
 
-      {draft && (
-        <QuickEditor draft={draft} subjects={subjects} calendars={choices} defaultCalendarId={cals.defaultCalendarId} onChange={setDraft} onSave={saveDraft} onClose={closeDraft}
+      <AnimatePresence>{draft && (
+        <QuickEditor key="quick-editor" draft={draft} subjects={subjects} calendars={choices} defaultCalendarId={cals.defaultCalendarId} onChange={setDraft} onSave={saveDraft} onClose={closeDraft}
           onMore={(d) => { setDraft(null); setEditTarget({ kind: "new", draft: d }); }} />
-      )}
+      )}</AnimatePresence>
 
       <EventModal target={editTarget} subjects={subjects} todoById={todoById}
         calendars={choices} defaultCalendarId={cals.defaultCalendarId} calendarById={cals.calendarById} accountById={cals.accountById}
@@ -409,7 +410,7 @@ export function CalendarPage() {
         {toast && (
           <motion.div key={toast.id} className={s.toast} role="status"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}>
+            transition={reduce ? fade : spring.snappy}>
             <span>{toast.message}</span>
             {toast.undo && (
               <button type="button" className={s.toastUndo}

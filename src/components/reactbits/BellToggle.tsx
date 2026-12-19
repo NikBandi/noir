@@ -4,7 +4,8 @@
  * Off: an outline bell, muted, with a slash drawn across it.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import styles from "./BellToggle.module.css";
 
 export interface BellToggleProps {
@@ -28,7 +29,7 @@ const RING = { duration: 0.82, ease: "easeOut" } as const;
 const SWITCH = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
 export function BellToggle({ checked, onChange, label, size = 22, disabled, className }: BellToggleProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const maskId = `bell-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   // Ring only on an off -> on transition, never on mount.

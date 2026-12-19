@@ -1,9 +1,12 @@
 mod alarms;
 mod audio;
+mod blocker;
 mod db;
+mod hosts;
 mod oauth;
 mod spell;
 mod titlebar;
+mod winpaths;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -55,6 +58,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             build_tray(app.handle())?;
             if let Some(w) = app.get_webview_window("main") {
@@ -74,6 +79,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             titlebar::set_titlebar_theme,
+            titlebar::set_titlebar_colors,
             alarms::alarms_sync,
             alarms::alarm_snooze,
             alarms::alarm_dismiss,
@@ -92,6 +98,11 @@ pub fn run() {
             oauth::oauth_clear_client_secret,
             oauth::oauth_open_link,
             oauth::cal_api,
+            blocker::blocker_status,
+            blocker::blocker_start,
+            blocker::blocker_stop,
+            blocker::blocker_install_helper,
+            blocker::list_running_apps,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Noir");

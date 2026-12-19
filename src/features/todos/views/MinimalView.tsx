@@ -5,7 +5,8 @@
  * Hovering (or focusing) a row reveals a To do / In progress / Done cluster; 1 / 2 / 3 or [ / ] on a focused row.
  */
 import { useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { spring, useReduceMotion } from "../../../lib/motion";
 import { Check, Flag, Trash2 } from "lucide-react";
 import { Checkbox, cx } from "../../../components/ui";
 import { SwipeRow } from "../../../components/reactbits";
@@ -22,7 +23,7 @@ import s from "./MinimalView.module.css";
 const nextPriority = (p: Priority): Priority => (p === 3 ? 1 : ((p + 1) as Priority));
 
 export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, recentDone, tagFilter }: ViewProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const today = todayKey();
   const toast = useUndoToast(5000);
   const { lockIn } = useFocus();
@@ -58,7 +59,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
       <ul className={s.list} aria-label="Tasks">
         <AnimatePresence initial={false}>
           {active.map((t) => (
-            <motion.li key={t.id} className={s.item} {...rowMotion} transition={{ duration: 0.2 }}>
+            <motion.li key={t.id} className={s.item} {...rowMotion} transition={spring.snappy}>
               <SwipeRow
                 label={t.title}
                 height={48}
@@ -95,7 +96,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
           <ul className={s.list} aria-label="Completed today">
             <AnimatePresence initial={false}>
               {doneToday.map((t) => (
-                <motion.li key={t.id} className={cx(s.item, s.doneItem)} {...rowMotion} transition={{ duration: 0.2 }}>
+                <motion.li key={t.id} className={cx(s.item, s.doneItem)} {...rowMotion} transition={spring.snappy}>
                   <Row task={t} data={data} showTags={showTags} today={today} onOpen={onOpen}
                     menu={() => taskContextItems(t, { onOpen, lockIn, onDelete: (x) => void remove(x) })} />
                 </motion.li>

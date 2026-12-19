@@ -1,13 +1,14 @@
 /** Subtask checklist: Enter adds (and stays ready for the next), check, rename inline, × deletes. Done ones sink. */
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import { X } from "lucide-react";
 import { Checkbox, cx } from "../../components/ui";
 import { createTodo, deleteTodo, setTodoDone, updateTodo, type Todo } from "./repo";
 import s from "./DetailPanel.module.css";
 
 export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[] }) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const [draft, setDraft] = useState("");
   const sorted = [...subtasks].sort((a, b) => Number(a.done) - Number(b.done) || a.sort_order - b.sort_order);
   const done = subtasks.filter((t) => t.done).length;

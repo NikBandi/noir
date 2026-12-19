@@ -1,0 +1,43 @@
+.wrap { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; }
+.groupTitle { margin-top: var(--space-3); font-size: var(--text-xs); color: var(--muted); font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--space-3); }
+
+.card { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: var(--radius); border: 1.5px solid var(--line) !important;
+  text-align: left; transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.card:hover { border-color: var(--muted) !important; }
+.card:active { transform: scale(0.98); }
+.cardOn, .cardOn:hover { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent); }
+.cardName { font-size: var(--text-sm); font-weight: 500; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.preview { position: relative; height: 56px; border-radius: var(--radius-sm); border: 1px solid; overflow: hidden; padding: 8px; flex: 1; }
+.pvSurface { display: flex; flex-direction: column; gap: 5px; width: 70%; padding: 6px; border-radius: 4px; }
+.pvLine { display: block; height: 4px; width: 80%; border-radius: 2px; }
+.pvAccent { position: absolute; right: 8px; bottom: 8px; width: 22px; height: 14px; border-radius: 4px; display: grid; place-items: center; }
+.pvAccentInk { width: 10px; height: 3px; border-radius: 2px; }
+.systemPv { display: flex; gap: 4px; }
+.systemPv .preview { padding: 4px; }
+.systemPv .pvSurface { width: 85%; padding: 4px; }
+
+.pairRow { display: flex; gap: var(--space-4); font-size: var(--text-sm); color: var(--strong-muted); }
+.pairRow label { display: flex; align-items: center; gap: var(--space-2); }
+.select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 6px; }
+
+.actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+
+.editor { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.editorHead { display: flex; gap: var(--space-2); align-items: center; }
+.tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2); }
+.token { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.tokenLabel { flex: 1; }
+.tokenHex { font-family: var(--font-mono); color: var(--muted); font-size: var(--text-xs); }
+.color { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.color::-webkit-color-swatch-wrapper { padding: 2px; }
+.color::-webkit-color-swatch { border: 0; border-radius: 4px; }
+
+.importRow { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.msg { font-size: var(--text-xs); color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .card:active { transform: none; }
+}

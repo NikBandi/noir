@@ -2,7 +2,7 @@
 .sortable:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 /* The in-place card while its overlay is being dragged. */
 .ghost { opacity: 0.35; }
-.ghost > * { border: 1px dashed var(--muted); background: transparent; }
+.ghost > * > * { border: 1px dashed var(--muted); background: transparent; }
 
 .over { background: color-mix(in srgb, var(--surface) 70%, transparent); }
 

@@ -4,7 +4,8 @@
  * "Move to" grid, description, subtasks, activity, hold-to-delete.
  */
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { fade, spring, useReduceMotion } from "../../lib/motion";
 import { ChevronDown, Crosshair, Trash2, X } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { HoldButton } from "../../components/reactbits";
@@ -40,7 +41,7 @@ function findTask(data: TaskData, id: string | null): Todo | null {
 
 export function DetailPanel({ taskId, data, onClose }: DetailPanelProps) {
   const task = findTask(data, taskId);
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const panelRef = useRef<HTMLElement>(null);
 
   // Esc: leave a field first, close any open popover (handled by them), else close the panel.
@@ -68,7 +69,7 @@ export function DetailPanel({ taskId, data, onClose }: DetailPanelProps) {
           initial={reduce ? { opacity: 0 } : { x: "100%" }}
           animate={reduce ? { opacity: 1 } : { x: 0 }}
           exit={reduce ? { opacity: 0 } : { x: "100%" }}
-          transition={reduce ? { duration: 0.12 } : { type: "spring", stiffness: 420, damping: 42 }}
+          transition={reduce ? fade : spring.default}
         >
           <PanelContent key={task.id} task={task} data={data} onClose={onClose} />
         </motion.aside>

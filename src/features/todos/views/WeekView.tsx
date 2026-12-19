@@ -6,7 +6,7 @@
  */
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { addDays, addWeeks, format, startOfWeek } from "date-fns";
-import { useReducedMotion } from "motion/react";
+import { useReduceMotion } from "../../../lib/motion";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import {
   closestCorners, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors,
@@ -19,6 +19,7 @@ import { toDateKey, todayKey } from "../../../lib/dates";
 import { createTodo, setSortOrders, setTodoDone, updateTodo, type Todo } from "../repo";
 import { TaskCard, taskAriaLabel } from "../TaskCard";
 import { handleStageKey } from "../StageActions";
+import { CardMotion, markBoardMounted } from "../dnd";
 import type { ViewProps } from "./types";
 import s from "./WeekView.module.css";
 
@@ -28,7 +29,8 @@ const keyOf = (container: string) => (container === NODATE ? null : container.sl
 type Columns = Record<string, string[]>;
 
 export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilter }: ViewProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
+  useState(markBoardMounted);
   const today = todayKey();
   const [offset, setOffset] = useState(0);
   const [trayOpen, setTrayOpen] = useState(true);
@@ -237,7 +239,7 @@ function SortableCard({ task, data, reduce, children }: {
       style={{ transform: CSS.Translate.toString(transform), transition: reduce ? undefined : transition }}
       {...attributes} {...listeners} onKeyDown={onKeyDown}
       data-task-focus={task.id} aria-label={taskAriaLabel(task, data)} aria-keyshortcuts="1 2 3 [ ]">
-      {children}
+      <CardMotion id={task.id}>{children}</CardMotion>
     </div>
   );
 }

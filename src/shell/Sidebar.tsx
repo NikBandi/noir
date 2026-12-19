@@ -2,7 +2,8 @@ import {
   AlarmClock, CalendarDays, CheckSquare, Eye, EyeOff, GripVertical, Lock, NotebookPen, PanelLeftClose, PanelLeftOpen,
   Settings, Sun, Timer,
 } from "lucide-react";
-import { Reorder } from "motion/react";
+import { motion, Reorder } from "motion/react";
+import { spring } from "../lib/motion";
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
   type ComponentType, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode,
@@ -57,6 +58,9 @@ function Tip({ on, content, shortcut, children }: { on: boolean; content: ReactN
     </WarmTooltip>
   );
 }
+
+/** The filled active-item background; glides between items (shared layoutId). */
+const ActivePill = () => <motion.span layoutId="sidebar-active" className={s.pill} transition={spring.snappy} aria-hidden />;
 
 export function Sidebar() {
   const focus = useFocus();
@@ -225,6 +229,7 @@ export function Sidebar() {
                         else if (e.key === "ArrowDown") { e.preventDefault(); move(route, 1); }
                       }}
                     >
+                      {active && <ActivePill />}
                       <Icon size={16} />
                       <span className={s.label}>{label}</span>
                       <span className={s.grip} aria-hidden><GripVertical size={14} /></span>
@@ -280,6 +285,7 @@ export function Sidebar() {
           <button type="button" className={cx(s.item, nav.route === "settings" && s.active)}
             aria-current={nav.route === "settings" ? "page" : undefined} aria-label={collapsed ? "Settings" : undefined}
             onClick={() => nav.go("settings")}>
+            {nav.route === "settings" && <ActivePill />}
             <Settings size={16} />
             <span className={s.label}>Settings</span>
           </button>

@@ -10,6 +10,7 @@ import { SyncError, oauthClearClientSecret, oauthHasClientSecret, openSetupLink 
 import { CalendarPicker, calendarChoices } from "./CalendarPicker";
 import { DEFAULT_CALENDAR_KEY, cancelConnect, clientIdKey, connectAccount, disconnectAccount, syncAccount, type SyncStatus } from "./engine";
 import type { RemoteProvider } from "./mapping";
+import { builtinCreds } from "./builtin";
 import { GOOGLE_STEPS, OUTLOOK_STEPS, type SetupStep } from "./setupSteps";
 import { notifyCalendarsChanged, type AccountRow, type CalendarRow } from "./store";
 import { fmtAgo, useCalendarAccounts, useSyncStatus, useTicker } from "./useSync";
@@ -27,9 +28,19 @@ export function AccountsSettings() {
   const st = useSyncStatus();
   useTicker(30_000);
   const choices = calendarChoices(data.accounts, data.calendars);
+  const [outlookId, setOutlookId] = useState("");
+  const [showOutlook, setShowOutlook] = useState(false);
+  useEffect(() => { void getSetting<string>(clientIdKey("outlook"), "").then((v) => setOutlookId(typeof v === "string" ? v : "")).catch(() => {}); }, []);
+  const outlookVisible = showOutlook || !!builtinCreds("outlook") || !!outlookId.trim() || data.accounts.some((x) => x.provider === "outlook");
+  const providers: RemoteProvider[] = outlookVisible ? ["google", "outlook"] : ["google"];
   return (
     <div className={a.root}>
-      {(["google", "outlook"] as const).map((p) => (
+      {!outlookVisible && (
+        <button type="button" className={a.helpToggle} onClick={() => setShowOutlook(true)}>
+          <ChevronRight size={14} className={a.chev} /> Add Outlook (needs your own Microsoft app registration)
+        </button>
+      )}
+      {providers.map((p) => (
         <ProviderPanel key={p} provider={p} status={st}
           accounts={data.accounts.filter((x) => x.provider === p)} calendars={data.calendars} />
       ))}
@@ -59,22 +70,30 @@ function ProviderPanel({ provider, accounts, calendars, status }: {
   const [secretSaved, setSecretSaved] = useState(false);
   const [help, setHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const builtin = builtinCreds(provider);
+  const [custom, setCustom] = useState(false);
   const connecting = status.connecting === provider;
   const busyElsewhere = !!status.connecting && !connecting;
 
   useEffect(() => {
     let alive = true;
-    void getSetting<string>(clientIdKey(provider), "").then((v) => { if (alive && typeof v === "string") setClientId(v); }).catch(() => {});
+    void getSetting<string>(clientIdKey(provider), "").then((v) => {
+      if (!alive || typeof v !== "string") return;
+      setClientId(v);
+      if (builtin && v.trim() && v.trim() !== builtin.clientId) setCustom(true);
+    }).catch(() => {});
     if (provider === "google") void oauthHasClientSecret("google").then((v) => { if (alive) setSecretSaved(v); }).catch(() => {});
     return () => { alive = false; };
   }, [provider]);
 
-  const needsSecret = provider === "google" && !secretSaved && !secret.trim();
-  const canConnect = !!clientId.trim() && !needsSecret && !status.connecting;
+  const useBuiltin = !!builtin && !custom;
+  const needsSecret = !useBuiltin && provider === "google" && !secretSaved && !secret.trim();
+  const canConnect = (useBuiltin || !!clientId.trim()) && !needsSecret && !status.connecting;
 
   const connect = async () => {
     setError(null);
     try {
+      if (useBuiltin) { await connectAccount(provider, builtin!.clientId, builtin!.secret); return; }
       await connectAccount(provider, clientId, provider === "google" ? secret : undefined);
       if (provider === "google" && secret.trim()) { setSecret(""); setSecretSaved(true); }
     } catch (e) {
@@ -107,6 +126,12 @@ function ProviderPanel({ provider, accounts, calendars, status }: {
         )}
       </div>
 
+      {builtin && (
+        <button type="button" className={a.helpToggle} onClick={() => setCustom((c) => !c)} aria-expanded={custom}>
+          <ChevronRight size={14} className={cx(a.chev, custom && a.chevOpen)} /> Use my own credentials (advanced)
+        </button>
+      )}
+      {!useBuiltin && (<>
       <div className={a.fields}>
         <label className={a.field}>
           <span className={a.fieldLabel}>Client ID</span>
@@ -150,13 +175,15 @@ function ProviderPanel({ provider, accounts, calendars, status }: {
         </ol>
       )}
 
+      </>)}
+
       {error && <p className={a.error} role="alert">{error}</p>}
 
       {accounts.length > 0 && (
         <ul className={a.accounts}>
           {accounts.map((acc) => (
             <AccountRowView key={acc.id} account={acc} calendars={calendars.filter((c) => c.account_id === acc.id)}
-              state={status.accounts[acc.id]} canReconnect={!!clientId.trim() && !needsSecret && !status.connecting}
+              state={status.accounts[acc.id]} canReconnect={canConnect}
               onReconnect={() => void connect()} />
           ))}
         </ul>

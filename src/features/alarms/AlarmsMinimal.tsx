@@ -3,7 +3,8 @@
  * A full swipe turns the alarm on/off; the drawer offers Edit and Delete (immediate, undo toast).
  * Clicking a row opens the editor; the list ends with an "Add alarm" row.
  */
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { spring, useReduceMotion } from "../../lib/motion";
 import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
 import { cx } from "../../components/ui";
@@ -22,7 +23,7 @@ export interface AlarmsMinimalProps {
 }
 
 export function AlarmsMinimal({ alarms, sounds, todos, onOpen, onToggle, onDelete, menu }: AlarmsMinimalProps) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const rowMotion = reduce
     ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
     : { layout: "position" as const, initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, height: 0 } };
@@ -36,7 +37,7 @@ export function AlarmsMinimal({ alarms, sounds, todos, onOpen, onToggle, onDelet
             const todo = a.todoId ? todos[a.todoId] : undefined;
             const name = `${t.clock} ${t.meridiem}${a.label ? `, ${a.label}` : ""}`;
             return (
-              <motion.li key={a.id} className={s.item} {...rowMotion} transition={{ duration: 0.2 }}>
+              <motion.li key={a.id} className={s.item} {...rowMotion} transition={spring.snappy}>
                 {/* Remount on toggle: a committed Swipe Row stays slid out, so a fresh one snaps back in. */}
                 <SwipeRow
                   key={a.enabled ? "on" : "off"}

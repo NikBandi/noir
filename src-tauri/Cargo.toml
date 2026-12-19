@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Noir — a black and white planning and focus workspace"
 authors = ["Sri Nikhil Bandi"]
 edition = "2024"
+# Two binaries: the app and the elevated site-blocker helper (src/bin/noir-blocker.rs).
+default-run = "noir"
 
 [lib]
 name = "noir_lib"
@@ -19,6 +21,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
@@ -37,7 +41,7 @@ getrandom = "0.3"
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_SystemInformation", "Win32_System_Com", "Win32_UI_Shell", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_Registry"] }
 
 [profile.release]
 codegen-units = 1

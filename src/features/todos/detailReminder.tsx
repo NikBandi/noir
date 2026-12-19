@@ -1,6 +1,7 @@
 /** Reminder row: BellToggle → TimeWheel → an alarm linked to the todo (one-off on its due date, or today). */
 import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import { BellToggle, TimeWheel, type TimeValue } from "../../components/reactbits";
 import { cx } from "../../components/ui";
 import { alarmsForTodo, deleteAlarm, saveAlarm, type Alarm } from "../alarms/api";
@@ -25,7 +26,7 @@ function defaultReminderTime(due: string | null, today: string): TimeValue {
 }
 
 export function DetailReminder({ task, today }: { task: Todo; today: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const [alarm, setAlarm] = useState<Alarm | null>(null);
   const [on, setOn] = useState(false);
   const [time, setTime] = useState<TimeValue>(() => defaultReminderTime(task.due_date, today));

@@ -18,8 +18,8 @@
   transition: background var(--dur) var(--ease-out); }
 .knob { position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--fg);
   transition: transform var(--dur) var(--ease-spring), background var(--dur); }
-.switchOn { background: var(--fg); }
-.switchOn .knob { transform: translateX(16px); background: var(--bg); }
+.switchOn { background: var(--accent); border-color: var(--accent); }
+.switchOn .knob { transform: translateX(16px); background: var(--accent-fg); }
 
 .about { display: flex; align-items: baseline; gap: var(--space-4); padding: var(--space-3) 0; }
 .wordmark { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.35em; }

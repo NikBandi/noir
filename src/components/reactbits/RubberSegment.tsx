@@ -6,7 +6,8 @@
  * with a clip-path copy, so text stays crisp mid-flight.
  */
 import { useCallback, useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useTransform } from "motion/react";
+import { useReduceMotion } from "../../lib/motion";
 import styles from "./RubberSegment.module.css";
 
 export interface SegmentOption<T extends string> { value: T; label: string }
@@ -33,7 +34,7 @@ export function RubberSegment<T extends string>({
   label,
   className,
 }: RubberSegmentProps<T>) {
-  const reduce = useReducedMotion();
+  const reduce = useReduceMotion();
   const trackRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 

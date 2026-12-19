@@ -20,6 +20,8 @@ import { SpellMenu, Toolbar } from "./Toolbar";
 import { useSlashMenu } from "./SlashMenu";
 import { useSelectionBubble } from "./SelectionBubble";
 import { MarkdownExtras, TabKeys } from "./extensions";
+import { Folding } from "./folding";
+import { useEditorCaret } from "../../components/caret";
 import { MetaRow } from "./MetaRow";
 import { cx } from "../../components/ui";
 import s from "./editor.module.css";
@@ -48,6 +50,7 @@ const extensions = [
   TaskItem.configure({ nested: true }),
   MarkdownExtras,
   TabKeys,
+  Folding,
   Spellcheck,
   Placeholder.configure({
     // Only the empty first line gets a hint, whether or not the caret is there.
@@ -148,6 +151,8 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
       queueRef.current({ content: JSON.stringify(ed.getJSON()), plain_text: ed.getText({ blockSeparator: "\n" }) });
     },
   });
+
+  useEditorCaret(editor, "[data-note-scroll]");
 
   useEffect(() => { loadSpellSettings().catch(console.error); }, []);
 

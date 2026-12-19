@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { dur, ease, spring } from "../../lib/motion";
 import { BellRing } from "lucide-react";
 import { Button } from "../../components/ui";
 import { alarmDismiss, alarmSnooze, onAlarmFired, soundPlay, soundStop, type AlarmDto } from "../../lib/native";
@@ -81,8 +82,8 @@ export function AlarmHost() {
           aria-label={`Alarm ${t.clock} ${t.meridiem}${current.label ? `, ${current.label}` : ""}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
+          exit={{ opacity: 0, transition: { duration: dur.quick, ease: ease.out } }}
+          transition={{ duration: dur.panel, ease: ease.out }}
         >
           <motion.div
             animate={{ rotate: [0, -14, 12, -8, 6, 0] }}
@@ -95,7 +96,7 @@ export function AlarmHost() {
             className={s.bigTime}
             initial={{ scale: 0.92, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 260, damping: 20 }}
+            transition={spring.momentum}
           >
             {t.clock}<span className={s.bigMeridiem}>{t.meridiem}</span>
           </motion.div>

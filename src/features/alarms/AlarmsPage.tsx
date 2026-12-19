@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { dur, ease, spring } from "../../lib/motion";
 import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
 import { Button, EmptyState, Page, cx } from "../../components/ui";
@@ -150,7 +151,7 @@ export function AlarmsPage() {
       )}
 
       {view === "cards" && <div className={s.list}>
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="popLayout">
           {(alarms ?? []).map((a) => {
             const t = displayTime(a.time);
             const todo = a.todoId ? todos[a.todoId] : undefined;
@@ -160,8 +161,8 @@ export function AlarmsPage() {
                 layout
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                exit={{ opacity: 0, scale: 0.97, transition: { duration: dur.quick, ease: ease.out } }}
+                transition={spring.snappy}
               >
                 <div
                   role="button"
@@ -203,7 +204,7 @@ export function AlarmsPage() {
             initial={{ opacity: 0, y: 12, x: "-50%" }}
             animate={{ opacity: 1, y: 0, x: "-50%" }}
             exit={{ opacity: 0, y: 12, x: "-50%" }}
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            transition={spring.snappy}
           >
             {toast}
           </motion.div>

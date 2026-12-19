@@ -12,6 +12,8 @@ import { DAY_MS, MIN_MS, fmtRange } from "./calUtils";
 import type { Draft } from "./shared";
 import { CalendarPicker, type CalendarChoice } from "./sync/CalendarPicker";
 import type { AccountRow, CalendarRow } from "./sync/store";
+import { motion, useIsPresent } from "motion/react";
+import { dur, ease, spring } from "../../lib/motion";
 import s from "./Calendar.module.css";
 
 // ---- subject picker -------------------------------------------------------------------------------
@@ -67,6 +69,9 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: "hidden" });
+  const present = useIsPresent();
+  const presentRef = useRef(present);
+  presentRef.current = present;
 
   // Anchor beside the draft block, flipping to the left and clamping to the window.
   useLayoutEffect(() => {
@@ -80,8 +85,9 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
       if (left + w > vw - m) left = anchor.left - w - 10;
       if (left < m) left = Math.min(vw - w - m, Math.max(m, anchor.left));
       let top = Math.min(Math.max(m, anchor.top), vh - h - m);
-      if (left === Math.max(m, anchor.left) && anchor.bottom + h + 10 < vh) top = anchor.bottom + 8;
-      setPos({ left, top });
+      let origin = left >= anchor.right ? "left top" : left + w <= anchor.left ? "right top" : "center top";
+      if (left === Math.max(m, anchor.left) && anchor.bottom + h + 10 < vh) { top = anchor.bottom + 8; origin = "left top"; }
+      setPos({ left, top, transformOrigin: origin });
     };
     place();
     window.addEventListener("resize", place);
@@ -93,7 +99,7 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
-      if (ref.current?.contains(t) || t.closest("[data-cal-draft]")) return;
+      if (!presentRef.current || ref.current?.contains(t) || t.closest("[data-cal-draft]")) return; // exiting: ignore
       onClose();
     };
     document.addEventListener("pointerdown", onDown, true);
@@ -105,7 +111,10 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
     : `${format(draft.start_at, "EEE, MMM d")} · ${fmtRange(draft.start_at, draft.end_at)}`;
 
   return (
-    <div ref={ref} className={s.pop} style={pos} role="dialog" aria-label="New event"
+    <motion.div ref={ref} className={s.pop} style={pos} role="dialog" aria-label="New event"
+      initial={{ opacity: 0, scale: 0.97, y: 4 }}
+      animate={{ opacity: 1, scale: 1, y: 0, transition: spring.snappy }}
+      exit={{ opacity: 0, scale: 0.97, transition: { duration: dur.quick, ease: ease.out } }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { e.stopPropagation(); onClose(); }
       }}>
@@ -124,7 +133,7 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
         <Button size="sm" variant="ghost" onClick={() => onMore(draft)}>More options</Button>
         <Button size="sm" variant="primary" onClick={() => onSave(draft)}>Save</Button>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

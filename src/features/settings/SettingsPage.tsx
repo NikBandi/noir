@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Lock } from "lucide-react";
+import { Keyboard } from "lucide-react";
 import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
-import { useTheme, type ThemePref } from "../../app/theme";
+import { ThemeSettings } from "./theme/ThemeSettings";
 import { SoundLibrary } from "../alarms/SoundLibrary";
 import { useFocus, type BlockerMode, type FocusPhase } from "../focus/FocusContext";
 import { AccountsSettings } from "../calendar/sync/AccountsSettings";
+import { MotionSetting } from "./MotionSetting";
+import { BlocklistSettings } from "./BlocklistSettings";
+import { UpdatesSettings } from "./UpdatesSettings";
+import { EditorSetting } from "./EditorSetting";
 import s from "./Settings.module.css";
 
-const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
-];
 const BLOCKER_OPTIONS: { value: BlockerMode; label: string }[] = [
   { value: "off", label: "Off" },
   { value: "soft", label: "Soft" },
@@ -32,16 +31,15 @@ const LONG_EVERY_ITEMS = [2, 3, 4, 5, 6, 7, 8];
 const withValue = (items: number[], v: number) => (items.includes(v) ? items : [...items, v].sort((a, b) => a - b));
 
 export function SettingsPage() {
-  const theme = useTheme();
   const f = useFocus();
 
   return (
     <Page title="Settings">
       <Section title="Appearance">
-        <Row label="Theme" hint="System follows Windows light/dark mode.">
-          <RubberSegment label="Theme" options={THEME_OPTIONS} value={theme.pref} onChange={theme.setPref} />
-        </Row>
+        <ThemeSettings />
       </Section>
+
+      <Section title="Motion"><Row label="Motion" hint="Reduced keeps gentle fades; Off makes everything instant."><MotionSetting /></Row></Section>
 
       <Section title="Focus">
         {(["focus", "short", "long"] as const).map((p) => (
@@ -67,13 +65,19 @@ export function SettingsPage() {
       </Section>
 
       <Section title="Blocklist">
-        <Placeholder icon={<Lock size={16} />} title="Site & app blocking arrives in the next phase">
-          You'll be able to block domains and apps during focus sessions, with presets like Social and Games.
-        </Placeholder>
+        <BlocklistSettings />
       </Section>
 
       <Section title="Accounts">
         <AccountsSettings />
+      </Section>
+
+      <Section title="Updates">
+        <UpdatesSettings />
+      </Section>
+
+      <Section title="Editor">
+        <EditorSetting />
       </Section>
 
       <Section title="About">
@@ -157,17 +161,6 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   );
 }
 
-function Placeholder({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return (
-    <div className={s.placeholder}>
-      <span className={s.placeholderIcon}>{icon}</span>
-      <div>
-        <div className={s.rowLabel}>{title}</div>
-        <div className={s.rowHint}>{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (

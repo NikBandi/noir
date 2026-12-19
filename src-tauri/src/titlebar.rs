@@ -4,15 +4,33 @@ use tauri::WebviewWindow;
 
 #[cfg(windows)]
 pub fn apply(window: &WebviewWindow, dark: bool) {
+    // COLORREF is 0x00BBGGRR.
+    let (caption, text): (u32, u32) = if dark { (0x000000, 0xFFFFFF) } else { (0xFFFFFF, 0x000000) };
+    let border: u32 = if dark { 0x262626 } else { 0xE6E6E6 };
+    apply_colors(window, dark, caption, text, border);
+}
+
+/// Parse "#rrggbb" / "rrggbb" / "#rgb" into a COLORREF (0x00BBGGRR).
+fn hex_to_colorref(hex: &str) -> Option<u32> {
+    let h = hex.trim().trim_start_matches('#');
+    let full: String = match h.len() {
+        3 => h.chars().flat_map(|c| [c, c]).collect(),
+        6 => h.to_string(),
+        _ => return None,
+    };
+    let rgb = u32::from_str_radix(&full, 16).ok()?;
+    let (r, g, b) = ((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    Some((b << 16) | (g << 8) | r)
+}
+
+#[cfg(windows)]
+fn apply_colors(window: &WebviewWindow, dark: bool, caption: u32, text: u32, border: u32) {
     use windows_sys::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
         DWMWA_USE_IMMERSIVE_DARK_MODE,
     };
     let Ok(h) = window.hwnd() else { return };
     let hwnd = h.0 as _;
-    // COLORREF is 0x00BBGGRR.
-    let (caption, text): (u32, u32) = if dark { (0x000000, 0xFFFFFF) } else { (0xFFFFFF, 0x000000) };
-    let border: u32 = if dark { 0x262626 } else { 0xE6E6E6 };
     let immersive: i32 = dark as i32;
     unsafe {
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, &immersive as *const _ as _, 4);
@@ -25,8 +43,32 @@ pub fn apply(window: &WebviewWindow, dark: bool) {
 #[cfg(not(windows))]
 pub fn apply(_window: &WebviewWindow, _dark: bool) {}
 
+#[cfg(not(windows))]
+fn apply_colors(_window: &WebviewWindow, _dark: bool, _caption: u32, _text: u32, _border: u32) {}
+
 /// Called by the frontend whenever the resolved theme changes.
 #[tauri::command]
 pub fn set_titlebar_theme(window: WebviewWindow, dark: bool) {
     apply(&window, dark);
+}
+
+/// Theme-coloured caption: caption = theme bg, caption text = theme fg (hex strings from the frontend).
+/// The window border uses the caption colour so it blends in. Falls back to plain dark/light on bad input.
+#[tauri::command]
+pub fn set_titlebar_colors(window: WebviewWindow, bg: String, fg: String, dark: bool) {
+    match (hex_to_colorref(&bg), hex_to_colorref(&fg)) {
+        (Some(caption), Some(text)) => apply_colors(&window, dark, caption, text, caption),
+        _ => apply(&window, dark),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hex_to_colorref;
+    #[test]
+    fn bgr_order() {
+        assert_eq!(hex_to_colorref("#112233"), Some(0x332211));
+        assert_eq!(hex_to_colorref("fff"), Some(0xFFFFFF));
+        assert_eq!(hex_to_colorref("nope"), None);
+    }
 }

@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Release staging (scripts/release.mjs)
+release/
+*.key

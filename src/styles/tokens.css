@@ -8,6 +8,8 @@
   --strong-muted: #4a4a4a;
   --inverse-bg: #000000;
   --inverse-fg: #ffffff;
+  --accent: #000000;    /* emphasis fills (primary buttons, checked, today). Noir: = fg */
+  --accent-fg: #ffffff; /* text on --accent */
 
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
@@ -39,5 +41,15 @@
   --strong-muted: #b5b5b5;
   --inverse-bg: #ffffff;
   --inverse-fg: #000000;
+  --accent: #ffffff;
+  --accent-fg: #000000;
   color-scheme: dark;
+}
+
+/* Theme switch crossfade: theme.tsx adds this class for ~260ms while swapping colors. */
+html[data-theme-switching] *, html[data-theme-switching] *::before, html[data-theme-switching] *::after {
+  transition: color 220ms ease, background-color 220ms ease, border-color 220ms ease, fill 220ms ease, stroke 220ms ease, outline-color 220ms ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme-switching] *, html[data-theme-switching] *::before, html[data-theme-switching] *::after { transition: none !important; }
 }
