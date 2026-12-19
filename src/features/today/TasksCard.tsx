@@ -38,7 +38,7 @@ export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: To
     }, [open, data.subjectById]);
 
     return (
-      <section data-collapsed={!open_tasks[0] || undefined} onClick={(e) => cardClick(e, open_tasks)} className={cx(s.card, s.tasksCard, s.enter)} style={style} aria-label="Today's tasks">
+      <section data-collapsed={!open_tasks[0] || undefined} onClick={(e) => cardClick(e, open_tasks)} className={cx(s.card, s.tasksCard)} style={style} aria-label="Today's tasks">
         <div className={s.cardHead} data-card-head>
           <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}><ListTodo size={13} aria-hidden /> Today's tasks</CardToggle>
           <div className={s.headTools}>

@@ -83,7 +83,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   }, [day, events, nowTop, placed, startHour]);
 
   return (
-    <section data-collapsed={!open_timeline[0] || undefined} onClick={(e) => cardClick(e, open_timeline)} className={cx(s.card, s.timelineCard, s.enter)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
+    <section data-collapsed={!open_timeline[0] || undefined} onClick={(e) => cardClick(e, open_timeline)} className={cx(s.card, s.timelineCard)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_timeline[0]} onToggle={open_timeline[1]}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</CardToggle>
         <div className={s.headTools}>

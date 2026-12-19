@@ -30,7 +30,7 @@ export function UpNext({ now, data, events, onPreview, style }: {
     return { d, key, tasks, evs };
   });
   return (
-    <section data-collapsed={!open_upnext[0] || undefined} onClick={(e) => cardClick(e, open_upnext)} className={cx(s.card, s.enter)} style={style} aria-label="Up next">
+    <section data-collapsed={!open_upnext[0] || undefined} onClick={(e) => cardClick(e, open_upnext)} className={cx(s.card)} style={style} aria-label="Up next">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}><CalendarClock size={13} aria-hidden /> Up next</CardToggle>
         <span className={cx(s.count, "mono")}>3 days</span>
@@ -86,7 +86,7 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
   const { go } = useNav();
   const shown = tasks.slice(0, 4);
   return (
-    <section data-collapsed={!open_doing[0] || undefined} onClick={(e) => cardClick(e, open_doing)} className={cx(s.card, s.enter)} style={style} aria-label="In progress">
+    <section data-collapsed={!open_doing[0] || undefined} onClick={(e) => cardClick(e, open_doing)} className={cx(s.card)} style={style} aria-label="In progress">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}><Contrast size={13} aria-hidden /> In progress</CardToggle>
         <span className={cx(s.count, "mono")}>{tasks.length}</span>
@@ -233,7 +233,7 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
   };
 
   return (
-    <section data-collapsed={!open_note[0] || undefined} onClick={(e) => cardClick(e, open_note)} className={cx(s.card, s.noteCard, s.enter)} style={style} aria-label="Quick note">
+    <section data-collapsed={!open_note[0] || undefined} onClick={(e) => cardClick(e, open_note)} className={cx(s.card, s.noteCard)} style={style} aria-label="Quick note">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}><NotebookPen size={13} aria-hidden /> Quick note</CardToggle>
         <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes <ArrowUpRight size={12} /></button>

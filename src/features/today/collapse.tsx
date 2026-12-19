@@ -2,13 +2,14 @@
  * Today card preferences and the pieces that animate them.
  *   - open cards     (setting "today.openCards")   every card starts collapsed; CardBody animates height.
  *   - hidden cards   (setting "today.hiddenCards") chosen in the toolbar's Cards menu.
- *   - card order     (setting "today.cardOrder")   changed by dragging (see CardGrid.tsx).
+ *   - layout         (setting "today.layout")      columns, count and widths; see layout.ts and CardGrid.tsx.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { getSetting, setSetting } from "../../lib/settings";
 import { dur, ease, spring, useReduceMotion } from "../../lib/motion";
+import { resetLayout, setColumnCount, useLayout, type ColumnCount } from "./layout";
 import s from "./Today.module.css";
 
 export const CARDS = [
@@ -49,12 +50,12 @@ function listStore(key: string) {
 
 const openStore = listStore("today.openCards");
 const hiddenStore = listStore("today.hiddenCards");
-const orderStore = listStore("today.cardOrder");
 
-/** True once open / hidden / order have loaded, so the grid's first paint is already in its saved state (no startup animation). */
+/** True once open / hidden / layout have loaded, so the grid's first paint is already in its saved state (no startup animation). */
 export function useTodayPrefsReady(): boolean {
-  openStore.useValue(); hiddenStore.useValue(); orderStore.useValue();
-  return openStore.isLoaded() && hiddenStore.isLoaded() && orderStore.isLoaded();
+  openStore.useValue(); hiddenStore.useValue();
+  const { loaded } = useLayout();
+  return openStore.isLoaded() && hiddenStore.isLoaded() && loaded;
 }
 
 /* ---- stagger for Expand all / Collapse all: per-card delay, valid for a moment after the click ---- */
@@ -153,20 +154,12 @@ function toggleHidden(id: string) {
   hiddenStore.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
 }
 
-/* ---- card order: saved ids first (unknown dropped), any new cards appended ---- */
-const KNOWN = CARDS.map((c) => c.id as string);
-export function useCardOrder(): string[] {
-  const saved = orderStore.useValue();
-  return useMemo(() => {
-    const seen = new Set<string>();
-    const out = saved.filter((id) => KNOWN.includes(id) && !seen.has(id) && !!seen.add(id));
-    return [...out, ...KNOWN.filter((id) => !seen.has(id))];
-  }, [saved]);
-}
-export const setCardOrder = (ids: string[]) => orderStore.set(ids);
+const COUNTS: { v: ColumnCount; label: string }[] = [{ v: "auto", label: "Auto" }, { v: 1, label: "1" }, { v: 2, label: "2" }, { v: 3, label: "3" }];
 
-/** Small toolbar above the grid: expand / collapse all, and a "Cards" menu to choose which cards show. */
+/** Small toolbar above the grid: column count, expand / collapse all, and a "Cards" menu (which cards show, reset layout). */
 export function TodayToolbar() {
+  const { layout } = useLayout();
+  const count = layout?.count ?? "auto";
   const hiddenNow = useHiddenCards();
   const openIds = openStore.useValue();
   const reduce = useReduceMotion();
@@ -185,6 +178,20 @@ export function TodayToolbar() {
   const shift = reduce ? 0 : -4;
   return (
     <div className={s.toolbar}>
+      <div className={s.seg} role="radiogroup" aria-label="Columns">
+        <span className={s.segLabel} aria-hidden>Columns</span>
+        {COUNTS.map((c) => (
+          <button key={c.v} type="button" role="radio" aria-checked={count === c.v} className={s.segBtn}
+            title={c.v === "auto" ? "Columns: fit to width" : `${c.v} column${c.v === 1 ? "" : "s"}`}
+            onClick={() => count !== c.v && setColumnCount(c.v)}>
+            {count === c.v && (
+              <motion.span layoutId="todayColSeg" className={s.segPill} aria-hidden
+                transition={reduce ? { duration: 0 } : spring.snappy} />
+            )}
+            <span className={s.segText}>{c.label}</span>
+          </button>
+        ))}
+      </div>
       <button type="button" className={s.toolBtn} onClick={() => setAllOpen(!allOpen, shown)}>
         {allOpen ? <ChevronsDownUp size={13} /> : <ChevronsUpDown size={13} />} {allOpen ? "Collapse all" : "Expand all"}
       </button>
@@ -208,6 +215,10 @@ export function TodayToolbar() {
                   {c.label}
                 </label>
               ))}
+              <div className={s.cardMenuSep} />
+              <button type="button" role="menuitem" className={s.cardMenuItem} onClick={() => { resetLayout(); setMenu(false); }}>
+                <RotateCcw size={13} aria-hidden /> Reset layout
+              </button>
             </motion.div>
           )}
         </AnimatePresence>

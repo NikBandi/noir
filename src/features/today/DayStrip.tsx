@@ -224,7 +224,7 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
             {showToday && (
               <motion.button key="today" type="button" className={s.todayPill}
                 initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
                 onClick={() => { onSelect(today); glideTo(weekStartOf(todayIdx)); }}>
                 Today
               </motion.button>

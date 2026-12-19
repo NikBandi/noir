@@ -26,7 +26,7 @@ export function FocusHero({ data, candidates, style }: { data: TaskData; candida
   const active = f.status !== "idle";
 
   return (
-    <section data-collapsed={!open_focus[0] || undefined} onClick={(e) => cardClick(e, open_focus)} className={cx(s.card, s.focusCard, active && s.focusActive, s.enter)} style={style} aria-label="Focus">
+    <section data-collapsed={!open_focus[0] || undefined} onClick={(e) => cardClick(e, open_focus)} className={cx(s.card, s.focusCard, active && s.focusActive)} style={style} aria-label="Focus">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_focus[0]} onToggle={open_focus[1]}><Target size={13} aria-hidden /> Focus</CardToggle>
         <div className={s.headTools}>
