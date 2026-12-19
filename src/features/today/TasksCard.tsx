@@ -5,7 +5,7 @@
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
-import { CornerDownLeft, ListTodo, Plus, Target, Timer } from "lucide-react";
+import { ListTodo, Plus, Target, Timer } from "lucide-react";
 import { Checkbox, Chip, ColorDot, cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
 import { todayKey } from "../../lib/dates";
@@ -168,7 +168,7 @@ const AddTask = forwardRef<HTMLInputElement>(function AddTask(_, ref) {
       <Plus size={15} aria-hidden className={s.addIcon} />
       <input ref={ref} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey}
         placeholder="Add a task for today…" aria-label="Add a task due today" aria-keyshortcuts="N" />
-      {title.trim() ? <span className={s.addHint}><CornerDownLeft size={12} aria-hidden /> add · !1 high</span> : <kbd className={s.kbd}>N</kbd>}
+      {!title.trim() && <kbd className={s.kbd}>N</kbd>}
     </label>
   );
 });

@@ -65,7 +65,6 @@ export function SoundLibrary() {
               </IconButton>
               <div className={s.libName}>
                 <span>{o.name}</span>
-                <span className={s.caption}>{o.builtin ? "Built-in" : "Custom"}</span>
               </div>
               {!o.builtin && (
                 <IconButton label={`Delete ${o.name}`} onClick={() => void remove(o)}>

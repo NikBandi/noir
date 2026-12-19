@@ -15,7 +15,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   transition: background var(--dur-fast), color var(--dur-fast);
@@ -24,8 +24,8 @@
 .btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .on, .on:hover { background: var(--fg); color: var(--bg); }
 
-.sm { padding: 1px; border-radius: 6px; }
-.sm .btn { width: 18px; height: 18px; border-radius: 4px; }
+.sm { padding: 1px; border-radius: 8px; }
+.sm .btn { width: 18px; height: 18px; border-radius: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }

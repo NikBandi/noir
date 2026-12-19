@@ -4,7 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { FileText, Folder as FolderIcon, RotateCcw, Trash2 } from "lucide-react";
 import { Button, IconButton, cx } from "../../components/ui";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
-import { TRASH_DAYS, getNoteAny, type Note, type TrashItem } from "./repo";
+import { getNoteAny, type Note, type TrashItem } from "./repo";
 import { relativeDate } from "./text";
 import { richExtensions } from "./formatting";
 import s from "./notes.module.css";
@@ -25,7 +25,6 @@ export function TrashRows({ items, selectedId, onSelect, onRestore, onPurge }: {
   ];
   return (
     <>
-      <p className={s.trashHint}>Items are deleted forever after {TRASH_DAYS} days.</p>
       <div className={s.paneRows} role="listbox" aria-label="Recently deleted">
         {items.length === 0 && <div className={s.rowsEmpty}>Empty</div>}
         {items.map((it) => (

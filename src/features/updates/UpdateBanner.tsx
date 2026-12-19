@@ -30,7 +30,6 @@ export function UpdateBanner() {
       <div className={s.banner} role="status" aria-live="polite">
         <div className={s.title}>{status.kind === "installing" ? `Installing v${status.version}…` : `Downloading v${status.version}${pct !== null ? ` — ${pct}%` : "…"}`}</div>
         <div className={s.bar}><div className={s.barFill} style={{ width: `${pct ?? 5}%` }} /></div>
-        <div className={s.sub}>Noir will restart when the update is installed.</div>
       </div>
     );
   }

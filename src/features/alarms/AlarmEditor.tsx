@@ -194,7 +194,6 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
                   <span className={s.radio} data-on={on} />
                   <span>{o.name}</span>
                 </button>
-                {!o.builtin && <span className={s.caption}>Custom</span>}
                 <IconButton label={playing ? `Stop ${o.name}` : `Preview ${o.name}`} onClick={() => preview.toggle(o.source)}>
                   {playing ? <Pause size={15} /> : <Play size={15} />}
                 </IconButton>

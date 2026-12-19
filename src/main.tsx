@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles/global.css";
 import { installInputCaret } from "./components/caret";

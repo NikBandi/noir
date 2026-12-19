@@ -37,7 +37,7 @@
 }
 .steps li::marker { font-weight: 700; font-variant-numeric: tabular-nums; }
 .code {
-  display: inline-block; margin-left: var(--space-1); padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
+  display: inline-block; margin-left: var(--space-1); padding: 0 6px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); font-family: var(--font-mono); font-size: var(--text-xs); user-select: all;
 }
 .link {

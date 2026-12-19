@@ -1,22 +1,21 @@
 /* Noir design tokens. Monochrome only: meaning comes from weight, fill, outline, strike-through. */
 :root {
   --bg: #ffffff;
-  --fg: #000000;
-  --surface: #f6f6f6;   /* hover / subtle fill */
-  --line: #e6e6e6;      /* borders, dividers */
+  --fg: #111111;     /* near-black: softer than pure black for large text */
+  --surface: #f5f5f4;   /* hover / subtle fill */
+  --line: #ebebea;      /* borders, dividers */
   --muted: #8a8a8a;     /* secondary text, done items */
   --strong-muted: #4a4a4a;
   --inverse-bg: #000000;
   --inverse-fg: #ffffff;
-  --accent: #000000;    /* emphasis fills (primary buttons, checked, today). Noir: = fg */
+  --accent: #111111;    /* emphasis fills (primary buttons, checked, today). Noir: = fg */
   --accent-fg: #ffffff; /* text on --accent */
 
-  /* UI sans: Inter (as in Notion, Linear, Obsidian). Mono/numerals: Geist Mono. "… Variable" = the self-hosted
-     @fontsource-variable faces; the plain names pick up a locally installed copy; Segoe UI is the last resort. */
-  --font-sans: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* UI sans: Geist (as in Orca). Mono/numerals: Geist Mono. "… Variable" = the self-hosted @fontsource-variable
+     faces; the plain names pick up a locally installed copy; system faces are the last resort. */
+  --font-sans: "Geist Variable", "Geist", -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
-  /* Inter: cv11 single-storey a, ss01 open digits, ss03 rounded quotes. */
-  --font-features: "cv11", "ss01", "ss03";
+  --font-features: normal;
 
   /* Weights and rhythm: calm hierarchy, 600 for headings, never shouty. */
   --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600;
@@ -25,9 +24,15 @@
   --tracking-heading: -0.012em; /* 16-20px */
   --tracking-label: 0.02em;     /* small labels: sentence case, barely opened */
 
-  --radius-sm: 6px;
+  --radius-sm: 7px;
   --radius: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Soft hairlines and gentle elevation instead of hard outlines. */
+  --hairline: color-mix(in srgb, var(--fg) 9%, transparent);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.05);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.06), 0 12px 32px rgb(0 0 0 / 0.12);
 
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
   --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
@@ -45,15 +50,17 @@
 
 [data-theme="dark"] {
   --bg: #000000;
-  --fg: #ffffff;
+  --fg: #ededed;     /* off-white: pure white on pure black glares at display sizes */
   --surface: #141414;
-  --line: #262626;
+  --line: #222222;
   --muted: #7a7a7a;
   --strong-muted: #b5b5b5;
   --inverse-bg: #ffffff;
   --inverse-fg: #000000;
-  --accent: #ffffff;
+  --accent: #ededed;
   --accent-fg: #000000;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 

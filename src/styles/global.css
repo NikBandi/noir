@@ -34,8 +34,11 @@ html[data-input="pointer"] :focus-visible { outline: none !important; }
 input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [contenteditable]:focus { outline: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }
+/* Softer, rounder icons everywhere (lucide already uses round caps and joins). */
+svg.lucide[stroke-width="2"] { stroke-width: 1.75; }
+
 .mono { font-family: var(--font-mono); font-feature-settings: normal; font-variant-numeric: tabular-nums; }
-/* Large display text (>= 24px): Inter Display-style tighter tracking. */
+/* Large display text (>= 24px): tighter tracking. */
 .display { letter-spacing: var(--tracking-display); }
 
 /* A screen fading out must not show scrollbars: WebView2 paints native scrollbars at full strength even

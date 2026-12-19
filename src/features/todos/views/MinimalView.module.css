@@ -25,7 +25,7 @@
 .doneItem .row { height: 40px; }
 
 .addRow { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-3); border-bottom-style: dashed; }
-.placeholderBox { flex: none; width: 18px; height: 18px; border: 1.5px dashed var(--muted); border-radius: 5px; }
+.placeholderBox { flex: none; width: 18px; height: 18px; border: 1.5px dashed var(--muted); border-radius: 7px; }
 .addInput { flex: 1; min-width: 0; height: 32px; border: 0; padding: 0; background: transparent; outline: none; font-size: var(--text-md); }
 .addInput::placeholder { color: var(--muted); }
 .addRow:focus-within .placeholderBox { border-style: solid; border-color: var(--fg); }

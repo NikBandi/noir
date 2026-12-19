@@ -322,7 +322,7 @@ export function SpellMenu() {
     return off;
   }, []);
   const on = cfg.spellcheck || cfg.autocorrect;
-  const row = (key: keyof SpellSettings, label: string, hint: string) => (
+  const row = (key: keyof SpellSettings, label: string) => (
     <button
       type="button"
       role="menuitemcheckbox"
@@ -333,7 +333,6 @@ export function SpellMenu() {
       <span className={cx(s.spellBox, cfg[key] && s.spellBoxOn)} aria-hidden>{cfg[key] && <Check size={11} strokeWidth={3} />}</span>
       <span className={s.spellText}>
         <span>{label}</span>
-        <span className={s.spellHint}>{hint}</span>
       </span>
     </button>
   );
@@ -359,8 +358,8 @@ export function SpellMenu() {
         </WarmTooltip>
       }
     >
-      {row("spellcheck", "Check spelling", "Underline unknown words")}
-      {row("autocorrect", "Autocorrect", "Fix typos as you type")}
+      {row("spellcheck", "Check spelling")}
+      {row("autocorrect", "Autocorrect")}
     </Popover>
   );
 }

@@ -59,7 +59,6 @@ export function TodayPage() {
     return { open, doneToday, doing, candidates };
   }, [data.tasks, today]);
 
-  const todayEvents = useMemo(() => (events ? eventsOnDay(events, parseISO(today)) : null), [events, today]);
   const selectedEvents = useMemo(() => (selEventsRaw ? eventsOnDay(selEventsRaw, parseISO(selected)) : null), [selEventsRaw, selected]);
   const selectedDue = useMemo(
     () => (selected === today ? [] : data.tasks.filter((t) => t.due_date === selected)),
@@ -101,7 +100,7 @@ export function TodayPage() {
     <div className={s.page}>
       <div className={s.inner}>
         <div className={s.top}>
-          <Header now={nowDate} openToday={open.length} eventsToday={todayEvents?.length ?? 0} focusMinutes={f.stats.minutes} />
+          <Header now={nowDate} />
           <DayStrip now={nowDate} tasks={data.tasks} selected={selected} onSelect={setSelected} />
         </div>
 

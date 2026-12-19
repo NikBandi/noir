@@ -28,7 +28,7 @@
 .check { flex-shrink: 0; color: var(--accent); }
 
 .preview { position: relative; height: 48px; border-radius: calc(var(--radius) - 3px); border: 1px solid; overflow: hidden; padding: 7px; }
-.pvSurface { display: flex; flex-direction: column; gap: 5px; width: 68%; padding: 6px; border-radius: 4px; }
+.pvSurface { display: flex; flex-direction: column; gap: 5px; width: 68%; padding: 6px; border-radius: 6px; }
 .pvLine { display: block; height: 4px; width: 80%; border-radius: 2px; }
 .pvDot { position: absolute; right: 9px; bottom: 9px; width: 10px; height: 10px; border-radius: 50%; }
 

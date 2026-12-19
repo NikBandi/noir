@@ -1,9 +1,11 @@
 /** Left panel: mini month navigator, subject filters, connected calendars, unscheduled tasks (drag onto the grid). */
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { motion } from "motion/react";
 import { addMonths, format, isSameDay, isSameMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { toDateKey } from "../../lib/dates";
+import { spring, useReduceMotion } from "../../lib/motion";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import { monthGrid } from "./calUtils";
@@ -36,6 +38,18 @@ export function SidePanel(p: SidePanelProps) {
   const { days } = monthGrid(p.miniMonth);
   const activeFrom = p.activeDays[0]?.getTime() ?? 0;
   const activeTo = p.activeDays[p.activeDays.length - 1]?.getTime() ?? -1;
+  const single = p.activeDays.length === 1 ? p.activeDays[0] : null;
+  const reduce = useReduceMotion();
+
+  // The band sits on the row holding the first visible day. It glides only when that week changes (not when the
+  // month is paged or the panel resizes): rows are a fixed 32px apart, so there is nothing to re-measure.
+  const firstIdx = p.activeDays[0] ? days.findIndex((d) => isSameDay(d, p.activeDays[0])) : -1;
+  const row = firstIdx < 0 ? -1 : Math.floor(firstIdx / 7);
+  const weekKey = row < 0 ? "" : toDateKey(days[row * 7]);
+  const monthKey = toDateKey(p.miniMonth);
+  const prev = useRef({ weekKey, monthKey });
+  const glide = !reduce && prev.current.weekKey !== "" && prev.current.weekKey !== weekKey && prev.current.monthKey === monthKey;
+  useEffect(() => { prev.current = { weekKey, monthKey }; }, [weekKey, monthKey]);
 
   return (
     <aside className={s.side} aria-label="Calendar navigation">
@@ -45,15 +59,21 @@ export function SidePanel(p: SidePanelProps) {
           <IconButton label="Previous month" onClick={() => p.onMiniMonth(addMonths(p.miniMonth, -1))}><ChevronLeft size={15} /></IconButton>
           <IconButton label="Next month" onClick={() => p.onMiniMonth(addMonths(p.miniMonth, 1))}><ChevronRight size={15} /></IconButton>
         </div>
-        <div className={s.miniGrid} role="grid">
+        <div className={s.miniDows} aria-hidden>
           {days.slice(0, 7).map((d) => <span key={`h${d.getTime()}`} className={s.miniDow}>{format(d, "EEEEE")}</span>)}
+        </div>
+        <div className={s.miniGrid} role="grid">
+          {row >= 0 && (
+            <motion.span className={s.miniBand} aria-hidden initial={false}
+              animate={{ y: row * 32 }} transition={glide ? spring.default : { duration: 0 }} />
+          )}
           {days.map((d) => {
             const t = d.getTime();
             const key = toDateKey(d);
             return (
               <button key={t} type="button" role="gridcell"
                 className={cx(s.miniDay, !isSameMonth(d, p.miniMonth) && s.outside, t >= activeFrom && t <= activeTo && s.miniActive,
-                  isSameDay(d, today) && s.miniToday)}
+                  single && isSameDay(d, single) && s.miniSel, isSameDay(d, today) && s.miniToday)}
                 aria-label={format(d, "EEEE, MMMM d")}
                 onClick={() => p.onPickDay(d)}>
                 {d.getDate()}

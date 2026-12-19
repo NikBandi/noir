@@ -106,7 +106,7 @@ export function SettingsPage() {
   const body: Record<SectionId, ReactNode> = {
     appearance: (
       <>
-        <SettingRow id="sidebar-mode" hint="Peek from the left edge or Ctrl+\.">
+        <SettingRow id="sidebar-mode">
           <SidebarModeSetting />
         </SettingRow>
         <ThemeSettings />
@@ -132,10 +132,10 @@ export function SettingsPage() {
         <SettingRow id="auto-start">
           <Switch checked={f.autoStart} onChange={f.setAutoStart} label="Auto-start next phase" />
         </SettingRow>
-        <SettingRow id="focus-fullscreen" hint="Starting or resuming focus zooms into full screen.">
+        <SettingRow id="focus-fullscreen">
           <FocusFullscreenSwitch />
         </SettingRow>
-        <SettingRow id="default-blocker" hint="Strict needs a 3-second hold to end early.">
+        <SettingRow id="default-blocker">
           <RubberSegment size="sm" label="Default blocker mode" options={BLOCKER_OPTIONS} value={f.blockerDefault} onChange={f.setBlockerDefault} />
         </SettingRow>
       </>
@@ -144,7 +144,7 @@ export function SettingsPage() {
     blocklist: <BlocklistSettings onCountChange={sum.setBlockCount} />,
     accounts: <SettingBlock id="calendar-accounts"><AccountsSettings /></SettingBlock>,
     startup: (
-      <SettingRow id="start-with-windows" hint="Alarms only ring while Noir is running.">
+      <SettingRow id="start-with-windows">
         <Switch checked={!!sum.autostart} onChange={(v) => void sum.setAutostart(v)} label="Start Noir with Windows" />
       </SettingRow>
     ),

@@ -12,9 +12,9 @@ export function Page({ title, subtitle, actions, children, narrow }: { title: st
     <div className={cx(s.page, narrow && s.narrow)}>
       <div className={s.pageInner}>
         <header className={s.pageHeader}>
-          <div>
+          <div className={s.pageTitleRow}>
             <h1 className={s.pageTitle}>{title}</h1>
-            {subtitle && <p className={s.pageSubtitle}>{subtitle}</p>}
+            {subtitle && <span className={s.pageSubtitle}>{subtitle}</span>}
           </div>
           {actions && <div>{actions}</div>}
         </header>

@@ -110,11 +110,11 @@ function Editor({ draft, setDraft, onSave, onCancel, onDelete }: {
         <ColorField big label="Text" value={c.fg} onChange={(h) => setToken("fg", h)} />
         <ColorField big label="Accent" value={c.accent} onChange={(h) => setToken("accent", h)} />
       </div>
-      <div className={s.note}>
-        {lowContrast
-          ? <span className={s.warn}>Text is hard to read on this background ({contrastRatio(c.fg, c.bg).toFixed(1)}:1). Aim for 4.5:1.</span>
-          : "Surfaces, lines and muted text follow your picks automatically."}
-      </div>
+      {lowContrast && (
+        <div className={s.note}>
+          <span className={s.warn}>Text is hard to read on this background ({contrastRatio(c.fg, c.bg).toFixed(1)}:1). Aim for 4.5:1.</span>
+        </div>
+      )}
 
       <button type="button" className={s.disclosure} aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
         {advanced ? "Hide advanced" : "Advanced"}
@@ -308,7 +308,7 @@ export function ThemeSettings() {
         <div className={s.head}>
           <RubberSegment size="sm" label="Theme tone" value={tone} onChange={(v) => setTone(v)}
             options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }]} />
-          <span className={s.headHint}>{following ? `Pick a ${tone} theme for when Windows is ${tone}.` : null}</span>
+          <span className={s.headHint} />
           <MoreMenu onExport={doExport} onImport={() => { setImporting(true); setMsg(null); }} />
         </div>
 

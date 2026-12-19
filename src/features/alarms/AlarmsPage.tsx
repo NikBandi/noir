@@ -10,7 +10,7 @@ import { getSetting, setSetting } from "../../lib/settings";
 import { useAutostart } from "../../lib/autostart";
 import {
   ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime, repeatSummary,
-  restoreAlarm, ringsIn, saveAlarm, soundName, todoTitles, type Alarm, type AlarmInput, type SoundOption,
+  restoreAlarm, ringsIn, saveAlarm, todoTitles, type Alarm, type AlarmInput, type SoundOption,
 } from "./api";
 import { AlarmEditor } from "./AlarmEditor";
 import { AlarmsMinimal } from "./AlarmsMinimal";
@@ -125,18 +125,10 @@ export function AlarmsPage() {
     { label: "Delete", icon: <Trash2 />, danger: true, onSelect: () => remove(a) },
   ];
 
-  const next = (alarms ?? [])
-    .map((a) => ({ a, at: nextFireTime(a) }))
-    .filter((x): x is { a: Alarm; at: number } => x.at !== null)
-    .sort((x, y) => x.at - y.at)[0];
-  const subtitle = next
-    ? `Next: ${displayTime(next.a.time).clock} ${displayTime(next.a.time).meridiem} · ${ringsIn(next.at).replace("Rings in", "in")}`
-    : alarms && alarms.length > 0 ? "No alarms on" : undefined;
 
   return (
     <Page
       title="Alarms"
-      subtitle={subtitle}
       actions={
         <div className={s.headerActions}>
           {view && <RubberSegment size="sm" value={view} onChange={setView} label="View" options={VIEWS} />}
@@ -186,7 +178,7 @@ export function AlarmsPage() {
                   <div className={s.time}>{t.clock}<span className={s.meridiem}>{t.meridiem}</span></div>
                   <div className={s.meta}>
                     <span className={cx(s.label, !a.label && s.labelEmpty)}>{a.label || "Alarm"}</span>
-                    <span className={s.sub}>{repeatSummary(a)} · {soundName(a.sound, sounds)}</span>
+                    <span className={s.sub}>{repeatSummary(a)}</span>
                     {a.todoId && (
                       <span className={s.todoLink} title="Linked todo">
                         <Link2 /> <span>{todo ?? "Linked todo"}</span>

@@ -141,7 +141,6 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
   const onDragCancel = () => { finish(); setOverride(null); };
 
   const activeTask = activeId ? byId[activeId] : null;
-  const weekCount = keys.reduce((n, k) => n + (derived[dayId(k)]?.length ?? 0) + (doneByDay[k]?.length ?? 0), 0);
   const weekLabel = offset === 0 ? "This week" : offset === 1 ? "Next week" : offset === -1 ? "Last week" : `${format(days[0], "d MMM")} – ${format(days[6], "d MMM")}`;
 
   return (
@@ -149,7 +148,6 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
       <header className={s.header}>
         <div>
           <h2 className={s.heading}>{weekLabel}</h2>
-          <p className={s.sub}>{weekCount} task{weekCount === 1 ? "" : "s"} in the week of {format(days[0], "d MMM")}</p>
         </div>
         <div className={s.nav}>
           <IconButton label="Previous week" variant="outline" onClick={() => setOffset((o) => o - 1)}><ChevronLeft size={16} /></IconButton>

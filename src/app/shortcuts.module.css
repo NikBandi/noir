@@ -45,7 +45,7 @@
 .row, .sheetRow {
   display: flex; align-items: center; gap: var(--space-3);
   min-height: 34px; padding: 0 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: var(--text-sm);
 }
 .row { cursor: default; user-select: none; }
@@ -65,7 +65,7 @@
 .kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 1.75em; height: 1.75em; padding: 0 0.45em;
-  border-radius: 5px;
+  border-radius: 7px;
   background: var(--surface);
   box-shadow: inset 0 0 0 1px var(--line), inset 0 -1px 0 var(--line);
   color: var(--strong-muted, var(--fg));

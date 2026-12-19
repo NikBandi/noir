@@ -105,15 +105,14 @@ export function Highlight({ text }: { text: string }) {
   return <>{text.split(re).map((part, i) => (i % 2 ? <mark key={i} className={s.mark}>{part}</mark> : part))}</>;
 }
 
-/** A labelled setting row (label + hint on the left, control on the right); hidden when it doesn't match the search. */
-export function SettingRow({ id, label, hint, children }: { id: SettingId; label?: string; hint?: ReactNode; children: ReactNode }) {
+/** A labelled setting row (label on the left, control on the right); hidden when it doesn't match the search. */
+export function SettingRow({ id, label, children }: { id: SettingId; label?: string; children: ReactNode }) {
   const q = useSettingsQuery();
   if (!settingMatches(id, q)) return null;
   return (
     <div className={s.row} id={`setting-${id}`}>
       <div className={s.rowText}>
         <div className={s.rowLabel}><Highlight text={label ?? SETTINGS_INDEX[id].label} /></div>
-        {hint && <div className={s.rowHint}>{hint}</div>}
       </div>
       <div className={s.rowControl}>{children}</div>
     </div>

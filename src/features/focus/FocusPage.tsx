@@ -413,7 +413,6 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
             <TimerDisplay big />
             <div className={s.overlayBottom}><Controls large /></div>
           </motion.div>
-          <span className={s.overlayHint}><kbd>Esc</kbd></span>
         </motion.div>
       )}
     </AnimatePresence>

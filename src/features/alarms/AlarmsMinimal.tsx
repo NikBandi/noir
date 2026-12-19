@@ -9,7 +9,7 @@ import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
 import { cx } from "../../components/ui";
 import { BellToggle, SwipeRow } from "../../components/reactbits";
-import { displayTime, repeatSummary, soundName, type Alarm, type SoundOption } from "./api";
+import { displayTime, repeatSummary, type Alarm, type SoundOption } from "./api";
 import s from "./AlarmsMinimal.module.css";
 
 export interface AlarmsMinimalProps {
@@ -22,7 +22,7 @@ export interface AlarmsMinimalProps {
   menu: (a: Alarm) => MenuItem[];
 }
 
-export function AlarmsMinimal({ alarms, sounds, todos, onOpen, onToggle, onDelete, menu }: AlarmsMinimalProps) {
+export function AlarmsMinimal({ alarms, todos, onOpen, onToggle, onDelete, menu }: AlarmsMinimalProps) {
   const reduce = useReduceMotion();
   const rowMotion = reduce
     ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
@@ -74,7 +74,7 @@ export function AlarmsMinimal({ alarms, sounds, todos, onOpen, onToggle, onDelet
                     <span className={s.meta}>
                       <span className={cx(s.label, !a.label && s.labelEmpty)}>{a.label || "Alarm"}</span>
                       <span className={s.sub}>
-                        {repeatSummary(a)} · {soundName(a.sound, sounds)}
+                        {repeatSummary(a)}
                         {a.todoId && <span className={s.todo}><Link2 size={11} /> {todo ?? "Linked todo"}</span>}
                       </span>
                     </span>

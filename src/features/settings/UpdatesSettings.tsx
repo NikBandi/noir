@@ -50,7 +50,7 @@ export function UpdatesSettings({ onAutoChange }: { onAutoChange?: (v: boolean) 
           </Button>
         </div>
       </div>}
-      <SettingRow id="auto-update" hint="Checks shortly after launch and every 6 hours.">
+      <SettingRow id="auto-update">
           <button type="button" role="switch" aria-checked={auto} aria-label="Automatically check for updates"
             className={cx(s.switch, auto && s.switchOn)} onClick={toggleAuto}>
             <span className={s.knob} />

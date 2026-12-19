@@ -19,7 +19,7 @@
   min-width: 0;
   min-height: 96px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   background: color-mix(in srgb, var(--fg) 3%, var(--bg));
   transition: border-color var(--dur-fast), background var(--dur-fast);
 }
