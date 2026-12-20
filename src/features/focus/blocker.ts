@@ -110,16 +110,33 @@ async function apply(until: number): Promise<BlockerStatus> {
   return status;
 }
 
+/**
+ * Start, stop and refresh run strictly one after another. Without this a quick Start → Stop could reach the
+ * helper as stop-then-start (start awaits a DB read first), leaving blocking on while the UI shows idle.
+ */
+let chain: Promise<unknown> = Promise.resolve();
+const serial = <T,>(fn: () => Promise<T>): Promise<T> => {
+  const run = chain.then(fn, fn);
+  chain = run.catch(() => {});
+  return run;
+};
+
 /** Called when a focus phase starts (or resumes after a restart) with a mode other than "off". */
-export async function startBlocking(mode: BlockerMode, until?: number | null): Promise<void> {
-  if (mode === "off") return stopBlocking();
+export function startBlocking(mode: BlockerMode, until?: number | null): Promise<void> {
+  return serial(() => startBlockingNow(mode, until));
+}
+async function startBlockingNow(mode: BlockerMode, until?: number | null): Promise<void> {
+  if (mode === "off") return stopBlockingNow();
   const u = until && until > Date.now() ? until : Date.now() + DEFAULT_EXPIRY_MS;
   set({ mode, until: u });
   setStatus(await tracked(apply(u)));
 }
 
 /** Called when a focus phase ends, is stopped early, or the mode is switched off. Idempotent. */
-export async function stopBlocking(): Promise<void> {
+export function stopBlocking(): Promise<void> {
+  return serial(stopBlockingNow);
+}
+async function stopBlockingNow(): Promise<void> {
   if (state.mode === "off") return;
   // Only leave "blocking" mode once the stop actually succeeded; on failure the UI keeps showing the session
   // as blocking, with the error in `problem`.
@@ -129,9 +146,11 @@ export async function stopBlocking(): Promise<void> {
 }
 
 /** Re-apply the current blocklist to a running (non-strict-locked) session after edits. */
-export async function refreshBlocking(): Promise<void> {
-  if (state.mode === "off" || !state.until) return;
-  setStatus(await tracked(apply(state.until)));
+export function refreshBlocking(): Promise<void> {
+  return serial(async () => {
+    if (state.mode === "off" || !state.until) return;
+    setStatus(await tracked(apply(state.until)));
+  });
 }
 
 /** Launch-time crash safety: clear any leftover blocks when no session is being resumed. */

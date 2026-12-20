@@ -97,13 +97,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         // Migrate the old light/dark/system setting; a fresh install starts on the main theme.
         const legacy = await getSetting<ThemePref | null>(LEGACY_KEY, null);
         act = legacy === "light" ? DEFAULT_LIGHT : legacy === "dark" ? DEFAULT_DARK : legacy === "system" ? SYSTEM : MAIN_THEME;
-        setSetting(KEY_ACTIVE, act);
+        await setSetting(KEY_ACTIVE, act);
       }
       // Raven became the main theme: switch everyone to it once. Later picks are kept.
       if (!(await getSetting<boolean>(KEY_RAVEN_ONCE, false))) {
         act = MAIN_THEME;
-        setSetting(KEY_ACTIVE, act);
-        setSetting(KEY_RAVEN_ONCE, true);
+        // The flag goes only after the theme is saved, so a failed write can't make the switch run again later
+        // and override a theme picked since.
+        await setSetting(KEY_ACTIVE, act);
+        await setSetting(KEY_RAVEN_ONCE, true);
       }
       setCustom(Array.isArray(c) ? c.filter(isValidTheme).map((x) => ({ ...x, group: "Custom" as const })) : []);
       if (sp && typeof sp.light === "string" && typeof sp.dark === "string") setSystemPairState(sp);
@@ -131,9 +133,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     loaded.current = true;
   }, [theme, ready]);
 
-  const setActive = (id: string) => { setActiveState(id); setSetting(KEY_ACTIVE, id); };
-  const setSystemPair = (p: { light: string; dark: string }) => { setSystemPairState(p); setSetting(KEY_SYSTEM, p); };
-  const persistCustom = (list: Theme[]) => { setCustom(list); setSetting(KEY_CUSTOM, list); };
+  const setActive = (id: string) => { setActiveState(id); setSetting(KEY_ACTIVE, id).catch(console.error); };
+  const setSystemPair = (p: { light: string; dark: string }) => { setSystemPairState(p); setSetting(KEY_SYSTEM, p).catch(console.error); };
+  const persistCustom = (list: Theme[]) => { setCustom(list); setSetting(KEY_CUSTOM, list).catch(console.error); };
   const saveCustom = (th: Theme) => {
     const next = { ...th, group: "Custom" as const };
     persistCustom(custom.some((x) => x.id === th.id) ? custom.map((x) => (x.id === th.id ? next : x)) : [...custom, next]);

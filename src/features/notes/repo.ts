@@ -194,7 +194,10 @@ export async function restoreNote(id: string): Promise<void> {
 
 /** Put a note in a folder (null = tree root). Doesn't bump `updated_at`, so moving never reshuffles "recent". */
 export async function moveNote(noteId: string, folderId: string | null): Promise<void> {
-  await serial(async () => (await db()).execute("UPDATE notes SET folder_id = $1 WHERE id = $2", [folderId, noteId]));
+  // A folder deleted meanwhile (e.g. undoing a move after deleting its old folder) would hide the note: use the top level.
+  await serial(async () => (await db()).execute(
+    "UPDATE notes SET folder_id = (SELECT id FROM note_folders WHERE id = $1 AND deleted_at IS NULL) WHERE id = $2",
+    [folderId, noteId]));
   emitNotesChanged();
 }
 

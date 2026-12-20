@@ -26,7 +26,11 @@ export function AlarmHost() {
   };
 
   useEffect(() => {
-    void disableMissedOneOffs()
+    // Sync first, so Rust sees one-offs that came due while Noir was closed and reports them as missed;
+    // only then switch those one-offs off and sync again.
+    void syncAlarms()
+      .catch((e) => console.error("[alarms] initial sync failed", e))
+      .then(() => disableMissedOneOffs())
       .catch((e) => console.error("[alarms] missed one-off cleanup failed", e))
       .finally(() => void syncAlarms());
     let unlisten: (() => void) | undefined;

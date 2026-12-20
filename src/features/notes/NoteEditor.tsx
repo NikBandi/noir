@@ -23,6 +23,11 @@ import { useEditorCaret } from "../../components/caret";
 import { MetaRow } from "./MetaRow";
 import { cx } from "../../components/ui";
 import s from "./editor.module.css";
+import { registerQuitGuard } from "../../lib/quitGuard";
+
+let openNoteFlush: (() => Promise<void>) | null = null;
+/** Save the open note's unsaved edits now (no-op when no note is open). */
+export function flushOpenNote(): Promise<void> { return openNoteFlush ? openNoteFlush() : Promise.resolve(); }
 
 const SAVE_DELAY = 400;
 
@@ -133,6 +138,14 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  // Others can make the open note save now: a rename from the tree reloads it, and quitting must not cut a
+  // save off mid-debounce (the window-close handler's write isn't awaited).
+  useEffect(() => {
+    const f = () => flushRef.current();
+    openNoteFlush = f;
+    const off = registerQuitGuard(async () => { await f().catch(console.error); return true; });
+    return () => { if (openNoteFlush === f) openNoteFlush = null; off(); };
+  }, []);
   useEffect(() => () => {
     window.clearTimeout(savedTimer.current);
     flushRef.current().catch(console.error);

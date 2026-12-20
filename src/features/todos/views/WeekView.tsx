@@ -127,8 +127,9 @@ export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilt
     if (!moved && !reordered) { setOverride(null); return; }
     try {
       // Only the moved card gets a new sort_order (midpoint between its neighbours).
-      await setSortOrders(sortOrderWrites(ids, byId, id));
+      // Date first: writing the order first reloads once with the card still on its old day (a visible jump back).
       if (moved) await updateTodo(id, { due_date: keyOf(container) });
+      await setSortOrders(sortOrderWrites(ids, byId, id));
       await data.reload();
     } catch (e) {
       console.error("Move failed", e);

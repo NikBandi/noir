@@ -12,7 +12,7 @@ export type UpdateStatus =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "upToDate" }
-  | { kind: "available"; version: string; notes: string }
+  | { kind: "available"; version: string; notes: string; /** The last download attempt failed. */ error?: string }
   | { kind: "downloading"; version: string; percent: number | null }
   | { kind: "installing"; version: string }
   | { kind: "error"; message: string };
@@ -66,7 +66,8 @@ export async function checkForUpdates({ manual }: { manual: boolean }): Promise<
 
 export async function downloadAndInstall(): Promise<void> {
   const update = pending;
-  if (!update) return;
+  // One download at a time: a double click, or the banner and Settings both clicked, must not start two.
+  if (!update || state.status.kind === "downloading" || state.status.kind === "installing") return;
   const version = update.version;
   let total = 0;
   let done = 0;
@@ -81,7 +82,9 @@ export async function downloadAndInstall(): Promise<void> {
     });
     await relaunch();
   } catch (err) {
-    set({ status: { kind: "error", message: `Update failed: ${describe(err)}` } });
+    // Back to "available" so Update & restart is offered again (banner and Settings), with the error alongside.
+    console.error(err);
+    set({ status: { kind: "available", version, notes: update.body ?? "", error: `Update failed: ${describe(err)}` } });
   }
 }
 

@@ -170,8 +170,15 @@ export function CalendarPage() {
   const changeTime = useCallback((ev: CalEvent, start: number, end: number) => {
     if (!canEditRef.current(ev)) { showToast("That calendar is read-only."); return; }
     setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, start_at: start, end_at: end } : e)));
-    void updateEvent(ev.id, { start_at: start, end_at: end });
-    if (ev.todo_id && !isSameDay(start, ev.start_at)) void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(start)) });
+    void (async () => {
+      await updateEvent(ev.id, { start_at: start, end_at: end });
+      if (ev.todo_id && !isSameDay(start, ev.start_at)) await updateTodo(ev.todo_id, { due_date: toDateKey(new Date(start)) });
+    })().catch((err) => {
+      console.error(err);
+      // Put it back where it was: the screen must not show a time that wasn't saved.
+      setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, start_at: ev.start_at, end_at: ev.end_at } : e)));
+      showToast("Couldn't move the event. Try again.");
+    });
   }, [showToast]);
 
   const removeEvent = useCallback((ev: CalEvent) => {
@@ -183,21 +190,41 @@ export function CalendarPage() {
     showToast(`Deleted “${ev.title || "(No title)"}”`, () => void restoreEvent(ev.id));
   }, [showToast]);
 
+  /** A new event in a subject the filters hide would vanish the moment it's saved: show that subject again. */
+  const revealSubject = (id: string | null | undefined) => {
+    const key = id && subjectById[id] ? id : NO_SUBJECT;
+    if (hidden.has(key)) toggleSubject(key);
+  };
+
   const saveDraft = async (d: Draft) => {
     setDraft(null);
-    const ev = await createEvent({
-      title: d.title ?? "", start_at: d.start_at, end_at: d.end_at, all_day: d.all_day, subject_id: d.subject_id ?? null, todo_id: d.todo_id ?? null,
-      ...placeFor(d.calendar_id),
-    });
-    setSelectedId(ev.id);
+    try {
+      const ev = await createEvent({
+        title: d.title ?? "", start_at: d.start_at, end_at: d.end_at, all_day: d.all_day, subject_id: d.subject_id ?? null, todo_id: d.todo_id ?? null,
+        ...placeFor(d.calendar_id),
+      });
+      revealSubject(ev.subject_id);
+      setSelectedId(ev.id);
+    } catch (err) {
+      console.error(err);
+      setDraft(d); // keep what was typed
+      showToast("Couldn't save the event. Try again.");
+    }
   };
 
   const saveModal: EventSaveHandler = async (target, values, changed) => {
     setEditTarget(null);
     if (target.kind === "new") {
       const { calendar_id: calendarId, ...fields } = values;
-      const ev = await createEvent({ ...fields, todo_id: target.draft.todo_id ?? null, ...placeFor(calendarId) });
-      setSelectedId(ev.id);
+      try {
+        const ev = await createEvent({ ...fields, todo_id: target.draft.todo_id ?? null, ...placeFor(calendarId) });
+        revealSubject(ev.subject_id);
+        setSelectedId(ev.id);
+      } catch (err) {
+        console.error(err);
+        setEditTarget(target);
+        showToast("Couldn't save the event. Try again.");
+      }
       return;
     }
     const ev = target.event;
@@ -213,9 +240,16 @@ export function CalendarPage() {
       Object.assign(patch, { start_at: values.start_at, end_at: values.end_at, all_day: values.all_day });
     }
     setEvents((prev) => prev.map((e) => (e.id === ev.id ? { ...e, ...cur, ...patch } : e)));
-    await updateEvent(ev.id, patch);
-    if (ev.todo_id && patch.start_at !== undefined && !isSameDay(patch.start_at, cur.start_at)) {
-      void updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
+    try {
+      await updateEvent(ev.id, patch);
+      if (ev.todo_id && patch.start_at !== undefined && !isSameDay(patch.start_at, cur.start_at)) {
+        await updateTodo(ev.todo_id, { due_date: toDateKey(new Date(patch.start_at)) });
+      }
+    } catch (err) {
+      console.error(err);
+      setEvents((prev) => prev.map((e) => (e.id === ev.id ? cur : e)));
+      setEditTarget(target); // reopen the editor so they can try again
+      showToast("Couldn't save the event. Try again.");
     }
   };
 
@@ -309,10 +343,11 @@ export function CalendarPage() {
         void (async () => {
           const ev = await createEvent({
             title: todo.title, start_at: t.start, end_at: t.start + 60 * MIN_MS, todo_id: todo.id, subject_id: todo.subject_id,
+            ...placeFor(null),
           });
           await updateTodo(todo.id, { due_date: toDateKey(new Date(t.start)) });
           setSelectedId(ev.id);
-        })();
+        })().catch((err) => { console.error(err); showToast("Couldn't schedule that task. Try again."); });
       } else {
         void updateTodo(todo.id, { due_date: t.key });
       }

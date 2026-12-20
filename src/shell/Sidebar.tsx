@@ -229,8 +229,20 @@ export function Sidebar() {
   useShortcut({
     id: "sidebar.close", keys: "Escape", label: "Close the sidebar peek", group: "Sidebar", scope: "global", allowInInputs: true, hidden: true,
     when: () => mode === "hidden" && peek && !menu,
-    run: () => { hidePeek(); return false; }, // let page Esc handlers see it too (as before)
+    run: () => { hidePeek(); return false; },
   });
+  // Page shortcuts are tried before global ones, so a page's own Escape (closing a task panel or a draft
+  // behind the peek) would win. While the peek is open, its Escape comes first and goes no further.
+  useEffect(() => {
+    if (mode !== "hidden" || !peek || menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault(); e.stopPropagation();
+      hidePeek();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [mode, peek, menu, hidePeek]);
 
   /** Navigate; in auto-hide the peek then slides away. */
   const go = (route: Route) => {
@@ -276,14 +288,15 @@ export function Sidebar() {
   useEffect(() => {
     if (!menu) return;
     const close = () => setMenu(null);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    // Capture + stop: this Escape is the menu's alone, not also the open page's (e.g. closing a task panel).
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
     window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
     };

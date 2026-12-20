@@ -93,7 +93,8 @@ html[data-motion="reduced"] .m-enter { animation-name: m-fade; }
     scale var(--dur-instant) var(--ease-out-strong);
 }
 /* Fully inside :where so it never beats a component that positions its button with transform. */
-:where(button:active:not(:disabled), [role="button"]:active) { scale: var(--press-scale); }
+/* Real <button>s only: dnd-kit gives draggable cards role="button", and a press scale would shrink them for the whole drag. */
+:where(button:active:not(:disabled):not([aria-roledescription])) { scale: var(--press-scale); }
 :where(svg.lucide) { transition: color var(--dur-hover) var(--ease-standard), opacity var(--dur-hover) var(--ease-standard); }
-html[data-motion="reduced"] :where(button:active, [role="button"]:active) { scale: none; }
-@media (prefers-reduced-motion: reduce) { :where(button:active, [role="button"]:active) { scale: none; } }
+html[data-motion="reduced"] :where(button:active) { scale: none; }
+@media (prefers-reduced-motion: reduce) { :where(button:active) { scale: none; } }

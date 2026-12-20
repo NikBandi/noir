@@ -26,9 +26,13 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
   const add = async () => {
     const title = draft.trim();
     if (!title) return;
-    setDraft("");
-    await createTodo({ title, parentId: task.id });
-    sfx("pop");
+    try {
+      await createTodo({ title, parentId: task.id });
+      setDraft((cur) => (cur.trim() === title ? "" : cur)); // clear only once saved, so a failed add keeps the text
+      sfx("pop");
+    } catch (e) {
+      console.error("Add subtask failed", e);
+    }
   };
 
   return (
@@ -64,8 +68,11 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
 function SubtaskRow({ t, onToggle }: { t: Todo; onToggle: (t: Todo, done: boolean) => void }) {
   const [title, setTitle] = useState(t.title);
   const ref = useRef<HTMLInputElement>(null);
+  /** Escape blurs synchronously, before the reverted title renders: skip that blur's save. */
+  const cancelled = useRef(false);
   useEffect(() => { setTitle(t.title); }, [t.title]);
   const save = () => {
+    if (cancelled.current) { cancelled.current = false; return; }
     const v = title.trim();
     if (!v) setTitle(t.title);
     else if (v !== t.title) void updateTodo(t.id, { title: v });
@@ -78,7 +85,7 @@ function SubtaskRow({ t, onToggle }: { t: Todo; onToggle: (t: Todo, done: boolea
         onChange={(e) => setTitle(e.target.value)} onBlur={save}
         onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); ref.current?.blur(); }
-          else if (e.key === "Escape") { e.preventDefault(); setTitle(t.title); ref.current?.blur(); }
+          else if (e.key === "Escape") { e.preventDefault(); cancelled.current = true; setTitle(t.title); ref.current?.blur(); }
         }} />
         {/* An input can't draw its own strike-through, so a transparent copy of the text carries it. */}
         <span className={s.subStrike} aria-hidden><span className="m-strike" data-done={t.done}>{title}</span></span>

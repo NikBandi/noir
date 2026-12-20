@@ -16,7 +16,7 @@ import {
 import { uniqueName } from "./folders";
 import { NotesDnd } from "./dnd";
 import { NotebookPane, type PaneView, type TreeActions } from "./NotebookPane";
-import { NoteEditor } from "./NoteEditor";
+import { NoteEditor, flushOpenNote } from "./NoteEditor";
 import { TrashPreview } from "./Trash";
 import s from "./notes.module.css";
 import { sfx } from "../../lib/sfx";
@@ -182,7 +182,7 @@ export function NotesPage() {
       const run = () => {
         deleteFolder(id)
           .then(async (del) => {
-            toast(`Deleted folder “${name}”`, { undo: () => void restoreFolder(del) });
+            toast(`Deleted folder “${name}”`, { undo: () => void restoreFolder(del).catch((e) => { console.error(e); toast("Couldn't restore the folder."); }) });
             // The open note may have gone with it.
             const open = currentIdRef.current;
             if (open && !(await getNote(open))) openNote(null);
@@ -202,7 +202,10 @@ export function NotesPage() {
     },
     onOpenNote: (id) => { open(id).catch(console.error); },
     onRenameNote: (id, title) => {
-      updateNote(id, { title })
+      // Save the open editor first: the reload below would otherwise show (and later save over) a body
+      // that's missing the last ~400ms of typing.
+      (currentIdRef.current === id ? flushOpenNote() : Promise.resolve())
+        .then(() => updateNote(id, { title }))
         .then(async () => {
           if (currentIdRef.current !== id) return;
           const n = await getNote(id);

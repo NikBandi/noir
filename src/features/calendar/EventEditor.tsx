@@ -1,6 +1,6 @@
 /** Quick-create popover and the full event editor modal. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import { ChevronDown, Check, ListChecks, Lock, X } from "lucide-react";
 import { Button, Checkbox, Chip, ColorDot, Field, IconButton, Input, Modal, TextArea, cx } from "../../components/ui";
 import { TimeWheel, type TimeValue } from "../../components/reactbits";
@@ -72,6 +72,14 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
   const present = useIsPresent();
   const presentRef = useRef(present);
   presentRef.current = present;
+  /** While it animates out the popup is still clickable: a second Save / Enter would create the event twice. */
+  const saved = useRef(false);
+  const save = () => {
+    if (saved.current || !presentRef.current) return;
+    saved.current = true;
+    onSave(draft);
+  };
+  const change = (d: Draft) => { if (presentRef.current && !saved.current) onChange(d); };
 
   // Anchor beside the draft block, flipping to the left and clamping to the window.
   useLayoutEffect(() => {
@@ -120,18 +128,18 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
       }}>
       <div className={s.popHead}>
         <Input autoFocus placeholder="New event" value={draft.title ?? ""} className={s.popTitle}
-          onChange={(e) => onChange({ ...draft, title: e.target.value })}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onSave(draft); } }} />
+          onChange={(e) => change({ ...draft, title: e.target.value })}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
         <IconButton label="Close" onClick={onClose}><X size={15} /></IconButton>
       </div>
       <div className={s.popWhen}>{when}</div>
-      <SubjectPicker subjects={subjects} value={draft.subject_id ?? null} onChange={(id) => onChange({ ...draft, subject_id: id })} />
+      <SubjectPicker subjects={subjects} value={draft.subject_id ?? null} onChange={(id) => change({ ...draft, subject_id: id })} />
       {calendars.length > 1 && (
-        <CalendarPicker choices={calendars} value={draft.calendar_id ?? defaultCalendarId} onChange={(id) => onChange({ ...draft, calendar_id: id })} />
+        <CalendarPicker choices={calendars} value={draft.calendar_id ?? defaultCalendarId} onChange={(id) => change({ ...draft, calendar_id: id })} />
       )}
       <div className={s.popActions}>
         <Button size="sm" variant="ghost" onClick={() => onMore(draft)}>More</Button>
-        <Button size="sm" variant="primary" onClick={() => onSave(draft)}>Save</Button>
+        <Button size="sm" variant="primary" onClick={save}>Save</Button>
       </div>
     </motion.div>
   );
@@ -252,10 +260,10 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, cale
           <span className={s.fieldLabel}>Starts</span>
           <Input type="date" value={startDate} onChange={(e) => {
             const v = e.target.value; if (!v) return;
-            // Keep the duration when the start day moves.
-            const shift = parseISO(v).getTime() - parseISO(startDate).getTime();
+            // Keep the duration when the start day moves. Count calendar days, not ms, so a DST switch can't land a day early.
+            const days = differenceInCalendarDays(parseISO(v), parseISO(startDate));
             setStartDate(v);
-            setEndDate(toDateKey(new Date(parseISO(endDate).getTime() + shift)));
+            setEndDate(toDateKey(addDays(parseISO(endDate), days)));
           }} />
           {!allDay && <TimeWheel value={startTime} minuteStep={5} label="Start time" onChange={(t) => {
             const dur = end - start;

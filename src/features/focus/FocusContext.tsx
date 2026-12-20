@@ -342,7 +342,12 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         return;
       }
       // Other checks (e.g. "your alarms won't ring") may ask the user first.
-      void runQuitGuards().then((allow) => invoke("quit_reply", { allow })).catch(logErr);
+      // Unblocking sites can take longer than Rust's 2 s answer window, so defer first.
+      void (async () => {
+        const allow = await runQuitGuards();
+        if (allow) { await invoke("quit_defer").catch(logErr); await stopBlocking().catch(logErr); } // no sites left blocked after Noir exits
+        await invoke("quit_reply", { allow });
+      })().catch(logErr);
     })
       .then((u) => { if (cancelled) u(); else unlisten = u; })
       .catch(logErr);
@@ -372,6 +377,9 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     const e = engRef.current;
     if (e.status !== "running" || !e.endsAt) return;
     commit({ ...e, status: "paused", remainingMs: Math.max(0, e.endsAt - Date.now()), endsAt: null });
+    // While paused the session has no end, so the site block mustn't expire at the old one (a strict-mode dodge):
+    // re-apply with the default long expiry; resume sets it back to the real end.
+    if (blockerOn(e)) startBlocking(e.blockerMode, null).catch(logErr);
   };
 
   const resume = () => {
@@ -392,6 +400,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
   const skip = () => {
     const e = engRef.current;
+    if (isLocked(e)) return; // strict: only the 3-second hold may end a running session
     endActive(false);
     const c = cfgRef.current;
     // Skipping advances the rhythm exactly like completing does (so the long break is reachable),

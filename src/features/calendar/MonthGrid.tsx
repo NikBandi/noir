@@ -81,8 +81,10 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
             <div key={key}
               className={cx(s.monthCell, !isSameMonth(d, month) && s.outside, isToday && s.todayCol, dropDateKey === key && s.dropTarget)}
               data-cal-date={key}
-              onClick={() => {
+              onClick={(e) => {
                 window.clearTimeout(clickTimer.current);
+                // Clicking the new-event chip, or anywhere while a draft is open, must not jump to Day view.
+                if (draft || (e.target as HTMLElement).closest("[data-cal-draft]")) return;
                 clickTimer.current = window.setTimeout(() => onPickDay(d), 230);
               }}
               onDoubleClick={() => {

@@ -5,6 +5,7 @@
 import { bool, db, newId, now } from "../../lib/db";
 import { alarmDismiss } from "../../lib/native";
 import { syncAlarms } from "../alarms/api";
+import { deleteEvent, restoreEvent } from "../calendar/events";
 
 export type Stage = "todo" | "doing" | "done";
 /** 1 = most important, 3 = least. */
@@ -176,6 +177,24 @@ export async function updateTodo(id: string, patch: TodoPatch): Promise<void> {
   }
   vals.push(t, id);
   await d.execute(`UPDATE todos SET ${sets.join(", ")}, updated_at = $${vals.length - 1} WHERE id = $${vals.length}`, vals);
+  // Keep the task's reminders in step from every screen, not only while its detail panel is open:
+  // they follow the due date and title, stop when the task is done and come back when it's reopened.
+  if (before) {
+    const ups: string[] = [], args: unknown[] = [];
+    if (patch.due_date && patch.due_date !== before.due_date) { ups.push(`date = $${args.length + 1}`); args.push(patch.due_date); }
+    if (patch.title !== undefined && String(patch.title).trim() !== before.title) { ups.push(`label = $${args.length + 1}`); args.push(String(patch.title).trim()); }
+    const nowDone = patch.stage !== undefined ? patch.stage === "done" : undefined;
+    if (nowDone !== undefined && nowDone !== !!before.done) { ups.push(`enabled = $${args.length + 1}`); args.push(nowDone ? 0 : 1); }
+    if (ups.length) {
+      const linked = await d.select<{ id: string }[]>("SELECT id FROM alarms WHERE todo_id = $1 AND deleted_at IS NULL", [id]);
+      if (linked.length) {
+        await d.execute(`UPDATE alarms SET ${ups.join(", ")}, updated_at = $${args.length + 1} WHERE todo_id = $${args.length + 2} AND deleted_at IS NULL`,
+          [...args, t, id]);
+        await syncAlarms();
+        if (nowDone) for (const a of linked) await alarmDismiss(a.id).catch(() => {});
+      }
+    }
+  }
   if (before && !before.parent_id) {
     if (patch.stage && patch.stage !== before.stage) await logActivity(id, "stage", patch.stage);
     if (patch.subject_id !== undefined && patch.subject_id !== before.subject_id) await logActivity(id, "subject", patch.subject_id ?? "");
@@ -246,6 +265,9 @@ export async function deleteTodo(id: string): Promise<string[]> {
     await syncAlarms();
     for (const a of alarms) await alarmDismiss(a.id).catch(() => {});
   }
+  // Its calendar time blocks go with it, through the events API so Google/Outlook copies are deleted too.
+  const blocks = await d.select<{ id: string }[]>(`SELECT id FROM events WHERE deleted_at IS NULL AND todo_id IN (${inIds(1)})`, ids);
+  for (const b of blocks) await deleteEvent(b.id);
   emitTodosChanged();
   return ids;
 }
@@ -261,6 +283,11 @@ export async function restoreTodos(ids: string[]): Promise<void> {
       `UPDATE alarms SET deleted_at = NULL, updated_at = $1
        WHERE todo_id = $2 AND deleted_at IS NOT NULL AND deleted_at = (SELECT deleted_at FROM todos WHERE id = $2)`, [t, x]);
     alarms += r.rowsAffected;
+    // The time blocks deleteTodo removed with it: deleted at, or just after, the todo's own stamp.
+    const blocks = await d.select<{ id: string }[]>(
+      `SELECT e.id FROM events e JOIN todos td ON td.id = e.todo_id
+       WHERE e.todo_id = $1 AND e.deleted_at IS NOT NULL AND e.deleted_at BETWEEN td.deleted_at AND td.deleted_at + 10000`, [x]);
+    for (const b of blocks) await restoreEvent(b.id);
     await d.execute("UPDATE todos SET deleted_at = NULL, updated_at = $1 WHERE id = $2", [t, x]);
   }
   if (alarms) await syncAlarms();
