@@ -72,7 +72,9 @@ export const BUILTIN_THEMES: Theme[] = [
 ];
 
 export const DEFAULT_LIGHT = "noir-light";
-export const DEFAULT_DARK = "noir-dark";
+export const DEFAULT_DARK = "raven";
+/** The main theme: what a fresh install opens in. */
+export const MAIN_THEME = "raven";
 
 export const themeIsDark = (th: Theme) => isDarkHex(th.colors.bg);
 

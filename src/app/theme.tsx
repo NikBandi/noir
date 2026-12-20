@@ -3,7 +3,7 @@ import { useShortcut } from "./shortcuts";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting, setSetting } from "../lib/settings";
 import {
-  BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT, TOKEN_KEYS, TOKEN_VARS, isValidTheme, themeIsDark, type Theme,
+  BUILTIN_THEMES, DEFAULT_DARK, DEFAULT_LIGHT, MAIN_THEME, TOKEN_KEYS, TOKEN_VARS, isValidTheme, themeIsDark, type Theme,
 } from "../features/settings/theme/themes";
 
 /** Legacy pref kept for callers; "system" or a theme id is the real selection now. */
@@ -30,6 +30,7 @@ interface ThemeApi {
 const ThemeContext = createContext<ThemeApi | null>(null);
 
 const KEY_ACTIVE = "theme.active";
+const KEY_RAVEN_ONCE = "theme.ravenMain";
 const KEY_CUSTOM = "themes.custom";
 const KEY_SYSTEM = "theme.system";
 const LEGACY_KEY = "theme";
@@ -93,10 +94,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       ]);
       let act = a;
       if (!act) {
-        // Migrate the old light/dark/system setting.
-        const legacy = await getSetting<ThemePref>(LEGACY_KEY, "system");
-        act = legacy === "light" ? DEFAULT_LIGHT : legacy === "dark" ? DEFAULT_DARK : SYSTEM;
+        // Migrate the old light/dark/system setting; a fresh install starts on the main theme.
+        const legacy = await getSetting<ThemePref | null>(LEGACY_KEY, null);
+        act = legacy === "light" ? DEFAULT_LIGHT : legacy === "dark" ? DEFAULT_DARK : legacy === "system" ? SYSTEM : MAIN_THEME;
         setSetting(KEY_ACTIVE, act);
+      }
+      // Raven became the main theme: switch everyone to it once. Later picks are kept.
+      if (!(await getSetting<boolean>(KEY_RAVEN_ONCE, false))) {
+        act = MAIN_THEME;
+        setSetting(KEY_ACTIVE, act);
+        setSetting(KEY_RAVEN_ONCE, true);
       }
       setCustom(Array.isArray(c) ? c.filter(isValidTheme).map((x) => ({ ...x, group: "Custom" as const })) : []);
       if (sp && typeof sp.light === "string" && typeof sp.dark === "string") setSystemPairState(sp);
