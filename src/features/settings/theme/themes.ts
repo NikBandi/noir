@@ -36,6 +36,7 @@ const t = (id: string, name: string, group: Theme["group"], c: [string, string, 
 export const BUILTIN_THEMES: Theme[] = [
   t("noir-light",       "Noir Light",       "Noir",       ["#f6f3ee", "#ede9e2", "#e0dad0", "#1c1a17", "#7f776b", "#4d473f", "#94601f", "#ffffff"]),
   t("noir-dark",        "Noir Dark",        "Noir",       ["#121110", "#1b1a18", "#2a2825", "#ece8e1", "#8a847b", "#bcb6ac", "#e0a85a", "#121110"]),
+  t("raven",            "Raven",            "Noir",       ["#000000", "#0d0d0d", "#1c1c1c", "#ededed", "#6b6b6b", "#a8a8a8", "#f5f5f5", "#000000"]),
   // Monkeytype (bg / sub-alt / sub / text / main)
   t("serika-dark",      "Serika Dark",      "Monkeytype", ["#323437", "#2c2e31", "#3e4044", "#d1d0c5", "#646669", "#a3a29a", "#e2b714", "#323437"]),
   t("serika",           "Serika",           "Monkeytype", ["#e1e1e3", "#d1d3d8", "#c4c6cb", "#323437", "#aaaeb3", "#5a5c60", "#e2b714", "#323437"]),
@@ -44,6 +45,8 @@ export const BUILTIN_THEMES: Theme[] = [
   t("carbon",           "Carbon",           "Monkeytype", ["#313131", "#2b2b2b", "#424242", "#f5e6c8", "#616161", "#bdb19a", "#f66e0d", "#1f1f1f"]),
   t("miami-nights",     "Miami Nights",     "Monkeytype", ["#18181a", "#202022", "#2c2c30", "#ffffff", "#47bac0", "#b9b9c0", "#e4609b", "#18181a"]),
   t("olivia",           "Olivia",           "Monkeytype", ["#1c1b1d", "#262527", "#3a3537", "#f2efed", "#7a6a6a", "#c9bfbb", "#deaf9d", "#1c1b1d"]),
+  t("paper",            "Paper",            "Monkeytype", ["#eeeeee", "#e2e2e2", "#d4d4d4", "#444444", "#9a9a9a", "#5e5e5e", "#444444", "#eeeeee"]),
+  t("milkshake",        "Milkshake",        "Monkeytype", ["#ffffff", "#f5f3f7", "#e6e1ea", "#212b43", "#8e94a6", "#4b5470", "#212b43", "#ffffff"]),
   // Editor schemes
   t("dracula",          "Dracula",          "Editor",     ["#282a36", "#343746", "#44475a", "#f8f8f2", "#6272a4", "#bfbfbf", "#bd93f9", "#282a36"]),
   t("nord",             "Nord",             "Editor",     ["#2e3440", "#3b4252", "#434c5e", "#eceff4", "#7b88a1", "#d8dee9", "#88c0d0", "#2e3440"]),
@@ -58,6 +61,14 @@ export const BUILTIN_THEMES: Theme[] = [
   t("github-dark",      "GitHub Dark",      "Editor",     ["#0d1117", "#161b22", "#30363d", "#e6edf3", "#7d8590", "#c9d1d9", "#2f81f7", "#ffffff"]),
   t("github-light",     "GitHub Light",     "Editor",     ["#ffffff", "#f6f8fa", "#d0d7de", "#1f2328", "#656d76", "#424a53", "#0969da", "#ffffff"]),
   t("rose-pine",        "Rosé Pine",        "Editor",     ["#191724", "#1f1d2e", "#26233a", "#e0def4", "#6e6a86", "#908caa", "#c4a7e7", "#191724"]),
+  // More light schemes
+  t("rose-pine-dawn",   "Rosé Pine Dawn",   "Editor",     ["#faf4ed", "#f2e9e1", "#dfdad9", "#575279", "#9893a5", "#797593", "#907aa9", "#faf4ed"]),
+  t("gruvbox-light",    "Gruvbox Light",    "Editor",     ["#fbf1c7", "#f2e5bc", "#d5c4a1", "#3c3836", "#928374", "#665c54", "#af3a03", "#fbf1c7"]),
+  t("one-light",        "One Light",        "Editor",     ["#fafafa", "#f0f0f1", "#e5e5e6", "#383a42", "#a0a1a7", "#696c77", "#4078f2", "#ffffff"]),
+  t("tokyo-night-day",  "Tokyo Night Day",  "Editor",     ["#e1e2e7", "#d5d6db", "#c4c8da", "#3760bf", "#8990b3", "#6172b0", "#2e7de9", "#ffffff"]),
+  t("ayu-light",        "Ayu Light",        "Editor",     ["#fcfcfc", "#f3f4f5", "#e7e8e9", "#5c6166", "#8a9199", "#6c7680", "#fa8d3e", "#ffffff"]),
+  t("everforest-light", "Everforest Light", "Editor",     ["#fdf6e3", "#f4f0d9", "#e6e2cc", "#5c6a72", "#939f91", "#708089", "#8da101", "#fdf6e3"]),
+  t("nord-light",       "Nord Light",       "Editor",     ["#eceff4", "#e5e9f0", "#d8dee9", "#2e3440", "#7b88a1", "#4c566a", "#5e81ac", "#ffffff"]),
 ];
 
 export const DEFAULT_LIGHT = "noir-light";

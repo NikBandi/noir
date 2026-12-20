@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Moon } from "../../components/moon";
 import { emptyLine, focusDoneLine } from "../../lib/voice";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
-import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square, Timer } from "lucide-react";
+import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
@@ -51,9 +50,9 @@ export function FocusPage() {
         <TimerDisplay editable />
         <Controls />
 
-        <button type="button" className={s.todoChip} onClick={() => setPickTodo(true)}>
-          <span className={s.todoLabel}>{f.phase === "focus" ? "Working on" : "Up next"}</span>
-          <span className={cx(s.todoTitle, !f.todoTitle && s.todoEmpty)}>{f.todoTitle ?? "Choose a todo…"}</span>
+        <button type="button" className={s.todoChip} onClick={() => setPickTodo(true)}
+          aria-label={f.todoTitle ? `${f.phase === "focus" ? "Working on" : "Up next"}: ${f.todoTitle}. Change` : "Choose a todo"}>
+          <span className={cx(s.todoTitle, !f.todoTitle && s.todoEmpty)}>{f.todoTitle ?? "What are you working on?"}</span>
         </button>
 
         <BlockingIndicator />
@@ -94,8 +93,6 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
   useEffect(() => { if (!editable) setEditing(false); }, [editable]);
   useEffect(() => { setEditing(false); }, [f.phase]);
   const justDone = useJustCompleted();
-  const caption = justDone ? (justDone === "focus" ? focusDoneLine(f.cycle) : "Break's over")
-    : f.status === "paused" ? "Paused" : PHASE_LABEL[f.phase];
   return (
     <div className={s.timerWrap}>
       {editable && editing ? (
@@ -117,19 +114,15 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
         <div className={cx(s.fill, reduce && s.noAnim)} style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
       </div>
       <div className={s.captionRow}>
-        <Moon phase={Math.min(1, Math.max(0, progress))} size={big ? 16 : 13} className={s.moon} />
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={caption} className={cx(s.phaseCaption, justDone && s.captionDone)}
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: justDone ? 0.24 : 0.15, ease: "easeOut" }}>
-            {caption}
-          </motion.div>
+        <AnimatePresence initial={false}>
+          {justDone && (
+            <motion.div key={justDone} className={cx(s.phaseCaption, s.captionDone)}
+              initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.24, ease: "easeOut" }}>
+              {justDone === "focus" ? focusDoneLine(f.cycle) : "Break's over"}
+            </motion.div>
+          )}
         </AnimatePresence>
-        {editable && !editing && (
-          <button type="button" className={s.setTimeBtn} onClick={() => setEditing(true)} aria-label={`Set ${phaseName} length`}>
-            <Timer size={12} /> Set time
-          </button>
-        )}
       </div>
     </div>
   );

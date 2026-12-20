@@ -7,7 +7,7 @@
 .top { display: flex; flex-direction: column; gap: 14px; }
 .header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }
 .headLeft { min-width: 0; }
-.greeting { font-family: var(--font-display); font-size: 22px; font-weight: 400; line-height: 1.1; color: var(--strong-muted); letter-spacing: 0; }
+.greeting { font-family: var(--font-display); font-size: 20px; font-weight: 500; line-height: 1.2; color: var(--strong-muted); letter-spacing: var(--tracking-heading); }
 .date { margin: 2px 0 0; font-size: clamp(26px, 2.4vw, 34px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
 .headRight { display: flex; align-items: center; gap: var(--space-3); }
 .clock { font-size: 30px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -253,10 +253,10 @@
 .upcomingTitle { font-family: var(--font-sans); font-size: var(--text-sm); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .allDay { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .allDayItem { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px; border: 1px solid var(--line);
-  border-left: 3px solid var(--fg); border-radius: 8px; font-size: var(--text-xs); background: var(--surface); }
+  border-radius: 8px; font-size: var(--text-xs); background: var(--surface); }
 .allDayItem > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.allDayItem:hover { border-color: var(--strong-muted); border-left-color: var(--fg); }
-.allDayTask { background: transparent; border-left-width: 1px; border-style: dashed; }
+.allDayItem:hover { border-color: var(--strong-muted); }
+.allDayTask { background: transparent; border-style: dashed; }
 .checkGlyph { flex: none; width: 9px; height: 9px; border: 1.5px solid var(--fg); border-radius: 3px; }
 
 .tlScroll { flex: 1; min-height: 300px; max-height: clamp(360px, 64vh, 900px); overflow-y: auto; margin-right: -8px; padding: 8px 8px 8px 0; }
@@ -265,7 +265,7 @@
 .tlLabel { position: absolute; left: 0; top: -7px; padding-right: 6px; background: var(--bg); font-size: 10px; line-height: 14px; color: var(--muted); }
 .tlLane { position: absolute; top: 0; bottom: 0; left: 30px; right: 0; cursor: pointer; }
 .tlEvent { position: absolute; display: flex; flex-direction: column; gap: 1px; padding: 3px 7px; overflow: hidden; text-align: left;
-  border-radius: 8px; border-left: 3px solid var(--fg); background: var(--surface); font-size: var(--text-xs);
+  border-radius: 8px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); background: var(--surface); font-size: var(--text-xs);
   transition: background var(--dur-fast), transform var(--dur-fast), box-shadow var(--dur-fast); }
 .tlEvent:hover { z-index: 2; background: color-mix(in srgb, var(--fg) 10%, var(--bg)); box-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.4); }
 .tlEvTitle { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: var(--text-sm); line-height: 1.25; min-width: 0;

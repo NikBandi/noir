@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Noir",
+        "title": "noir",
         "width": 1200,
         "height": 800,
         "maximized": true,

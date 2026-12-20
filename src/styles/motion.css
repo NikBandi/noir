@@ -82,3 +82,18 @@ html[data-motion="reduced"] .m-lift:hover { transform: none; }
 /* Quiet entrance for empty states and "All clear" lines. */
 .m-enter { animation: m-rise 240ms var(--ease-out-strong) both; }
 html[data-motion="reduced"] .m-enter { animation-name: m-fade; }
+
+/*
+ * Soft baseline, app-wide. Zero specificity (:where), so any component's own transition wins; everything else
+ * gets gentle color/fill changes and a light press instead of snapping. The motion setting above still applies.
+ */
+:where(button, a, input, textarea, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"]) {
+  transition: color var(--dur-hover) var(--ease-standard), background-color 180ms var(--ease-standard),
+    border-color 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard), opacity 180ms var(--ease-standard),
+    scale var(--dur-instant) var(--ease-out-strong);
+}
+/* Fully inside :where so it never beats a component that positions its button with transform. */
+:where(button:active:not(:disabled), [role="button"]:active) { scale: var(--press-scale); }
+:where(svg.lucide) { transition: color var(--dur-hover) var(--ease-standard), opacity var(--dur-hover) var(--ease-standard); }
+html[data-motion="reduced"] :where(button:active, [role="button"]:active) { scale: none; }
+@media (prefers-reduced-motion: reduce) { :where(button:active, [role="button"]:active) { scale: none; } }

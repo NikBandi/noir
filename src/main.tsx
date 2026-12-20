@@ -3,7 +3,6 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "@fontsource/instrument-serif/400.css";
 import "./styles/global.css";
 import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";

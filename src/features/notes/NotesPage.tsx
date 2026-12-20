@@ -2,7 +2,7 @@
 import { useShortcut } from "../../app/shortcuts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelLeftOpen, Plus } from "lucide-react";
-import { Button, EmptyState, IconButton, Modal } from "../../components/ui";
+import { Button, EmptyState, Modal } from "../../components/ui";
 import { toast } from "../../app/contextMenu";
 import { getSetting, setSetting } from "../../lib/settings";
 import { listSubjects, type Subject } from "../todos/subjects";
@@ -104,17 +104,15 @@ export function NotesPage() {
     return onTodosChanged(loadSubjects);
   }, []);
 
-  // Restore last note, collapsed state, tree state.
+  // Restore last note and tree state. The notes column always starts open: a remembered collapse made it look missing.
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [lastId, col, fid] = await Promise.all([
+      const [lastId, fid] = await Promise.all([
         getSetting<string | null>("notes.lastId", null),
-        getSetting("notes.collapsed", false),
         getSetting<string | null>("notes.folderId", null),
       ]);
       if (!alive) return;
-      setCollapsed(col);
       // Validated against the live folder list once it loads (see the effect above).
       if (typeof fid === "string") setViewState((cur) => (cur.kind === "main" ? { kind: "folder", id: fid } : cur));
       if (lastId) {
@@ -242,7 +240,7 @@ export function NotesPage() {
   });
 
   const toggleCollapsed = () => {
-    setCollapsed((c) => { setSetting("notes.collapsed", !c).catch(console.error); return !c; });
+    setCollapsed((c) => !c);
   };
 
   // Leaving a note that never got a title or any body text: drop it silently instead of littering the list.
@@ -324,7 +322,7 @@ export function NotesPage() {
         <section className={s.editorPane}>
           {collapsed && (
             <span className={s.paneReveal}>
-              <IconButton label="Show sidebar" size="sm" onClick={toggleCollapsed}><PanelLeftOpen size={16} /></IconButton>
+              <Button variant="ghost" onClick={toggleCollapsed}><PanelLeftOpen size={15} /> Notes</Button>
             </span>
           )}
           {empty ? (

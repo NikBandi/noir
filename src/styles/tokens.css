@@ -15,8 +15,8 @@
   /* UI sans: Geist (as in Orca). Mono/numerals: Geist Mono. "… Variable" = the self-hosted @fontsource-variable
      faces; the plain names pick up a locally installed copy; system faces are the last resort. */
   --font-sans: "Geist Variable", "Geist", -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  /* Display serif: ONLY the Today greeting and note titles. */
-  --font-display: "Instrument Serif", "Iowan Old Style", "Georgia", serif;
+  /* Display face: same as the UI font (no serif). */
+  --font-display: var(--font-sans);
   --font-mono: "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "Cascadia Mono", "Consolas", monospace;
   --font-features: normal;
 
@@ -43,7 +43,7 @@
   --text-xs: 12px; --text-sm: 13px; --text-md: 14px; --text-lg: 16px;
   --text-xl: 20px; --text-2xl: 28px; --text-display: 72px;
 
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1); /* expo-out: settles without overshoot */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 120ms; --dur: 220ms;
 
