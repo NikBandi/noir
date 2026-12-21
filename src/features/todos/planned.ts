@@ -26,7 +26,7 @@ export function useRepeats(): Repeat[] {
 export function plannedTodos(repeats: Repeat[], todos: Todo[], days: string[], today: string): Todo[] {
   return plannedOn(repeats, todos, days, today).map(({ repeat: r, date }) => ({
     id: `plan:${r.id}:${date}`, title: r.title, notes: r.notes, stage: "todo", priority: r.priority, subject_id: r.subject_id,
-    tag_ids: [], done: false, done_at: null, due_date: date, parent_id: null, repeat_id: r.id, sort_order: 0,
+    tag_ids: [], done: false, done_at: null, due_date: date, parent_id: null, repeat_id: r.id, repeat_day: date, sort_order: 0,
     created_at: 0, updated_at: 0,
   }));
 }

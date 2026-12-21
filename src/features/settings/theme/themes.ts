@@ -33,14 +33,14 @@ const t = (id: string, name: string, group: Theme["group"], c: [string, string, 
 });
 
 //                                               bg         surface    line       fg         muted      strong     accent     accentFg
-export const BUILTIN_THEMES: Theme[] = [
+const PALETTES: Theme[] = [
   t("noir-light",       "Noir Light",       "Noir",       ["#f6f3ee", "#ede9e2", "#e0dad0", "#1c1a17", "#7f776b", "#4d473f", "#94601f", "#ffffff"]),
   t("noir-dark",        "Noir Dark",        "Noir",       ["#121110", "#1b1a18", "#2a2825", "#ece8e1", "#8a847b", "#bcb6ac", "#e0a85a", "#121110"]),
   t("raven",            "Raven",            "Noir",       ["#000000", "#0d0d0d", "#1c1c1c", "#ededed", "#888888", "#b4b4b4", "#f5f5f5", "#000000"]),
   // Monkeytype (bg / sub-alt / sub / text / main)
   t("serika-dark",      "Serika Dark",      "Monkeytype", ["#323437", "#2c2e31", "#3e4044", "#d1d0c5", "#646669", "#a3a29a", "#e2b714", "#323437"]),
   t("serika",           "Serika",           "Monkeytype", ["#e1e1e3", "#d1d3d8", "#c4c6cb", "#323437", "#aaaeb3", "#5a5c60", "#e2b714", "#323437"]),
-  t("botanical",        "Botanical",        "Monkeytype", ["#7b9c98", "#6f8f8b", "#62807c", "#eaf1f3", "#495755", "#cfdcdc", "#abc6c4", "#2f3b39"]),
+  t("botanical",        "Botanical",        "Monkeytype", ["#3d5450", "#465e5a", "#567069", "#eaf1f3", "#a9bebb", "#cfdcdc", "#abc6c4", "#2f3b39"]),
   t("8008",             "8008",             "Monkeytype", ["#333a45", "#2e343d", "#454d5a", "#e9ecf0", "#939eae", "#c4cad3", "#f44c7f", "#ffffff"]),
   t("carbon",           "Carbon",           "Monkeytype", ["#313131", "#2b2b2b", "#424242", "#f5e6c8", "#616161", "#bdb19a", "#f66e0d", "#1f1f1f"]),
   t("miami-nights",     "Miami Nights",     "Monkeytype", ["#18181a", "#202022", "#2c2c30", "#ffffff", "#47bac0", "#b9b9c0", "#e4609b", "#18181a"]),
@@ -70,6 +70,35 @@ export const BUILTIN_THEMES: Theme[] = [
   t("everforest-light", "Everforest Light", "Editor",     ["#fdf6e3", "#f4f0d9", "#e6e2cc", "#5c6a72", "#939f91", "#708089", "#8da101", "#fdf6e3"]),
   t("nord-light",       "Nord Light",       "Editor",     ["#eceff4", "#e5e9f0", "#d8dee9", "#2e3440", "#7b88a1", "#4c566a", "#5e81ac", "#ffffff"]),
 ];
+
+/**
+ * Built-in palettes are tuned for legibility: each token that misses its WCAG target is walked toward the theme's
+ * own text colour (or the better of black/white for text on the accent), so a theme keeps its character but secondary
+ * text, the accent, focus and dividers stay readable on both the page and cards.
+ */
+function legible(th: Theme): Theme {
+  const c = { ...th.colors };
+  const worst = (x: string) => Math.min(contrastRatio(x, c.bg), contrastRatio(x, c.surface));
+  // Walk toward the theme's text colour; past it, toward black or white (whichever the page needs).
+  const extreme = isDarkHex(c.bg) ? "#ffffff" : "#000000";
+  const lift = (x: string, ratio: number) => {
+    for (let t = 0; t <= 1.0001; t += 0.02) { const m = mixHex(x, c.fg, t); if (worst(m) >= ratio) return m; }
+    for (let t = 0; t <= 1.0001; t += 0.02) { const m = mixHex(c.fg, extreme, t); if (worst(m) >= ratio) return m; }
+    return extreme;
+  };
+  c.muted = lift(c.muted, 4.5);
+  c.strongMuted = lift(c.strongMuted, 7);
+  // Monochrome palettes (accent = text) stay monochrome; otherwise the accent must read as a mark on the page.
+  if (c.accent !== c.fg) c.accent = lift(c.accent, 3);
+  // Text on the accent: the palette's own choice if it reads, else its page or text colour, else white/black.
+  const onAccent = [c.accentFg, c.bg, c.fg, "#ffffff", "#000000"];
+  c.accentFg = onAccent.find((x) => contrastRatio(x, c.accent) >= 4.5)
+    ?? onAccent.reduce((p, x) => (contrastRatio(x, c.accent) > contrastRatio(p, c.accent) ? x : p));
+  for (let t = 0; contrastRatio(c.line, c.bg) < 1.3 && t <= 0.5; t += 0.02) c.line = mixHex(th.colors.line, c.fg, t);
+  return { ...th, colors: c };
+}
+
+export const BUILTIN_THEMES: Theme[] = PALETTES.map(legible);
 
 export const DEFAULT_LIGHT = "noir-light";
 export const DEFAULT_DARK = "raven";
@@ -112,7 +141,9 @@ export const isValidTheme = (x: unknown): x is Theme => {
 export const PRIMARY_KEYS = ["bg", "fg", "accent"] as const satisfies readonly TokenKey[];
 export const SECONDARY_KEYS = TOKEN_KEYS.filter((k) => !(PRIMARY_KEYS as readonly TokenKey[]).includes(k));
 
-const toHex = (rgb: number[]) => "#" + rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+function toHex(rgb: number[]): string { // a declaration: the theme table above calls mixHex while the module loads
+  return "#" + rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+}
 
 /** Linear mix: t = 0 → a, t = 1 → b. */
 export function mixHex(a: string, b: string, t: number): string {

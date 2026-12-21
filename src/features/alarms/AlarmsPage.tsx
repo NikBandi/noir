@@ -7,6 +7,7 @@ import { Bell, BellOff, SquarePen, Trash2 } from "lucide-react";
 import { separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
 import { Button, Page } from "../../components/ui";
 import { useAutostart } from "../../lib/autostart";
+import { alarmDismiss } from "../../lib/native";
 import {
   ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime,
   isPassedOneOff, restoreAlarm, ringsIn, saveAlarm, todoTitles, type Alarm, type AlarmInput, type SoundOption,
@@ -91,6 +92,8 @@ export function AlarmsPage() {
     try {
       const saved = await saveAlarm({ ...a, enabled });
       if (enabled) announce(saved);
+      // Switching off also cancels a pending snooze (Rust keeps one-off snoozes through sync).
+      else await alarmDismiss(a.id).catch(() => {});
     } catch (e) {
       console.error("[alarms] toggle failed", e);
       void load();

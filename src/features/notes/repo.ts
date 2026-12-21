@@ -87,7 +87,10 @@ export function listNotes(filter: NoteFilter = { kind: "all" }, search = "", fol
     const q = search.trim();
     // The list only shows a snippet: don't ship every note's whole body across IPC.
     let excerpt = `substr(plain_text, 1, ${EXCERPT})`;
-    if (q) {
+    // SQLite's LIKE / lower() fold ASCII only, so a query with non-ASCII letters ("É", "Ж") is matched in JS instead.
+    const inJs = /[^\x00-\x7f]/.test(q);
+    if (inJs) excerpt = "plain_text";
+    else if (q) {
       args.push(likeArg(q));
       where.push(`(title LIKE $${args.length} ESCAPE '\\' OR plain_text LIKE $${args.length} ESCAPE '\\')`);
       args.push(q.toLowerCase());
@@ -97,7 +100,17 @@ export function listNotes(filter: NoteFilter = { kind: "all" }, search = "", fol
     const cols = SUMMARY_COLS.replace("plain_text", `${excerpt} AS plain_text`);
     const rows = await (await db()).select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
       `${cte}SELECT ${cols} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
-    return rows.map(toNote);
+    if (!inJs) return rows.map(toNote);
+    const lq = q.toLocaleLowerCase();
+    const out: NoteSummary[] = [];
+    for (const r of rows) {
+      const text = r.plain_text ?? "";
+      const at = text.toLocaleLowerCase().indexOf(lq);
+      if (at < 0 && !(r.title ?? "").toLocaleLowerCase().includes(lq)) continue;
+      const plain_text = at + 1 > 60 ? "…" + text.slice(at - 30, at - 30 + EXCERPT) : text.slice(0, EXCERPT);
+      out.push(toNote({ ...r, plain_text }));
+    }
+    return out;
   });
 }
 

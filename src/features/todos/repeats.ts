@@ -4,8 +4,7 @@
  * A copy left unfinished on a past day is removed, so a missed day simply disappears; finished ones stay as history.
  */
 import { db, newId, now } from "../../lib/db";
-import { parseISO } from "date-fns";
-import { startOfDayMs, todayKey } from "../../lib/dates";
+import { todayKey } from "../../lib/dates";
 import { createTodo, deleteTodo, emitTodosChanged, type Priority, type Todo } from "./repo";
 import { occursOn, type RepeatFreq, type RepeatRule } from "./repeatRule";
 
@@ -79,7 +78,8 @@ async function applyRepeat(taskId: string, rule: RepeatRule | null): Promise<voi
     // The task becomes the copy for the anchor date (today or later). An undated or overdue task is moved onto it:
     // left in the past it would be swept as a missed day the moment it was linked.
     await d.execute(
-      "UPDATE todos SET repeat_id = $1, due_date = CASE WHEN due_date IS NULL OR due_date < $2 THEN $2 ELSE due_date END, updated_at = $3 WHERE id = $4",
+      `UPDATE todos SET repeat_id = $1, due_date = CASE WHEN due_date IS NULL OR due_date < $2 THEN $2 ELSE due_date END,
+         repeat_day = CASE WHEN due_date IS NULL OR due_date < $2 THEN $2 ELSE due_date END, updated_at = $3 WHERE id = $4`,
       [id, rule.anchor, t, task.id]);
   }
   await ensureRepeats();
@@ -100,22 +100,29 @@ export function ensureRepeats(today: string = todayKey()): Promise<void> {
     let changed = false;
     for (const r of rows.map(toRepeat)) {
       if (!occursOn(r, today)) continue;
-      // Today is covered by a copy made for today (even one since deleted: deleted stays deleted), or by today's copy
-      // the user moved to a later date. A copy moved on an earlier day covers only that day, so later days still repeat.
+      // Today is covered by any copy made for today, wherever it has since moved (even deleted: deleted stays deleted),
+      // or by a live copy the user moved onto today. Matches plannedOn, so planned and real days agree.
       const have = await d.select<{ n: number }[]>(
-        `SELECT COUNT(*) AS n FROM todos WHERE repeat_id = $1
-           AND (due_date = $2 OR (deleted_at IS NULL AND done = 0 AND due_date > $2 AND created_at >= $3))`,
-        [r.id, today, startOfDayMs(parseISO(today))]);
+        "SELECT COUNT(*) AS n FROM todos WHERE repeat_id = $1 AND (repeat_day = $2 OR (deleted_at IS NULL AND due_date = $2))",
+        [r.id, today]);
       if ((have[0]?.n ?? 0) > 0) continue;
-      await createTodo({ title: r.title, notes: r.notes, priority: r.priority, subjectId: r.subject_id, dueDate: today, repeatId: r.id });
+      // The new copy keeps the tags of the latest one, so tagging a repeating task sticks.
+      const last = await d.select<{ id: string }[]>(
+        "SELECT id FROM todos WHERE repeat_id = $1 AND deleted_at IS NULL ORDER BY repeat_day DESC, created_at DESC LIMIT 1", [r.id]);
+      const tagIds = last[0]
+        ? (await d.select<{ tag_id: string }[]>("SELECT tag_id FROM todo_tags WHERE todo_id = $1", [last[0].id])).map((x) => x.tag_id)
+        : [];
+      await createTodo({ title: r.title, notes: r.notes, priority: r.priority, subjectId: r.subject_id, dueDate: today, repeatId: r.id, tagIds });
       changed = true;
     }
     // Missed days disappear: through deleteTodo, so subtasks, reminders and calendar time blocks go with them.
-    const stale = await d.select<{ id: string }[]>(
-      `SELECT id FROM todos WHERE done = 0 AND deleted_at IS NULL AND due_date < $1
-         AND repeat_id IN (SELECT id FROM todo_repeats WHERE deleted_at IS NULL)`, [today]);
+    // Only untouched copies: one the user moved forward isn't stale, and one in progress is unlinked and kept.
+    const live = "repeat_id IN (SELECT id FROM todo_repeats WHERE deleted_at IS NULL)";
+    const pastDay = "done = 0 AND deleted_at IS NULL AND due_date < $1 AND COALESCE(repeat_day, due_date) < $1";
+    const started = await d.execute(`UPDATE todos SET repeat_id = NULL WHERE ${pastDay} AND stage <> 'todo' AND ${live}`, [today]);
+    const stale = await d.select<{ id: string }[]>(`SELECT id FROM todos WHERE ${pastDay} AND stage = 'todo' AND ${live}`, [today]);
     for (const s of stale) await deleteTodo(s.id);
-    if (stale.length) changed = true;
+    if (stale.length || started.rowsAffected) changed = true;
     if (changed) emitTodosChanged();
   };
   running = (running ?? Promise.resolve()).then(run, run);

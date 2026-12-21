@@ -79,9 +79,15 @@ export function describeRule(rule: RepeatRule): string {
  * Today and earlier are never planned: today's copy is real, and a missed day is gone by design.
  */
 export function plannedOn<R extends RepeatRule & { id: string }>(
-  repeats: R[], copies: { repeat_id: string | null; due_date: string | null }[], days: string[], today: string,
+  repeats: R[], copies: { repeat_id: string | null; due_date: string | null; repeat_day?: string | null }[], days: string[], today: string,
 ): { repeat: R; date: string }[] {
-  const have = new Set(copies.filter((c) => c.repeat_id && c.due_date).map((c) => `${c.repeat_id}|${c.due_date}`));
+  // A day is taken by a copy due on it, or by the copy made for it and since moved elsewhere.
+  const have = new Set<string>();
+  for (const c of copies) {
+    if (!c.repeat_id) continue;
+    if (c.due_date) have.add(`${c.repeat_id}|${c.due_date}`);
+    if (c.repeat_day) have.add(`${c.repeat_id}|${c.repeat_day}`);
+  }
   const out: { repeat: R; date: string }[] = [];
   for (const date of days) {
     if (date <= today) continue;

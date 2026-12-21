@@ -18,6 +18,16 @@ const HOUR_PX = 40;
 
 interface Placed { ev: CalEvent; top: number; height: number; col: number; cols: number }
 
+/** Minutes past local midnight by wall clock (not elapsed ms, which is an hour off on DST days), clamped to the day. */
+function wallMin(ms: number, dayStart: number): number {
+  if (ms <= dayStart) return 0;
+  const next = new Date(dayStart);
+  next.setDate(next.getDate() + 1);
+  if (ms >= next.getTime()) return 24 * 60;
+  const d = new Date(ms);
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+}
+
 /** Greedy column packing: overlapping events share the width. */
 function place(events: CalEvent[], dayStart: number, startHour: number): Placed[] {
   const out: Placed[] = [];
@@ -30,8 +40,8 @@ function place(events: CalEvent[], dayStart: number, startHour: number): Placed[
     cluster = [];
   };
   for (const ev of [...events].sort((a, b) => a.start_at - b.start_at || b.end_at - a.end_at)) {
-    const startMin = Math.max(0, (ev.start_at - dayStart) / 60_000);
-    const endMin = Math.min(24 * 60, Math.max(startMin + 15, (ev.end_at - dayStart) / 60_000));
+    const startMin = wallMin(ev.start_at, dayStart);
+    const endMin = Math.min(24 * 60, Math.max(startMin + 15, wallMin(ev.end_at, dayStart)));
     if (ev.start_at >= clusterEnd) flush();
     const used = new Set(cluster.filter((p) => p.ev.end_at > ev.start_at).map((p) => p.col));
     let col = 0;
@@ -61,8 +71,8 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   const [startHour, endHour] = useMemo(() => {
     let a = 7, b = 22;
     for (const e of timed) {
-      a = Math.min(a, Math.floor(Math.max(0, (e.start_at - dayStart) / 3_600_000)));
-      b = Math.max(b, Math.ceil(Math.min(24, (e.end_at - dayStart) / 3_600_000)));
+      a = Math.min(a, Math.floor(wallMin(e.start_at, dayStart) / 60));
+      b = Math.max(b, Math.ceil(wallMin(e.end_at, dayStart) / 60));
     }
     if (isToday) { a = Math.min(a, now.getHours()); b = Math.max(b, Math.min(24, now.getHours() + 1)); }
     return [a, b];

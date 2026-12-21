@@ -26,6 +26,8 @@ export const BUILTIN_SOUNDS = [
 export const alarmsSync = (alarms: AlarmDto[]) => invoke<void>("alarms_sync", { alarms });
 export const alarmSnooze = (id: string, minutes: number) => invoke<void>("alarm_snooze", { id, minutes });
 export const alarmDismiss = (id: string) => invoke<void>("alarm_dismiss", { id });
+/** Epoch ms of every pending snooze. */
+export const alarmsSnoozed = () => invoke<number[]>("alarms_snoozed");
 export const soundPlay = (source: string, looped = false) => invoke<void>("sound_play", { source, looped });
 export const soundStop = () => invoke<void>("sound_stop");
 export const soundImport = (srcPath: string) =>

@@ -157,6 +157,7 @@ pub fn init(app: &AppHandle) {
         s.last_tick = Some(launch);
         if let Ok(dir) = app.path().app_data_dir() {
             let _ = std::fs::create_dir_all(&dir);
+            audio::set_sounds_dir(dir.join("sounds"));
             let path = dir.join("snoozes.json");
             s.snoozes = load_snoozes(&path);
             let _ = SNOOZE_FILE.set(path);
@@ -362,6 +363,8 @@ impl Sched {
         let mut changed = false;
         self.snoozes.retain_mut(|(_, sn)| match alarms.iter().find(|a| a.id == sn.id) {
             Some(a) if a.time != sn.time || a.sound != sn.sound => false,
+            // A switched-off repeating alarm drops its snooze; one-offs are cancelled by alarm_dismiss.
+            Some(a) if !a.enabled && !a.repeat_days.is_empty() => false,
             Some(a) => {
                 if *a != *sn {
                     *sn = a.clone();
@@ -466,6 +469,12 @@ pub fn alarm_snooze(id: String, minutes: u32) {
     persist_snoozes(&mut s);
 }
 
+/// When each pending snooze will ring (epoch ms), so the quit guard can warn about them too.
+#[tauri::command]
+pub fn alarms_snoozed() -> Vec<i64> {
+    sched().snoozes.iter().map(|(at, _)| at.timestamp_millis()).collect()
+}
+
 #[tauri::command]
 pub fn alarm_dismiss(id: String) {
     let mut s = sched();
@@ -513,7 +522,11 @@ fn import_sound(app: &AppHandle, src_path: &str) -> Result<ImportedSound, String
     if !SOUND_EXTS.contains(&ext.as_str()) {
         return Err(format!("Unsupported sound format .{ext}. Use mp3, wav, ogg or flac."));
     }
-    let meta = std::fs::metadata(src).map_err(|_| "The selected file doesn't exist.".to_string())?;
+    // No network shares or \\?\ device paths, and no symlinks (symlink_metadata doesn't follow them).
+    if src_path.starts_with("\\\\") || src_path.starts_with("//") {
+        return Err("Pick a sound file on this computer.".into());
+    }
+    let meta = std::fs::symlink_metadata(src).map_err(|_| "The selected file doesn't exist.".to_string())?;
     if !meta.is_file() {
         return Err("The selected file doesn't exist.".into());
     }

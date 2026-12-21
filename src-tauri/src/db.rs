@@ -244,5 +244,16 @@ CREATE TABLE todo_repeats (
 ALTER TABLE todos ADD COLUMN repeat_id TEXT;
 CREATE INDEX idx_todos_repeat ON todos(repeat_id, due_date);
 "#,
+    },
+    Migration {
+        version: 6,
+        description: "repeat copy day",
+        kind: MigrationKind::Up,
+        // The day a repeat copy was made for. due_date can move (later, or No date), so it can't tell whether a day
+        // already has its copy. Existing copies are backfilled from due_date, the best record left.
+        sql: r#"
+ALTER TABLE todos ADD COLUMN repeat_day TEXT;
+UPDATE todos SET repeat_day = due_date WHERE repeat_id IS NOT NULL;
+"#,
     }]
 }

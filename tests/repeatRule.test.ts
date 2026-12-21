@@ -59,3 +59,10 @@ test("planned: respects the rule and the anchor", () => {
   const days = ["2026-12-22", "2026-12-29", "2027-01-05", "2027-01-06"];
   assert.deepEqual(plannedOn([r], [], days, "2026-12-21").map((p) => p.date), ["2026-12-29", "2027-01-05"]);
 });
+
+test("plannedOn skips a day whose copy was moved to another day", () => {
+  const r = { id: "r1", freq: "daily" as const, days: [], anchor: "2026-12-01" };
+  const copies = [{ repeat_id: "r1", due_date: "2026-12-25", repeat_day: "2026-12-22" }];
+  const got = plannedOn([r], copies, ["2026-12-22", "2026-12-23", "2026-12-25"], "2026-12-21").map((p) => p.date);
+  assert.deepEqual(got, ["2026-12-23"]);
+});

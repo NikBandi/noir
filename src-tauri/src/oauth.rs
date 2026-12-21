@@ -49,6 +49,13 @@ impl CmdError {
 
 type Res<T> = Result<T, CmdError>;
 
+/// Account ids are UUIDs minted by `oauth_connect`; anything else must not reach the keyring.
+fn check_account_id(id: &str) -> Res<()> {
+    uuid::Uuid::parse_str(id)
+        .map(|_| ())
+        .map_err(|_| CmdError::new("invalid_input", "Unknown account id."))
+}
+
 // ---- providers ----------------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,6 +677,7 @@ pub fn oauth_cancel() {
 /// Forget an account's tokens. With `revoke` (default true) Google's grant is revoked too.
 #[tauri::command]
 pub async fn oauth_disconnect(account_id: String, revoke: Option<bool>) -> Res<()> {
+    check_account_id(&account_id)?;
     let stored = load_account(&account_id).ok();
     state().tokens.lock().unwrap().remove(&account_id);
     state().refresh_locks.lock().unwrap().remove(&account_id);
@@ -692,6 +700,8 @@ pub async fn oauth_disconnect(account_id: String, revoke: Option<bool>) -> Res<(
 /// user reconnects an account that is already in Noir.
 #[tauri::command]
 pub fn oauth_adopt(from: String, to: String) -> Res<()> {
+    check_account_id(&from)?;
+    check_account_id(&to)?;
     let acc = load_account(&from)?;
     save_account(&to, &acc)?;
     secret_delete(&account_key(&from));

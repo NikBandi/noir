@@ -180,9 +180,13 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** The unsent add text. Module-level so it survives the remount when switching between today and a picked day. */
+let draft = "";
+
 /** Enter adds (due today, or `day`) and keeps focus for the next one. Trailing "!1" / "!2" / "!3" sets priority. */
 const AddTask = forwardRef<HTMLInputElement, { day?: string }>(function AddTask({ day }, ref) {
-  const [title, setTitle] = useState("");
+  const [title, setTitleState] = useState(() => draft);
+  const setTitle = (v: string) => { draft = v; setTitleState(v); };
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {

@@ -187,6 +187,7 @@ pub fn run() {
             alarms::alarms_sync,
             alarms::alarm_snooze,
             alarms::alarm_dismiss,
+            alarms::alarms_snoozed,
             alarms::alarms_missed,
             alarms::alarms_missed_clear,
             alarms::sound_play,

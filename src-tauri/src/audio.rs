@@ -8,7 +8,8 @@ use std::num::NonZero;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Mutex, MutexGuard};
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use rodio::buffer::SamplesBuffer;
@@ -199,8 +200,24 @@ fn audio_thread(rx: Receiver<AudioCmd>) {
     }
 }
 
+/// Canonical app-data `sounds` folder. Custom sounds play only from inside it (imports are copied there),
+/// so a crafted path (UNC share, arbitrary file) is never opened.
+static SOUNDS_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_sounds_dir(dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(c) = dir.canonicalize() {
+        let _ = SOUNDS_DIR.set(c);
+    }
+}
+
 fn open_decoder(source: &str) -> Result<Decoder<BufReader<File>>, String> {
-    let file = File::open(source).map_err(|e| e.to_string())?;
+    let dir = SOUNDS_DIR.get().ok_or("no sounds folder")?;
+    let path = std::path::Path::new(source).canonicalize().map_err(|e| e.to_string())?;
+    if !path.starts_with(dir) {
+        return Err("not an imported sound".into());
+    }
+    let file = File::open(&path).map_err(|e| e.to_string())?;
     Decoder::try_from(BufReader::new(file)).map_err(|e| e.to_string())
 }
 

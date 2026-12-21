@@ -152,6 +152,8 @@ export function NotesPage() {
     const idx = notes.findIndex((n) => n.id === id);
     const next = notes[idx + 1] ?? notes[idx - 1] ?? null;
     const title = stubs.find((n) => n.id === id)?.title ?? "";
+    // A pending save landing after the delete would resave the note in the trash.
+    if (current?.id === id) await flushOpenNote();
     await deleteNote(id);
     sfx("whoosh");
     if (current?.id === id) {
@@ -180,7 +182,9 @@ export function NotesPage() {
     onDeleteFolder: (id) => {
       const name = folders.find((f) => f.id === id)?.name ?? "folder";
       const run = () => {
-        deleteFolder(id)
+        // The open note may be inside; flush its pending save first (a no-op when nothing is pending).
+        flushOpenNote()
+          .then(() => deleteFolder(id))
           .then(async (del) => {
             toast(`Deleted folder “${name}”`, { undo: () => void restoreFolder(del).catch((e) => { console.error(e); toast("Couldn't restore the folder."); }) });
             // The open note may have gone with it.

@@ -330,11 +330,21 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // ---- Paused with blocking on: the block has no end, but the helper's expires after 3 h, so renew it hourly ----
+  const pausedBlock = engine.status === "paused" && blockerOn(engine) ? engine.blockerMode : null;
+  useEffect(() => {
+    if (!pausedBlock) return;
+    const id = window.setInterval(() => startBlocking(pausedBlock, null).catch(logErr), 60 * 60_000);
+    return () => window.clearInterval(id);
+  }, [pausedBlock]);
+
   // ---- Quit (tray or window close): refused during a strict session ----
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    let latest = 0; // only the newest quit request may answer; Rust routes every reply to the newest one
     listen("quit-requested", () => {
+      const req = ++latest;
       const locked = isLocked(engRef.current);
       if (locked) {
         invoke("quit_reply", { allow: false }).catch(logErr);
@@ -345,6 +355,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       // Unblocking sites can take longer than Rust's 2 s answer window, so defer first.
       void (async () => {
         const allow = await runQuitGuards();
+        if (req !== latest) return; // superseded: a stale "no" would otherwise answer the newer request
         if (allow) { await invoke("quit_defer").catch(logErr); await stopBlocking().catch(logErr); } // no sites left blocked after Noir exits
         await invoke("quit_reply", { allow });
       })().catch(logErr);

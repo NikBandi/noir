@@ -27,7 +27,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* Reset native button chrome so every button is styled only by its component (no grey Windows bevels). */
 button { cursor: pointer; background: none; border: 0; padding: 0; margin: 0; appearance: none; -webkit-appearance: none; }
 ::selection { background: var(--fg); color: var(--bg); }
-:root { --focus-ring: color-mix(in srgb, var(--fg) 28%, transparent); }
+:root { --focus-ring: color-mix(in srgb, var(--fg) 72%, transparent); } /* >= 3:1 on every theme (WCAG 1.4.11) */
 :focus-visible { outline: 1.5px solid var(--focus-ring); outline-offset: 2px; }
 /* Mouse/touch users never see focus rings; they appear only after keyboard navigation. */
 html[data-input="pointer"] :focus-visible { outline: none !important; }

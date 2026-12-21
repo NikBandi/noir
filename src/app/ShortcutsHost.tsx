@@ -81,13 +81,33 @@ export function Keys({ keys, className }: { keys: string; className?: string }) 
 
 function Overlay({ open, onClose, label, wide, children }: { open: boolean; onClose: () => void; label: string; wide?: boolean; children: ReactNode }) {
   const reduce = useReduceMotion();
-  // Pause ordinary shortcuts while open; give focus back on close.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // Pause ordinary shortcuts while open; give focus back on close. Esc closes wherever focus is (the inputs
+  // handle it themselves and preventDefault; this catches focus on a button or nowhere).
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     setShortcutOverlay(true);
-    return () => { setShortcutOverlay(false); if (prev?.isConnected) prev.focus({ preventScroll: true }); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeRef.current(); } };
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("keydown", esc);
+      setShortcutOverlay(false);
+      if (prev?.isConnected) prev.focus({ preventScroll: true });
+    };
   }, [open]);
+  // Modal: Tab cycles within the panel instead of escaping to the page behind.
+  const trapTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") return;
+    const els = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, [href], [tabindex]:not([tabindex='-1'])")]
+      .filter((el) => !el.hasAttribute("disabled"));
+    if (!els.length) { e.preventDefault(); return; }
+    const i = els.indexOf(document.activeElement as HTMLElement);
+    const next = e.shiftKey ? (i <= 0 ? els.length - 1 : i - 1) : (i < 0 || i === els.length - 1 ? 0 : i + 1);
+    e.preventDefault();
+    els[next].focus();
+  };
   const y = reduce ? 0 : 4;
   return (
     <AnimatePresence>
@@ -95,7 +115,7 @@ function Overlay({ open, onClose, label, wide, children }: { open: boolean; onCl
         <motion.div key="ov" className={s.backdrop} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
           initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: dur.base, ease: ease.out } }}
           exit={{ opacity: 0, transition: { duration: dur.quick, ease: ease.out } }}>
-          <motion.div role="dialog" aria-modal="true" aria-label={label} className={cx(s.panel, wide && s.wide)}
+          <motion.div role="dialog" aria-modal="true" aria-label={label} className={cx(s.panel, wide && s.wide)} onKeyDown={trapTab}
             initial={{ opacity: 0, y }} animate={{ opacity: 1, y: 0, transition: { ...spring.snappy, opacity: { duration: dur.base, ease: ease.out } } }}
             exit={{ opacity: 0, y, transition: { duration: dur.quick, ease: ease.out } }}>
             {children}

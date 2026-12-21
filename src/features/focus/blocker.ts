@@ -166,13 +166,16 @@ export async function refreshBlockerStatus(): Promise<BlockerStatus> {
 }
 
 /** Settings "Test": round-trip a harmless domain through the helper, then clear it. Not during sessions. */
-export async function testSiteBlocking(): Promise<{ ok: boolean; warning: string | null }> {
-  if (state.mode !== "off") throw new Error("Stop the focus session to run the test.");
-  const started = await blockerStart(["example.com"], [], Date.now() + 60_000);
-  const stopped = await blockerStop();
-  setStatus(stopped);
-  return {
-    ok: started.sitesActive.includes("example.com") && !stopped.sitesActive.includes("example.com"),
-    warning: started.warning ?? stopped.warning ?? started.error ?? stopped.error,
-  };
+export function testSiteBlocking(): Promise<{ ok: boolean; warning: string | null }> {
+  // Serialized so a session started meanwhile can't have its blocks wiped by the test's stop.
+  return serial(async () => {
+    if (state.mode !== "off") throw new Error("Stop the focus session to run the test.");
+    const started = await blockerStart(["example.com"], [], Date.now() + 60_000);
+    const stopped = await blockerStop();
+    setStatus(stopped);
+    return {
+      ok: started.sitesActive.includes("example.com") && !stopped.sitesActive.includes("example.com"),
+      warning: started.warning ?? stopped.warning ?? started.error ?? stopped.error,
+    };
+  });
 }

@@ -37,6 +37,8 @@ async function listPages(acc: string, cal: string, base: Record<string, string>)
     pageToken = page.nextPageToken;
     if (!pageToken) { token = page.nextSyncToken ?? ""; break; }
   }
+  // Truncated: a partial list would make a full pull delete every mirror it didn't reach.
+  if (pageToken) throw new SyncError("io", "Too many events to fetch.");
   return { changes, token };
 }
 

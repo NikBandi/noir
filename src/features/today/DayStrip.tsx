@@ -193,7 +193,7 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
 
   const centerIdx = base + Math.floor(VISIBLE / 2);
   const month = format(dayAt(centerIdx), "MMM yyyy");
-  const todayInView = todayIdx >= base && todayIdx <= base + VISIBLE;
+  const todayInView = todayIdx >= base && todayIdx < base + VISIBLE; // base..base+VISIBLE-1 are on screen at rest
   const showToday = !todayInView || selected !== today;
 
   const onKey = (e: KeyboardEvent) => {

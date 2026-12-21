@@ -144,6 +144,8 @@ async function applyPull(cal: CalendarRow, adapter: ProviderAdapter, changes: Re
     const isPending = !!ex && pending.has(ex.id);
     if (c.deleted) {
       if (!ex || ex.deleted_at) continue;
+      // A queued undo of a delete that already reached the provider: the push re-creates it.
+      if (isPending && pending.get(ex.id)?.restore) continue;
       if (isPending) { conflicts.push(ex.title); await dequeue(ex.id); }
       await deleteEvent(ex.id, "sync");
       continue;
@@ -315,7 +317,11 @@ async function flushQueue(onlyAccount?: string): Promise<void> {
         if (err.code === "network") offline = true;
       } else {
         await dequeue(item.eventId, item.version);
-        toast(`Couldn't sync ${quote(ev.title)}: ${err.message}`);
+        if (!ev.remote_id && !ev.deleted_at) {
+          // A create the provider refuses for good would otherwise sit forever as an unsynced mirror.
+          await updateEvent(ev.id, { source: "noir", calendar_id: null, remote_id: null, etag: null }, "sync");
+          toast(`${ADAPTERS[cal.provider].label} didn't accept ${quote(ev.title)}, so it was kept in Noir.`);
+        } else toast(`Couldn't sync ${quote(ev.title)}: ${err.message}`);
       }
     }
   }

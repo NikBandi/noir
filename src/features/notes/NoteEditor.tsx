@@ -93,6 +93,7 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
   const wrapRef = useRef<HTMLDivElement>(null);
 
   // ---- autosave ---------------------------------------------------------------------------------------
+  const retryDelay = useRef(0);
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
     const ed = editorRef.current;
@@ -119,7 +120,14 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
       pending.current = { ...patch, ...pending.current };
       touched.current ||= touch;
       setSaveState("idle");
+      // Retry with backoff (1s, 2s, 4s … 30s) so the put-back edits don't wait for the next keystroke.
+      retryDelay.current = Math.min(30_000, retryDelay.current ? retryDelay.current * 2 : 1000);
+      window.clearTimeout(timer.current);
+      // Not after the editor closed: its final flush already tried, and a retry loop would outlive it.
+      if (!closed.current) timer.current = window.setTimeout(() => { flushRef.current().catch(console.error); }, retryDelay.current);
+      return;
     }
+    retryDelay.current = 0;
   }, [note.id]);
 
   const queue = useCallback((patch: NotePatch, touch = true) => {
@@ -146,7 +154,9 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
     const off = registerQuitGuard(async () => { await f().catch(console.error); return true; });
     return () => { if (openNoteFlush === f) openNoteFlush = null; off(); };
   }, []);
+  const closed = useRef(false);
   useEffect(() => () => {
+    closed.current = true;
     window.clearTimeout(savedTimer.current);
     flushRef.current().catch(console.error);
   }, []);

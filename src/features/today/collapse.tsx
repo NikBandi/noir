@@ -74,6 +74,14 @@ export function useCardOpen(id: string): [boolean, () => void] {
   return [ids.includes(id), toggle];
 }
 
+/** Make a card visible and open (e.g. N on Today needs the Tasks card's add input). */
+export function revealCard(id: CardId) {
+  const hidden = hiddenStore.get();
+  if (hidden.includes(id)) hiddenStore.set(hidden.filter((x) => x !== id));
+  const cur = openStore.get();
+  if (!cur.includes(id)) { stagger.delete(id); openStore.set([...cur, id]); }
+}
+
 function setAllOpen(v: boolean, ids: readonly string[]) {
   // Stagger top-to-bottom in what the user sees (masonry columns), not in data order.
   const cur = new Set(openStore.get());
@@ -171,7 +179,8 @@ export function TodayToolbar({ lead }: { lead?: ReactNode }) {
   useEffect(() => {
     if (!menu) return;
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    // preventDefault so TodayPage's Esc (back to today) leaves the picked day alone.
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setMenu(false); } };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };

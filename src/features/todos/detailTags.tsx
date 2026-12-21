@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Chip, cx } from "../../components/ui";
 import { chipStyle, COLOR_NAMES } from "../../lib/palette";
-import { addTodoTag, setTodoTags, type Todo } from "./repo";
+import { addTodoTag, removeTodoTag, type Todo } from "./repo";
 import { ensureTag, updateTag, type Tag } from "./subjects";
 import type { TaskData } from "./useTaskData";
 import s from "./DetailPanel.module.css";
@@ -42,7 +42,7 @@ export function DetailTags({ task, data }: { task: Todo; data: TaskData }) {
   };
   const remove = (id: string) => {
     if (colorFor === id) setColorFor(null);
-    void setTodoTags(task.id, task.tag_ids.filter((x) => x !== id));
+    void removeTodoTag(task.id, id);
   };
   const busy = useRef(false);
   const create = async () => {

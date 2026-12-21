@@ -1,7 +1,7 @@
 /** Subtask checklist: Enter adds (and stays ready for the next), check, rename inline, × deletes. Done ones sink. */
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useReduceMotion } from "../../lib/motion";
+import { useReduceMotion, useScreenSettled } from "../../lib/motion";
 import { X } from "lucide-react";
 import { Checkbox, cx } from "../../components/ui";
 import { createTodo, deleteTodo, setTodoDone, updateTodo, type Todo } from "./repo";
@@ -12,6 +12,7 @@ import s from "./DetailPanel.module.css";
 
 export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[] }) {
   const reduce = useReduceMotion();
+  const settled = useScreenSettled();
   const [draft, setDraft] = useState("");
   const { settling, hold } = useSettle();
   // Done ones sink, but a just-checked one waits a beat so its tick and strike can draw first.
@@ -43,7 +44,7 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
       <ul className={s.subList}>
         <AnimatePresence initial={false}>
           {sorted.map((t) => (
-            <motion.li key={t.id} layout={!reduce} className={s.subItem}
+            <motion.li key={t.id} layout={settled && !reduce} className={s.subItem}
               initial={reduce ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={reduce ? { duration: 0.15 } : spring.default}>
               <SubtaskRow t={t} onToggle={toggle} />

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Button, Modal } from "../../components/ui";
-import { quitDefer } from "../../lib/native";
+import { alarmsSnoozed, quitDefer } from "../../lib/native";
 import { registerQuitGuard } from "../../lib/quitGuard";
 import { displayTime, listAlarms, nextFireTime } from "./api";
 import s from "./alarms.module.css";
@@ -18,16 +18,20 @@ export function QuitGuard() {
 
   useEffect(() => registerQuitGuard(async () => {
     const from = new Date();
-    const upcoming = (await listAlarms())
-      .map((a) => ({ a, at: nextFireTime(a, from) }))
-      .filter((x): x is { a: typeof x.a; at: number } => x.at !== null && x.at - from.getTime() <= DAY_MS)
-      .sort((x, y) => x.at - y.at);
+    const [alarms, snoozed] = await Promise.all([listAlarms(), alarmsSnoozed().catch(() => [] as number[])]);
+    const upcoming = [
+      ...alarms.map((a) => nextFireTime(a, from)),
+      ...snoozed, // snoozes don't ring while Noir is closed either
+    ]
+      .filter((at): at is number => at !== null && at - from.getTime() <= DAY_MS)
+      .sort((x, y) => x - y);
     if (upcoming.length === 0) return true;
     await quitDefer();
     answer.current?.(false); // an older, unanswered ask
     const w = getCurrentWindow();
     await w.show().then(() => w.unminimize()).then(() => w.setFocus()).catch(() => {});
-    const t = displayTime(upcoming[0].a.time);
+    const n = new Date(upcoming[0]);
+    const t = displayTime(`${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`);
     setAsk({ count: upcoming.length, next: `${t.clock} ${t.meridiem}` });
     return new Promise<boolean>((resolve) => { answer.current = resolve; });
   }), []);

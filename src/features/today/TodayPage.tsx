@@ -3,9 +3,10 @@
  * collapsible, reorderable cards (CardGrid): Focus, Today's tasks, Timeline, In progress, Up next, Quick note.
  * Keys: L lock in (or open the running session), N new task, Esc back to today in the timeline.
  */
-import { TodayToolbar } from "./collapse";
+import { TodayToolbar, revealCard } from "./collapse";
 import { CardGrid } from "./CardGrid";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useIsPresent } from "motion/react";
 import { addDays, format, parseISO } from "date-fns";
 import { Undo2 } from "lucide-react";
 import { useNav } from "../../app/nav";
@@ -91,10 +92,13 @@ export function TodayPage() {
   );
 
   // Keyboard shortcuts. Latest values via ref so the listener is bound once.
-  const live = useRef({ f, go });
-  live.current = { f, go };
+  // `present` is false during the exit fade to another screen: keys then belong to the next screen.
+  const present = useIsPresent();
+  const live = useRef({ f, go, present, pastPicked: false });
+  live.current = { f, go, present, pastPicked: !!picked && picked < today };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!live.current.present) return;
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       if (document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase();
@@ -104,7 +108,16 @@ export function TodayPage() {
         if (fc.status === "idle") fc.lockIn(fc.todoId); else nav("focus");
       } else if (k === "n") {
         e.preventDefault();
-        addRef.current?.focus();
+        // The add input may be unavailable: past day picked (no input), card hidden or collapsed (inert body).
+        if (live.current.pastPicked) setPicked(null);
+        revealCard("tasks");
+        let tries = 0;
+        const tryFocus = () => {
+          const el = addRef.current;
+          if (el && !el.closest("[inert]")) { el.focus(); return; }
+          if (++tries < 10) requestAnimationFrame(tryFocus);
+        };
+        requestAnimationFrame(tryFocus);
       } else if (e.key === "Escape") {
         setPicked(null);
       }
