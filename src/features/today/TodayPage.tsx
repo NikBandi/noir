@@ -6,12 +6,14 @@
 import { TodayToolbar } from "./collapse";
 import { CardGrid } from "./CardGrid";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
+import { Undo2 } from "lucide-react";
 import { useNav } from "../../app/nav";
 import { startOfDayMs, toDateKey } from "../../lib/dates";
 import { useFocus } from "../focus/FocusContext";
 import { useTaskData } from "../todos/useTaskData";
-import { eventsOnDay, isTyping, useEventsRange, useNow } from "./data";
+import { eventsOnDay, formatMinutes, isTyping, useEventsRange, useFocusMinutes, useNow } from "./data";
+import { plannedTodos, useRepeats } from "../todos/planned";
 import { Header } from "./Header";
 import { DayStrip } from "./DayStrip";
 import { FocusHero } from "./FocusHero";
@@ -60,9 +62,33 @@ export function TodayPage() {
   }, [data.tasks, today]);
 
   const selectedEvents = useMemo(() => (selEventsRaw ? eventsOnDay(selEventsRaw, parseISO(selected)) : null), [selEventsRaw, selected]);
+
+  // A picked day other than today: its tasks (future: due then, plus repeats that will land; past: what was finished).
+  const repeats = useRepeats();
+  const otherDay = selected === today ? null : selected;
+  const dayTasks = useMemo(() => {
+    if (!otherDay) return [];
+    if (otherDay < today) {
+      const from = startOfDayMs(parseISO(otherDay)), to = startOfDayMs(addDays(parseISO(otherDay), 1));
+      return data.tasks.filter((t) => t.done && (t.done_at ?? 0) >= from && (t.done_at ?? 0) < to);
+    }
+    return [...data.tasks.filter((t) => t.due_date === otherDay), ...plannedTodos(repeats, data.tasks, [otherDay], today)];
+  }, [otherDay, today, data.tasks, repeats]);
   const selectedDue = useMemo(
-    () => (selected === today ? [] : data.tasks.filter((t) => t.due_date === selected)),
-    [data.tasks, selected, today]);
+    () => (selected === today ? [] : selected < today ? data.tasks.filter((t) => t.due_date === selected) : dayTasks),
+    [data.tasks, selected, today, dayTasks]);
+  const dayFocus = useFocusMinutes(otherDay && otherDay < today ? otherDay : null);
+  const daySummary = otherDay && (
+    <div className={s.dayInfo} aria-live="polite">
+      <span className={s.dayInfoDate}>{format(parseISO(otherDay), "EEEE, d MMMM")}</span>
+      <span className="mono">
+        {dayTasks.length} {otherDay < today ? "done" : dayTasks.length === 1 ? "task" : "tasks"}
+        {selectedEvents && ` · ${selectedEvents.length} ${selectedEvents.length === 1 ? "event" : "events"}`}
+        {dayFocus ? ` · ${formatMinutes(dayFocus)} focus` : ""}
+      </span>
+      <button type="button" className={s.linkBtn} onClick={() => setPicked(null)}><Undo2 size={12} /> Today</button>
+    </div>
+  );
 
   // Keyboard shortcuts. Latest values via ref so the listener is bound once.
   const live = useRef({ f, go });
@@ -91,7 +117,7 @@ export function TodayPage() {
     focus: <FocusHero data={data} candidates={candidates} style={at(2)} />,
     doing: <InProgress data={data} tasks={doing} style={at(5)} />,
     note: <QuickNote style={at(7)} />,
-    tasks: <TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} style={at(3)} />,
+    tasks: <TasksCard ref={addRef} data={data} open={open} doneToday={doneToday} today={today} day={otherDay} dayTasks={dayTasks} style={at(3)} />,
     upnext: <UpNext now={nowDate} data={data} events={events ?? []} onPreview={setSelected} style={at(6)} />,
     timeline: <Timeline day={selected} isToday={selected === today} now={nowDate} events={selectedEvents} dueTasks={selectedDue}
       data={data} onBackToToday={() => setPicked(null)} style={at(4)} />,
@@ -104,7 +130,7 @@ export function TodayPage() {
           <DayStrip now={nowDate} tasks={data.tasks} selected={selected} onSelect={setSelected} />
         </div>
 
-        <TodayToolbar />
+        <TodayToolbar lead={daySummary} />
         <CardGrid cards={cards} />
       </div>
     </div>

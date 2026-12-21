@@ -88,6 +88,19 @@ export function installInputCaret() {
   };
   const schedule = (jump = false) => { if (jump) instant = true; if (!raf) raf = requestAnimationFrame(update); };
   const onActivity = () => { overlay?.activity(); schedule(); };
+  // Enter usually submits, and the app then clears the field from code: that fires no event the caret hears.
+  // So after Enter, watch the value for up to ~1s (a frame at a time) and re-place the caret once it changes.
+  const onEnter = (e: Event) => {
+    if ((e as KeyboardEvent).key !== "Enter" || !field) return;
+    const el = field, before = el.value;
+    let frames = 60;
+    cancelAnimationFrame(watch);
+    const look = () => {
+      if (el.value !== before) { schedule(); return; }
+      if (--frames > 0) watch = requestAnimationFrame(look);
+    };
+    watch = requestAnimationFrame(look);
+  };
   const onScroll = () => schedule(true);
   const onCompStart = () => { composing = true; field?.classList.remove(HOST_CLASS); overlay?.hide(); };
   const onCompEnd = () => { composing = false; field?.classList.add(HOST_CLASS); schedule(true); };
@@ -96,7 +109,8 @@ export function installInputCaret() {
     if (!field) return;
     field.classList.remove(HOST_CLASS);
     field.removeEventListener("input", onActivity);
-    window.clearInterval(watch);
+    field.removeEventListener("keydown", onEnter);
+    cancelAnimationFrame(watch);
     field.removeEventListener("keydown", onActivity);
     field.removeEventListener("scroll", onScroll);
     field.removeEventListener("compositionstart", onCompStart);
@@ -110,13 +124,7 @@ export function installInputCaret() {
     field = el;
     el.classList.add(HOST_CLASS);
     el.addEventListener("input", onActivity);
-    // A value set from code (React clearing a field after Enter) fires no event the caret hears, so while a
-    // field has focus a light watch compares its value and selection and re-places the caret on any change.
-    let last = `${el.value.length}:${el.selectionStart}`;
-    watch = window.setInterval(() => {
-      const now = `${el.value.length}:${el.selectionStart}`;
-      if (now !== last) { last = now; schedule(); }
-    }, 80);
+    el.addEventListener("keydown", onEnter);
     el.addEventListener("keydown", onActivity);
     el.addEventListener("scroll", onScroll);
     el.addEventListener("compositionstart", onCompStart);

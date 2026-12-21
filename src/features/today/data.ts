@@ -1,33 +1,13 @@
 /** Today screen data hooks: calendar events over a range, 7-day focus history, the next alarm, a ticking clock. */
 import { useEffect, useState } from "react";
-import { addDays } from "date-fns";
+import { addDays, parseISO } from "date-fns";
 import { db } from "../../lib/db";
 import { startOfDayMs, toDateKey } from "../../lib/dates";
 import { listEvents, onEventsChanged, type CalEvent } from "../calendar/events";
 import { ALARMS_CHANGED, nextAlarm, type Alarm } from "../alarms/api";
 import { FOCUS_MINUTES_SQL } from "../focus/FocusContext";
 
-/** Re-render every `ms`, aligned to the wall clock so a minute display flips on the minute. */
-export function useNow(ms: number): Date {
-  const [t, setT] = useState(() => new Date());
-  useEffect(() => {
-    let iv = 0;
-    const first = window.setTimeout(() => {
-      setT(new Date());
-      iv = window.setInterval(() => setT(new Date()), ms);
-    }, ms - (Date.now() % ms));
-    // Timers are throttled or frozen while the window is hidden/minimized; catch up the moment it is shown again.
-    const resync = () => { if (document.visibilityState === "visible") setT(new Date()); };
-    document.addEventListener("visibilitychange", resync);
-    window.addEventListener("focus", resync);
-    return () => {
-      window.clearTimeout(first); window.clearInterval(iv);
-      document.removeEventListener("visibilitychange", resync);
-      window.removeEventListener("focus", resync);
-    };
-  }, [ms]);
-  return t;
-}
+export { useNow } from "../../lib/clock";
 
 /** Live events overlapping [fromMs, toMs). Reloads on any event change and on window focus. null while loading. */
 export function useEventsRange(fromMs: number, toMs: number): CalEvent[] | null {
@@ -54,6 +34,25 @@ export function eventsOnDay(events: CalEvent[], day: Date): CalEvent[] {
   const start = startOfDayMs(day);
   const end = startOfDayMs(addDays(day, 1));
   return events.filter((e) => e.start_at < end && (e.end_at > start || e.start_at >= start));
+}
+
+/** Focus minutes on one local day (any day, not only the last week). */
+export function useFocusMinutes(dayKey: string | null): number | null {
+  const [minutes, setMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    if (!dayKey) { setMinutes(null); return; }
+    let cancelled = false;
+    const from = startOfDayMs(parseISO(dayKey));
+    const to = startOfDayMs(addDays(parseISO(dayKey), 1));
+    (async () => {
+      const rows = await (await db()).select<{ minutes: number | null }[]>(
+        `SELECT ${FOCUS_MINUTES_SQL} AS minutes FROM focus_sessions
+         WHERE kind = 'focus' AND deleted_at IS NULL AND started_at >= $1 AND started_at < $2`, [from, to]);
+      if (!cancelled) setMinutes(Math.round(rows.reduce((n, r) => n + Number(r.minutes ?? 0), 0)));
+    })().catch(console.error);
+    return () => { cancelled = true; };
+  }, [dayKey]);
+  return minutes;
 }
 
 export interface DayFocus { key: string; date: Date; minutes: number }

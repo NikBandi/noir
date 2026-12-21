@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { fade, spring, useReduceMotion } from "../../lib/motion";
-import { ChevronDown, Crosshair, Trash2, X } from "lucide-react";
+import { Crosshair, Trash2, X } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { HoldButton } from "../../components/reactbits";
 import { todayKey } from "../../lib/dates";
@@ -19,6 +19,7 @@ import { shiftKey } from "./due";
 import { PriorityBars } from "./detailBits";
 import { DetailReminder } from "./detailReminder";
 import { DetailRepeat } from "./detailRepeat";
+import { MenuSelect } from "./MenuSelect";
 import { DetailTags } from "./detailTags";
 import { DetailSubtasks } from "./detailSubtasks";
 import { DetailActivity } from "./detailActivity";
@@ -236,47 +237,11 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
 
 /** Dropdown of subjects with their color dot, plus "None". */
 function SubjectPicker({ task, data }: { task: Todo; data: TaskData }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const current = task.subject_id ? data.subjectById[task.subject_id] : null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setOpen(false); } };
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey, true);
-    return () => { window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey, true); };
-  }, [open]);
-
-  const pick = (id: string | null) => {
-    setOpen(false);
-    if (id !== task.subject_id) void updateTodo(task.id, { subject_id: id });
-  };
-
   return (
-    <div className={s.menuWrap} ref={ref}>
-      <button type="button" className={s.select} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {current ? <><ColorDot color={current.color} /> {current.name}</> : <span className={s.muted}>None</span>}
-        <ChevronDown size={14} className={s.chev} />
-      </button>
-      {open && (
-        <ul className={s.menu} role="listbox" aria-label="Subject">
-          <li role="option" aria-selected={!current}>
-            <button type="button" className={cx(s.menuItem, !current && s.menuItemOn)} onClick={() => pick(null)}>
-              <span className={s.dotSpace} /> None
-            </button>
-          </li>
-          {data.subjects.map((sub) => (
-            <li key={sub.id} role="option" aria-selected={current?.id === sub.id}>
-              <button type="button" className={cx(s.menuItem, current?.id === sub.id && s.menuItemOn)} onClick={() => pick(sub.id)}>
-                <ColorDot color={sub.color} /> {sub.name}
-              </button>
-            </li>
-          ))}
-          {!data.subjects.length && <li className={s.menuEmpty}>No subjects</li>}
-        </ul>
-      )}
-    </div>
+    <MenuSelect label="Subject" value={task.subject_id && data.subjectById[task.subject_id] ? task.subject_id : null} onPick={(id) => void updateTodo(task.id, { subject_id: id })}
+      options={[
+        { value: null, label: <><span className={s.dotSpace} /> <span className={s.muted}>None</span></> },
+        ...data.subjects.map((sub) => ({ value: sub.id, label: <><ColorDot color={sub.color} /> {sub.name}</> })),
+      ]} />
   );
 }

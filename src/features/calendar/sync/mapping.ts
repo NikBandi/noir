@@ -397,10 +397,6 @@ export function remoteCreateId(noirId: string, prevRemoteId?: string | null): st
   return `${base}r${m ? Number(m[1]) + 1 : 1}`;
 }
 
-export function changeToFields(c: RemoteChange): EventFields | null {
-  return c.deleted ? null : c.fields;
-}
-
 // ---- colors -------------------------------------------------------------------------------------------------
 
 function hexToHsl(hex: string): [number, number, number] | null {

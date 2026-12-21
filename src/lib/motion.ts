@@ -3,7 +3,7 @@
  * Springs use bounce 0 by default (interruptible, no overshoot); momentum keeps a hint of bounce for gestures.
  */
 import { useReducedMotion, type Transition } from "motion/react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 export const spring = {
   /** General layout / panel motion. */
@@ -41,4 +41,19 @@ export function useReduceMotion(): boolean {
   const os = useReducedMotion();
   const { level } = useMotionLevel();
   return level !== "full" || !!os;
+}
+
+/** How long a screen takes to enter and load (ScreenLayer's fade plus the first data). See CLAUDE.md: layout
+ *  animations start only after a view has settled. */
+export const SCREEN_SETTLE_MS = 450;
+
+/** False until SCREEN_SETTLE_MS after `ready` turns true (default: after mount); then true for good. */
+export function useScreenSettled(ready = true): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!ready || settled) return;
+    const t = window.setTimeout(() => setSettled(true), SCREEN_SETTLE_MS);
+    return () => window.clearTimeout(t);
+  }, [ready, settled]);
+  return settled;
 }

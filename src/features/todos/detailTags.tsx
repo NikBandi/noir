@@ -84,7 +84,7 @@ export function DetailTags({ task, data }: { task: Todo; data: TaskData }) {
           role="combobox" aria-expanded={focused && options > 0} aria-autocomplete="list"
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setFocused(true)}
-          onBlur={() => window.setTimeout(() => setFocused(false), 120)}
+          onBlur={() => setFocused(false)} // options preventDefault on mousedown, so a click never blurs first
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter") { e.preventDefault(); commit(); }

@@ -6,12 +6,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { fade, spring, useReduceMotion } from "../../lib/motion";
-import { isSameDay, startOfMonth } from "date-fns";
+import { addDays, isSameDay, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { Button, IconButton } from "../../components/ui";
 import { RubberSegment } from "../../components/reactbits";
 import { getSetting, setSetting } from "../../lib/settings";
 import { toDateKey } from "../../lib/dates";
+import { useNow } from "../../lib/clock";
+import { isPlanned, plannedTodos, useRepeats } from "../todos/planned";
 import { listTodos, onTodosChanged, setTodoDone, updateTodo, type Todo } from "../todos/repo";
 import { listSubjects, type Subject } from "../todos/subjects";
 import {
@@ -145,7 +147,14 @@ export function CalendarPage() {
   const shownSubject = useCallback((id: string | null) => !hidden.has(id && subjectById[id] ? id : NO_SUBJECT), [hidden, subjectById]);
 
   const visibleEvents = useMemo(() => events.filter((ev) => shownSubject(ev.subject_id)), [events, shownSubject]);
-  const dueTasks = useMemo(() => todos.filter((t) => t.due_date && shownSubject(t.subject_id)), [todos, shownSubject]);
+  // Repeating tasks also show on the future days they will land on (planned, read-only) across the loaded range.
+  const repeats = useRepeats();
+  const todayKey = toDateKey(useNow(60_000));
+  const dueTasks = useMemo(() => {
+    const keys: string[] = [];
+    for (let d = new Date(loadFrom); d.getTime() < loadTo; d = addDays(d, 1)) keys.push(toDateKey(d));
+    return [...todos, ...plannedTodos(repeats, todos, keys, todayKey)].filter((t) => t.due_date && shownSubject(t.subject_id));
+  }, [todos, repeats, loadFrom, loadTo, todayKey, shownSubject]);
   const unscheduled = useMemo(
     () => todos.filter((t) => !t.parent_id && !t.done && !t.due_date && shownSubject(t.subject_id))
       .sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order),
@@ -254,6 +263,7 @@ export function CalendarPage() {
   };
 
   const toggleTask = useCallback((t: Todo) => {
+    if (isPlanned(t)) return;
     setTodos((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !t.done } : x)));
     void setTodoDone(t.id, !t.done);
   }, []);

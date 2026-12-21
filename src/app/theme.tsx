@@ -55,12 +55,13 @@ function writeVars(th: Theme) {
   });
 }
 
+let switchTimer = 0;
 function applyToDocument(th: Theme, animate: boolean) {
   const root = document.documentElement;
   if (animate && !reducedMotion()) {
     root.setAttribute("data-theme-switching", "");
-    window.clearTimeout((applyToDocument as { t?: number }).t);
-    (applyToDocument as { t?: number }).t = window.setTimeout(() => root.removeAttribute("data-theme-switching"), 260);
+    window.clearTimeout(switchTimer);
+    switchTimer = window.setTimeout(() => root.removeAttribute("data-theme-switching"), 260);
   }
   writeVars(th);
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(th)); } catch { /* storage full/disabled: next launch just flashes */ }

@@ -8,7 +8,7 @@ import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { launchedMinimized } from "./lib/native";
-import { playIntro } from "./app/intro";
+import { playIntro, skipIntro } from "./app/intro";
 
 applyCachedTheme();
 installInputCaret();
@@ -57,5 +57,5 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   }).catch(() => { void playIntro(); });
 }));
 
-// Failsafe: the intro must never be able to cover the app. Any input dismisses it.
-for (const ev of ["pointerdown", "keydown"] as const) window.addEventListener(ev, () => { void playIntro(); }, { once: true, capture: true });
+// Any key or click during the intro skips straight to the app, so it can never stand in the way.
+for (const ev of ["pointerdown", "keydown"] as const) window.addEventListener(ev, skipIntro, { once: true, capture: true });

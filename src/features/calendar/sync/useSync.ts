@@ -1,5 +1,6 @@
 /** React bindings for the sync engine and the accounts / calendars tables. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useNow } from "../../../lib/clock";
 import { getSetting } from "../../../lib/settings";
 import { DEFAULT_CALENDAR_KEY, NOIR_CALENDAR, getSyncStatus, onSyncStatus, type SyncStatus } from "./engine";
 import { listAccounts, listCalendars, onCalendarsChanged, type AccountRow, type CalendarRow } from "./store";
@@ -49,14 +50,9 @@ export function useCalendarAccounts(): CalendarAccounts {
   }, [accounts, calendars, def, loaded]);
 }
 
-/** Re-render every `ms` (for "Synced 2m ago"). */
+/** Re-render every `ms` (for "Synced 2m ago"), on the shared clock. */
 export function useTicker(ms = 30_000): number {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setN((x) => x + 1), ms);
-    return () => window.clearInterval(id);
-  }, [ms]);
-  return n;
+  return useNow(ms).getTime();
 }
 
 export function fmtAgo(ms: number | null | undefined, now = Date.now()): string {

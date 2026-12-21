@@ -1,5 +1,6 @@
 /** Day / Week time grid: all-day row, 00–24 grid with 15-minute snapping, drag to create / move / resize. */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useNow } from "../../lib/clock";
 import { addDays, format, isSameDay } from "date-fns";
 import { CopyPlus, Link2, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, separator, toast, type MenuItem } from "../../app/contextMenu";
@@ -63,17 +64,12 @@ export function TimeGrid(props: CalViewProps) {
   const [drag, setDragState] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const setDrag = (d: Drag | null) => { dragRef.current = d; setDragState(d); };
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useNow(30_000).getTime();
   const today = new Date(nowMs);
 
   // First paint: scroll to ~7am.
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 7 * HOUR_H - 12;
-  }, []);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => window.clearInterval(id);
   }, []);
 
   // Bring a new draft (e.g. from the N shortcut) into view.

@@ -78,10 +78,6 @@ export async function queued(): Promise<QueueItem[]> {
   return [...(await load()).values()];
 }
 
-export async function pendingIds(): Promise<Set<string>> {
-  return new Set((await load()).keys());
-}
-
 /** Remove the entry; with `version`, only if nothing was enqueued for it since. */
 export async function dequeue(eventId: string, version?: number): Promise<void> {
   const m = await load();

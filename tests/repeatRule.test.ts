@@ -1,7 +1,7 @@
 // Unit tests for repeating-task dates (pure functions). Run: node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeRule, occursOn, type RepeatRule } from "../src/features/todos/repeatRule.ts";
+import { describeRule, occursOn, plannedOn, type RepeatRule } from "../src/features/todos/repeatRule.ts";
 
 const rule = (freq: RepeatRule["freq"], anchor: string, days: number[] = []): RepeatRule => ({ freq, anchor, days });
 
@@ -45,4 +45,17 @@ test("descriptions", () => {
   assert.equal(describeRule(rule("yearly", "2026-07-04")), "Every 4 Jul");
   assert.equal(describeRule(rule("days", "2026-12-21", [1, 2, 3, 4, 5])), "Weekdays");
   assert.equal(describeRule(rule("days", "2026-12-21", [1, 3])), "Mon, Wed");
+});
+
+test("planned: only future days, skipping days that already have a copy", () => {
+  const r = { id: "r1", ...rule("daily", "2026-12-20") };
+  const days = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"];
+  const got = plannedOn([r], [{ repeat_id: "r1", due_date: "2026-12-22" }], days, "2026-12-21").map((p) => p.date);
+  assert.deepEqual(got, ["2026-12-23"]);
+});
+
+test("planned: respects the rule and the anchor", () => {
+  const r = { id: "r2", ...rule("weekly", "2026-12-29") }; // Tuesdays from the 29th
+  const days = ["2026-12-22", "2026-12-29", "2027-01-05", "2027-01-06"];
+  assert.deepEqual(plannedOn([r], [], days, "2026-12-21").map((p) => p.date), ["2026-12-29", "2027-01-05"]);
 });

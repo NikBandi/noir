@@ -66,9 +66,3 @@ export async function updateTag(id: string, patch: Partial<Pick<Tag, "name" | "c
   emitTodosChanged();
 }
 
-export async function deleteTag(id: string): Promise<void> {
-  const d = await db();
-  await d.execute("UPDATE tags SET deleted_at = $1, updated_at = $1 WHERE id = $2", [now(), id]);
-  await d.execute("DELETE FROM todo_tags WHERE tag_id = $1", [id]);
-  emitTodosChanged();
-}

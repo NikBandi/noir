@@ -88,16 +88,6 @@ export async function listTodosDueOn(dateKey: string): Promise<Todo[]> {
   return rows.map((r) => toTodo(r, tags));
 }
 
-/** Open todos (any level) due before `todayKey`, oldest first. */
-export async function listOverdue(todayKey: string): Promise<Todo[]> {
-  const d = await db();
-  const rows = await d.select<TodoDbRow[]>(
-    `SELECT ${COLS} FROM todos WHERE deleted_at IS NULL AND done = 0 AND due_date IS NOT NULL AND due_date < $1
-     ORDER BY due_date, priority, sort_order, created_at`, [todayKey]);
-  const tags = await tagMap();
-  return rows.map((r) => toTodo(r, tags));
-}
-
 export async function getTodo(id: string): Promise<Todo | null> {
   const d = await db();
   const rows = await d.select<TodoDbRow[]>(`SELECT ${COLS} FROM todos WHERE id = $1 AND deleted_at IS NULL`, [id]);
@@ -116,15 +106,6 @@ export async function focusCounts(): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
   for (const r of rows) out[r.todo_id] = Number(r.n);
   return out;
-}
-
-/** Completed focus sessions for one todo. */
-export async function focusCountFor(todoId: string): Promise<number> {
-  const d = await db();
-  const rows = await d.select<{ n: number }[]>(
-    `SELECT COUNT(*) AS n FROM focus_sessions
-     WHERE todo_id = $1 AND completed = 1 AND kind = 'focus' AND deleted_at IS NULL`, [todoId]);
-  return Number(rows[0]?.n ?? 0);
 }
 
 // ---- mutations -------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNow } from "../../lib/clock";
 import { useShortcut } from "../../app/shortcuts";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "../../lib/motion";
@@ -23,7 +24,7 @@ export function AlarmsPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
-  const [, setTick] = useState(0);
+  useNow(30_000); // keeps "Next: … · in 8h" and the row order fresh
   const [autostart, setAutostart] = useAutostart();
 
   const load = useCallback(async () => {
@@ -44,12 +45,9 @@ export function AlarmsPage() {
     void load();
     window.addEventListener(ALARMS_CHANGED, load);
     window.addEventListener(SOUNDS_CHANGED, load);
-    // Keep "next alarm" fresh.
-    const iv = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => {
       window.removeEventListener(ALARMS_CHANGED, load);
       window.removeEventListener(SOUNDS_CHANGED, load);
-      window.clearInterval(iv);
       window.clearTimeout(toastTimer.current);
     };
   }, [load]);

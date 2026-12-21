@@ -8,7 +8,6 @@
  * by recency. Drag notes / folders onto a folder row, onto the back button (move up a level), or onto a
  * level's empty space.
  */
-import { emptyLine } from "../../lib/voice";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -256,7 +255,7 @@ export function NotebookPane({
           </button>
         </LevelHeader>
         <div className={s.paneRows}>
-          {notes.length === 0 && <div className={s.rowsEmpty}>{f.kind === "all" ? emptyLine("notes") : `No ${filterLabel(f)} notes`}</div>}
+          {notes.length === 0 && <div className={s.rowsEmpty}>{f.kind === "all" ? "No notes" : `No ${filterLabel(f)} notes`}</div>}
           {notes.map((n) => <NoteRow key={n.id} note={n} ctx={ctx} />)}
         </div>
       </>

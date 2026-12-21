@@ -164,11 +164,6 @@ export function useFolderDnd(folder: Folder) {
   return { ref, listeners: drag.listeners, isDragging: drag.isDragging };
 }
 
-/** A drop target meaning "no folder / top level". Several can exist (ids must start with "root"). */
-export function useRootDrop(id = "root", disabled = false) {
-  return useDroppable({ id, disabled, data: { type: "root" } satisfies DropData });
-}
-
 /** "Into this folder" over a whole area (a level's empty space, the back button). The id must start with "root". */
 export function useWholeDrop(id: string, folderId: string | null, disabled = false) {
   return useDroppable({

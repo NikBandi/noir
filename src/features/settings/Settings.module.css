@@ -54,7 +54,6 @@
 
 .placeholder { display: flex; gap: var(--space-3); align-items: flex-start; margin-top: var(--space-3); padding: var(--space-4);
   border: 1px dashed var(--line); border-radius: var(--radius); }
-.placeholderIcon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); }
 
 .switch { position: relative; width: 40px; height: 24px; padding: 0; border: 1.5px solid var(--fg); border-radius: 999px; background: transparent;
   transition: background var(--dur) var(--ease-out); }

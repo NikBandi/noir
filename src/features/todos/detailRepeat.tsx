@@ -6,6 +6,7 @@ import { todayKey } from "../../lib/dates";
 import type { Todo } from "./repo";
 import { getRepeat, setTaskRepeat } from "./repeats";
 import { REPEAT_OPTIONS, WEEKDAYS, describeRule, type RepeatFreq, type RepeatRule } from "./repeatRule";
+import { MenuSelect } from "./MenuSelect";
 import s from "./DetailPanel.module.css";
 
 export function DetailRepeat({ task }: { task: Todo }) {
@@ -39,14 +40,7 @@ export function DetailRepeat({ task }: { task: Todo }) {
 
   return (
     <div className={s.repeat}>
-      <div className={s.prioGroup} role="radiogroup" aria-label="Repeat">
-        {REPEAT_OPTIONS.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={current === o.value}
-            className={cx(s.prio, current === o.value && s.prioOn)} onClick={() => { if (current !== o.value) pick(o.value); }}>
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <MenuSelect label="Repeat" value={current} options={REPEAT_OPTIONS} onPick={pick} />
       {rule?.freq === "days" && (
         <div className={s.repeatDays} role="group" aria-label="Repeat on">
           {WEEKDAYS.map((w) => (

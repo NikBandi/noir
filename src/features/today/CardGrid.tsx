@@ -31,14 +31,13 @@ import {
   useSensor, useSensors, type DragStartEvent, type DropAnimation, type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
 import { GripVertical } from "lucide-react";
-import { dur, ease, spring, useReduceMotion } from "../../lib/motion";
+import { dur, ease, spring, useReduceMotion, useScreenSettled } from "../../lib/motion";
 import { cx } from "../../components/ui";
 import { CARDS, useCardOpen, useHiddenCards, useTodayPrefsReady } from "./collapse";
 import { baseColumns, equalWidths, liveView, moveCard, saveLayout, stackInto, toSaved, useLayout } from "./layout";
 import s from "./Today.module.css";
 
 const GAP = 14;
-const SETTLE_MS = 450;
 const ZONE_H = 96;
 const label = (id: string) => CARDS.find((c) => c.id === id)?.label ?? id;
 const noCollisions = () => [];
@@ -123,12 +122,7 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
   visibleRef.current = visible;
 
   // Layout animation waits until the page has entered and settled.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    if (!ready) return;
-    const t = window.setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => window.clearTimeout(t);
-  }, [ready]);
+  const settled = useScreenSettled(ready);
   const layoutOn = settled && !reduce;
   const fadeIn = useRef(!ready).current;
 

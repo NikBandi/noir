@@ -1,5 +1,6 @@
 /** Under the title: subject, pin, linked task, edited time, delete. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useNow } from "../../lib/clock";
 import { Check, ChevronDown, Link2, MoreHorizontal, Pin, Search, Trash2, X } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import type { Subject } from "../todos/subjects";
@@ -23,14 +24,13 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
   const [taskOpen, setTaskOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [todos, setTodos] = useState<Todo[]>([]);
-  const [, setTick] = useState(0);
+  useNow(30_000); // "Edited 5 min ago"
 
   useEffect(() => {
     const load = () => listTodos().then(setTodos).catch(console.error);
     load();
     const off = onTodosChanged(load);
-    const iv = window.setInterval(() => setTick((t) => t + 1), 30_000);
-    return () => { off(); window.clearInterval(iv); };
+    return off;
   }, []);
 
   const subject = subjects.find((x) => x.id === subjectId) ?? null;

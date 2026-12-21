@@ -50,4 +50,3 @@ export const onAlarmsMissed = (cb: (m: MissedAlarm[]) => void): Promise<Unlisten
 export const launchedMinimized = () => invoke<boolean>("launched_minimized");
 /** Tells Rust the quit answer will take a while (a confirm dialog is open). */
 export const quitDefer = () => invoke<void>("quit_defer");
-export const quitReply = (allow: boolean) => invoke<void>("quit_reply", { allow });

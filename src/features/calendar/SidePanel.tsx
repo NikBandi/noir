@@ -1,5 +1,6 @@
 /** Left panel: mini month navigator, subject filters, connected calendars, unscheduled tasks (drag onto the grid). */
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useNow } from "../../lib/clock";
 import { motion } from "motion/react";
 import { addMonths, format, isSameDay, isSameMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical } from "lucide-react";
@@ -34,7 +35,7 @@ export interface SidePanelProps {
 }
 
 export function SidePanel(p: SidePanelProps) {
-  const today = new Date();
+  const today = useNow(60_000);
   const { days } = monthGrid(p.miniMonth);
   const activeFrom = p.activeDays[0]?.getTime() ?? 0;
   const activeTo = p.activeDays[p.activeDays.length - 1]?.getTime() ?? -1;

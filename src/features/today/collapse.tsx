@@ -157,8 +157,8 @@ function toggleHidden(id: string) {
 
 const COUNTS: { v: ColumnCount; label: string }[] = [{ v: "auto", label: "Auto" }, { v: 1, label: "1" }, { v: 2, label: "2" }, { v: 3, label: "3" }];
 
-/** One quiet "⋯" above the grid: column count, expand / collapse all, which cards show, reset layout. */
-export function TodayToolbar() {
+/** Layout menu row. `lead` sits on the left of the same row (the picked day's summary), so it never moves the cards. */
+export function TodayToolbar({ lead }: { lead?: ReactNode }) {
   const { layout } = useLayout();
   const count = layout?.count ?? "auto";
   const hiddenNow = useHiddenCards();
@@ -179,6 +179,7 @@ export function TodayToolbar() {
   const shift = reduce ? 0 : -4;
   return (
     <div className={s.toolbar}>
+      {lead}
       <div className={s.menuWrap} ref={ref}>
         <button type="button" className={cx(s.toolBtn, s.moreBtn)} aria-label="Layout" title="Layout" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
           <MoreHorizontal size={15} />

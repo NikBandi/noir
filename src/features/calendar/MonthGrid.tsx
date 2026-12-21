@@ -1,5 +1,6 @@
 /** Month view: 6-week grid that fills the available height, with pills and "+N more". */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useNow } from "../../lib/clock";
 import { addDays, format, isSameDay, isSameMonth } from "date-fns";
 import { cx } from "../../components/ui";
 import { chipStyle } from "../../lib/palette";
@@ -17,7 +18,7 @@ export function MonthGrid(props: CalViewProps & { month: Date }) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [rowH, setRowH] = useState(110);
   const clickTimer = useRef<number | undefined>(undefined);
-  const today = new Date();
+  const today = useNow(60_000);
 
   useLayoutEffect(() => {
     const el = gridRef.current;

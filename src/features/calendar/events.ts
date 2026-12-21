@@ -16,7 +16,6 @@
  *   `upsertRemoteEvent` are the entry points a sync engine needs (see ./sync/engine.ts).
  * - Events in a calendar the user hid (`calendars.visible = 0`) are left out of `listEvents`.
  */
-import { addDays, parseISO } from "date-fns";
 import { bool, db, newId, now } from "../../lib/db";
 
 export type EventSource = "noir" | "google" | "outlook";
@@ -127,22 +126,9 @@ export async function listEvents(fromMs: number, toMs: number): Promise<CalEvent
   return rows.map(toEvent);
 }
 
-/** Events on a local day ('YYYY-MM-DD'), all-day first. For the Today screen. */
-export async function listEventsForDay(dateKey: string): Promise<CalEvent[]> {
-  const start = parseISO(dateKey);
-  return listEvents(start.getTime(), addDays(start, 1).getTime());
-}
-
 export async function getEvent(id: string): Promise<CalEvent | null> {
   const rows = await (await db()).select<EventRow[]>(`SELECT ${COLS} FROM events WHERE id = $1`, [id]);
   return rows[0] ? toEvent(rows[0]) : null;
-}
-
-/** Live events linked to a todo (time blocks). */
-export async function listEventsForTodo(todoId: string): Promise<CalEvent[]> {
-  const rows = await (await db()).select<EventRow[]>(
-    `SELECT ${COLS} FROM events WHERE deleted_at IS NULL AND todo_id = $1 ORDER BY start_at`, [todoId]);
-  return rows.map(toEvent);
 }
 
 /** Sync: every row (soft-deleted included) touched after `sinceMs`, optionally for one source. */

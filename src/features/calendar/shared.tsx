@@ -2,7 +2,9 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Checkbox, ColorDot, cx } from "../../components/ui";
 import { chipStyle } from "../../lib/palette";
+import { Repeat } from "lucide-react";
 import type { Todo } from "../todos/repo";
+import { isPlanned } from "../todos/planned";
 import type { Subject } from "../todos/subjects";
 import type { CalEvent } from "./events";
 import type { CalendarRow } from "./sync/store";
@@ -70,12 +72,16 @@ export function AllDayEventChip({ ev, color, selected, onClick, onDoubleClick, c
 }
 
 export function TaskChip({ todo, color, onToggle, compact }: { todo: Todo; color?: string; onToggle: () => void; compact?: boolean }) {
+  const planned = isPlanned(todo);
   return (
-    <div className={cx(s.taskChip, todo.done && s.taskDone, compact && s.compact)} title={`Task: ${todo.title}`}
+    <div className={cx(s.taskChip, todo.done && s.taskDone, planned && s.taskPlanned, compact && s.compact)}
+      title={planned ? `${todo.title} · repeats, can be ticked on the day` : `Task: ${todo.title}`}
       onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <Checkbox checked={todo.done} onChange={onToggle} label={todo.done ? `Reopen ${todo.title}` : `Complete ${todo.title}`} className={s.taskCheck} />
+      <Checkbox checked={todo.done} onChange={onToggle} disabled={planned}
+        label={todo.done ? `Reopen ${todo.title}` : `Complete ${todo.title}`} className={s.taskCheck} />
       {color && <ColorDot color={color} />}
       <span className={s.ellipsis}>{todo.title}</span>
+      {todo.repeat_id && <Repeat size={11} className={s.taskRepeat} aria-label="Repeats" />}
     </div>
   );
 }

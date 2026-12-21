@@ -42,9 +42,9 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   <textarea ref={ref} className={cx(s.input, className)} {...rest} />
 ));
 
-export function Checkbox({ checked, onChange, label, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
+export function Checkbox({ checked, onChange, label, className, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; className?: string; disabled?: boolean }) {
   return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} className={cx(s.checkbox, className)}
+    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} className={cx(s.checkbox, className)} disabled={disabled}
       onClick={(e) => { e.stopPropagation(); onChange(!checked); }}>
       {checked && <Check strokeWidth={3} />}
     </button>

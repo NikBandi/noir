@@ -52,8 +52,6 @@ export const LINES = {
     0: ["Sunday."],
   } as Partial<Record<number, readonly string[]>>,
   newWeek: ["New week."],
-  empty: ["Nothing on the list.", "Clean slate.", "Quiet in here."],
-  focusDone: ["That's a good one.", "Nice one."],
 } as const;
 
 /** Today's greeting. */
@@ -68,20 +66,5 @@ export function greeting(now: Date): string {
   return h < 12 ? LINES.morning[0] : h < 17 ? LINES.afternoon[0] : LINES.evening[0];
 }
 
-/** An empty list. `where` varies the pick between screens on the same day. */
-export const emptyLine = (where: string, now = new Date()) => pick(LINES.empty, dayKey(now) + where);
-
-/** A focus session ran to its end. `n` (e.g. sessions today) varies it between sessions. */
-export const focusDoneLine = (n = 0, now = new Date()) => pick(LINES.focusDone, dayKey(now) + n);
 
 
-/** Sidebar moon phase (0 new … 1 full) that follows the clock: half at dawn, thin around noon, filling through the
- *  evening, then a crescent from 11pm to 5am so the late hours read as late. */
-export function moonPhaseNow(now: Date): number {
-  if (isLateNight(now)) return 0.22; // crescent
-  const h = now.getHours() + now.getMinutes() / 60;
-  // 5am → 0.5 (half), waning to 0.1 at noon, waxing back to 0.5 by 6pm and 0.8 by 11pm.
-  if (h < 12) return 0.5 - ((h - 5) / 7) * 0.4;
-  if (h < 18) return 0.1 + ((h - 12) / 6) * 0.4;
-  return 0.5 + ((h - 18) / 5) * 0.3;
-}

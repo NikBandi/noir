@@ -181,6 +181,10 @@
 .taskCheck { width: 14px; height: 14px; border-radius: 6px; border-width: 1.5px; }
 .taskCheck svg { width: 10px; height: 10px; }
 .taskDone { color: var(--muted); }
+/* A repeat's future day: shown so the week can be planned, ticked only on the day. */
+.taskPlanned { opacity: 0.55; }
+.taskPlanned .taskCheck { border-style: dashed; cursor: default; }
+.taskRepeat { flex: none; color: var(--muted); }
 .taskDone .ellipsis { text-decoration: line-through; }
 
 .dropTarget { outline: 2px dashed var(--fg); outline-offset: -3px; }

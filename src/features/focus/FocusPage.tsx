@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, useReducer } from "react";
-import { emptyLine, focusDoneLine } from "../../lib/voice";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
 import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square } from "lucide-react";
@@ -67,16 +66,17 @@ export function FocusPage() {
 /** Header row: today's stats · blocker mode · auto full screen toggle · full screen. */
 function FocusHeaderActions() {
   const f = useFocus();
-  const hint = f.blockerMode === "strict" ? "Strict: ending early takes a 3-second hold" : f.blockerMode === "soft" ? "Soft: can be turned off any time" : "No blocking";
+  // One line under the selector describes the selected mode. (A single tooltip on the whole group described the
+  // selected mode too, so hovering another option showed the wrong text.)
+  const hint = f.blockerMode === "strict" ? "Ending early takes a 3-second hold" : f.blockerMode === "soft" ? "You can turn blocking off at any time" : null;
   return (
     <div className={s.headerActions}>
-      <div className={s.headerBlocker} title={hint}>
+      <div className={s.headerBlocker}>
         <span className={s.blockerLabel}>Blocker {f.locked && <Lock size={11} aria-label="locked" />}</span>
         <div inert={f.locked} className={cx(s.segWrap, f.locked && s.disabled)}>
           <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
         </div>
-        {/* Said at the point of choice, not only once a session is running. */}
-        {f.blockerMode === "strict" && !f.locked && <span className={s.blockerHint}>Ending early takes a 3-second hold</span>}
+        {hint && !f.locked && <span key={f.blockerMode} className={s.modeHint}>{hint}</span>}
       </div>
       <Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>
     </div>
@@ -121,7 +121,7 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
             <motion.div key={justDone} className={cx(s.phaseCaption, s.captionDone)}
               initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.24, ease: "easeOut" }}>
-              {justDone === "focus" ? focusDoneLine(f.cycle) : "Break's over"}
+              {justDone === "focus" ? "Focus complete" : "Break's over"}
             </motion.div>
           )}
         </AnimatePresence>
@@ -332,7 +332,7 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
       <Input autoFocus placeholder="Search todos" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className={s.pickList} role="listbox" aria-label="Todos">
         {todos === null ? null : shown.length === 0 ? (
-          <EmptyState title={todos.length ? "No matches" : emptyLine("focus-pick")} />
+          <EmptyState title={todos.length ? "No matches" : "No open tasks"} />
         ) : shown.map((t) => (
           <button key={t.id} type="button" role="option" aria-selected={t.id === f.todoId}
             className={cx(s.pickItem, t.id === f.todoId && s.pickItemOn)} onClick={() => choose(t.id)}>
@@ -387,8 +387,8 @@ function FullScreen({ open, leaving, onClose }: { open: boolean; leaving: boolea
     const w = getCurrentWindow();
     let done = false;
     const finish = () => { if (!done) { done = true; setReady(true); } };
-    void w.setFullscreen(true).then(() => window.setTimeout(finish, 120)).catch(finish);
-    window.setTimeout(finish, 400); // never leave the view empty
+    const resized = afterResize(); // listen before resizing: the event can land before setFullscreen resolves
+    void w.setFullscreen(true).then(() => resized).then(finish, finish);
   };
   const o = origin ?? zoomOrigin();
   // Plain px on every side so motion can interpolate the two inset() strings value-by-value.
@@ -421,6 +421,20 @@ function FullScreen({ open, leaving, onClose }: { open: boolean; leaving: boolea
       )}
     </AnimatePresence>
   );
+}
+
+/**
+ * Resolves once the window's resize has been painted: on the next resize event plus a frame, or after `max` ms if
+ * none comes (the size may already match). setFullscreen resolves before Windows finishes resizing the webview.
+ */
+function afterResize(max = 400): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; window.removeEventListener("resize", onResize); resolve(); };
+    const onResize = () => requestAnimationFrame(() => requestAnimationFrame(finish));
+    window.addEventListener("resize", onResize, { once: true });
+    window.setTimeout(finish, max);
+  });
 }
 
 /** Live "blocking active" line under the blocker mode while a session is blocking. */
@@ -468,8 +482,9 @@ export function LockInHost() {
     if (leavingRef.current || !isLockInViewOpen()) return;
     leavingRef.current = true;
     setLeaving(true);
+    const resized = afterResize();
     try { await getCurrentWindow().setFullscreen(false); } catch { /* not full screen yet */ }
-    await new Promise((r) => window.setTimeout(r, 90)); // let the resized page paint once
+    await resized;
     setLockInView(false);
     setLeaving(false);
     leavingRef.current = false;

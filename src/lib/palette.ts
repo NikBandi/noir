@@ -52,18 +52,3 @@ export function contrastRatio(a: string, b: string): number {
 /** Black or white, whichever reads better on `bg`. */
 export const readableOn = (bg: string) => (contrastRatio(bg, "#000000") >= contrastRatio(bg, "#ffffff") ? "#000000" : "#ffffff");
 
-/**
- * Tag color tuned for the active theme background: on dark themes lift it toward white,
- * on light ones push toward black, until it reaches ~3:1 against the page so markers stay visible.
- */
-export function chipColorOn(c: string | null | undefined, bg: string): string {
-  const base = colorHex(c);
-  const target = isDarkHex(bg) ? [255, 255, 255] : [0, 0, 0];
-  const [r, g, b] = hexToRgb(base);
-  for (let t = 0; t <= 0.6; t += 0.1) {
-    const mix = [r, g, b].map((v, i) => Math.round(v + (target[i] - v) * t));
-    const hex = "#" + mix.map((v) => v.toString(16).padStart(2, "0")).join("");
-    if (contrastRatio(hex, bg) >= 3) return hex;
-  }
-  return base;
-}

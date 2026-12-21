@@ -27,9 +27,7 @@ async function appReady(): Promise<void> {
   await Promise.race([document.fonts.ready.then(() => undefined), sleep(800)]);
   await nextFrame();
   await nextFrame();
-  await new Promise<void>((r) => ("requestIdleCallback" in window
-    ? requestIdleCallback(() => r(), { timeout: 600 })
-    : setTimeout(r, 60)));
+  await new Promise<void>((r) => requestIdleCallback(() => r(), { timeout: 600 }));
 }
 
 /** Call right after the window is shown. Safe to call more than once: only the first call plays. */
@@ -50,7 +48,23 @@ export async function playIntro(): Promise<void> {
   if (left > 0) await sleep(left);
 
   if (level === "reduced") el.classList.add("intro-quick");
+  dismiss(el);
+}
+
+/** Fade the intro out and remove it when its own fade ends (the timer is only a failsafe). */
+function dismiss(el: HTMLElement) {
+  if (el.classList.contains("intro-out")) return;
   el.classList.add("intro-out");
-  await sleep(level === "full" ? 760 : 260);
-  el.remove();
+  const remove = () => el.remove();
+  el.addEventListener("transitionend", (e) => { if (e.target === el && e.propertyName === "opacity") remove(); });
+  window.setTimeout(remove, 1200);
+}
+
+/** Skip straight to the app (any key or click during the intro). */
+export function skipIntro() {
+  const el = document.getElementById("intro");
+  if (!el) return;
+  played = true;
+  el.classList.add("intro-quick");
+  dismiss(el);
 }

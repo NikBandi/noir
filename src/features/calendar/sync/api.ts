@@ -52,7 +52,6 @@ export const oauthConnect = (provider: RemoteProvider, clientId: string, clientS
 export const oauthCancel = () => call<void>("oauth_cancel");
 export const oauthDisconnect = (accountId: string, revoke = true) => call<void>("oauth_disconnect", { accountId, revoke });
 export const oauthAdopt = (from: string, to: string) => call<void>("oauth_adopt", { from, to });
-export const oauthHasAccount = (accountId: string) => call<boolean>("oauth_has_account", { accountId });
 export const oauthHasClientSecret = (provider: RemoteProvider) => call<boolean>("oauth_has_client_secret", { provider });
 export const oauthClearClientSecret = (provider: RemoteProvider) => call<void>("oauth_clear_client_secret", { provider });
 export const openSetupLink = (url: string) => call<void>("oauth_open_link", { url });

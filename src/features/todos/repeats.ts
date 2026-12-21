@@ -24,6 +24,12 @@ const toRepeat = (r: RepeatRow): Repeat => {
   return { ...r, priority: Number(r.priority) as Priority, days };
 };
 
+export async function listRepeats(): Promise<Repeat[]> {
+  const rows = await (await db()).select<RepeatRow[]>(
+    "SELECT id, title, notes, priority, subject_id, freq, days, anchor FROM todo_repeats WHERE deleted_at IS NULL");
+  return rows.map(toRepeat);
+}
+
 export async function getRepeat(id: string): Promise<Repeat | null> {
   const rows = await (await db()).select<RepeatRow[]>(
     "SELECT id, title, notes, priority, subject_id, freq, days, anchor FROM todo_repeats WHERE id = $1 AND deleted_at IS NULL", [id]);

@@ -124,16 +124,6 @@ export function getNote(id: string): Promise<Note | null> {
   });
 }
 
-export function listNotesForTodo(todoId: string): Promise<NoteSummary[]> {
-  return serial(async () => (await (await db()).select<NoteRow[]>(
-    `SELECT ${SUMMARY_COLS} FROM notes WHERE todo_id = $1 AND deleted_at IS NULL ORDER BY pinned DESC, updated_at DESC`, [todoId])).map(toNote));
-}
-
-export function listNotesForEvent(eventId: string): Promise<NoteSummary[]> {
-  return serial(async () => (await (await db()).select<NoteRow[]>(
-    `SELECT ${SUMMARY_COLS} FROM notes WHERE event_id = $1 AND deleted_at IS NULL ORDER BY pinned DESC, updated_at DESC`, [eventId])).map(toNote));
-}
-
 // ---- mutations ---------------------------------------------------------------------------------------
 
 export interface NoteInput { subjectId?: string | null; folderId?: string | null; todoId?: string | null; eventId?: string | null; title?: string }

@@ -1,21 +1,17 @@
-/** Makes repeating tasks' copies: once on launch, then whenever the local date changes (checked each minute). */
-import { useEffect } from "react";
-import { todayKey } from "../../lib/dates";
+/** Makes repeating tasks' copies: on launch and whenever the local date changes (read from the shared clock). */
+import { useEffect, useRef } from "react";
+import { useNow } from "../../lib/clock";
+import { toDateKey } from "../../lib/dates";
 import { ensureRepeats } from "./repeats";
 
 export function RepeatHost() {
+  const now = useNow(60_000);
+  const day = toDateKey(now);
+  const doneFor = useRef("");
   useEffect(() => {
-    let day = "";
-    // A failed run clears `day`, so the next tick (within a minute) tries again instead of waiting for midnight.
-    const tick = () => {
-      const now = todayKey();
-      if (now === day) return;
-      day = now;
-      ensureRepeats(now).catch((e) => { console.error(e); day = ""; });
-    };
-    tick();
-    const id = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(id);
-  }, []);
+    if (doneFor.current === day) return;
+    // Marked only on success: after a failure the next minute's tick tries again.
+    ensureRepeats(day).then(() => { doneFor.current = day; }, console.error);
+  }, [day, now]);
   return null;
 }

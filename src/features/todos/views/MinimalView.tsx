@@ -4,9 +4,9 @@
  * The list always ends with an empty row: type + Enter adds and keeps you there for the next one.
  * Hovering (or focusing) a row reveals a To do / In progress / Done cluster; 1 / 2 / 3 or [ / ] on a focused row.
  */
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { spring, useReduceMotion } from "../../../lib/motion";
+import { spring, useReduceMotion, useScreenSettled } from "../../../lib/motion";
 import { Check, Flag, Trash2 } from "lucide-react";
 import { Checkbox, cx } from "../../../components/ui";
 import { SwipeRow } from "../../../components/reactbits";
@@ -61,8 +61,7 @@ export function MinimalView({ data, tasks, showTags, onOpen, subjectFilter, rece
 
   // Rows present when the view opens appear with the page (no per-row entrance or layout glide while the
   // screen transition runs); only rows added/reordered afterwards animate.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => { const t = window.setTimeout(() => setSettled(true), 450); return () => window.clearTimeout(t); }, []);
+  const settled = useScreenSettled();
   const rowMotion = reduce
     ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 0 } }
     : settled

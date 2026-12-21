@@ -5,6 +5,7 @@
  * Done tasks due that week sit at the bottom of their day, struck through.
  */
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useNow } from "../../../lib/clock";
 import { addDays, addWeeks, format, startOfWeek } from "date-fns";
 import { useReduceMotion } from "../../../lib/motion";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -15,7 +16,7 @@ import {
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy, rectSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button, Checkbox, IconButton, cx } from "../../../components/ui";
-import { toDateKey, todayKey } from "../../../lib/dates";
+import { toDateKey } from "../../../lib/dates";
 import { createTodo, setSortOrders, setTodoDone, updateTodo, type Todo } from "../repo";
 import { TaskCard, taskAriaLabel } from "../TaskCard";
 import { handleStageKey } from "../StageActions";
@@ -33,7 +34,7 @@ type Columns = Record<string, string[]>;
 export function WeekView({ data, tasks, showTags, onOpen, subjectFilter, tagFilter }: ViewProps) {
   const reduce = useReduceMotion();
   useState(markBoardMounted);
-  const today = todayKey();
+  const today = toDateKey(useNow(60_000));
   const [offset, setOffset] = useState(0);
   const [trayOpen, setTrayOpen] = useState(true);
   const [adding, setAdding] = useState<string | null>(null);
