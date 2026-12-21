@@ -157,7 +157,7 @@ export async function updateNote(id: string, patch: NotePatch, { touch = true }:
   const t = now();
   if (bump) { vals.push(t); sets.push(`updated_at = $${vals.length}`); }
   vals.push(id);
-  await serial(async () => (await db()).execute(`UPDATE notes SET ${sets.join(", ")} WHERE id = $${vals.length}`, vals));
+  await serial(async () => (await db()).execute(`UPDATE notes SET ${sets.join(", ")} WHERE id = $${vals.length} AND deleted_at IS NULL`, vals)); // a late save never edits a trashed note
   emitNotesChanged();
   return bump ? t : null;
 }

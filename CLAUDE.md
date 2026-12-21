@@ -38,5 +38,5 @@ Read this before searching. React + TypeScript front end in `src/`, Rust (Tauri 
 | DB access, settings store, dates | `src/lib/db.ts`, `src/lib/settings.ts`, `src/lib/dates.ts` |
 | DB schema and migrations | `src-tauri/src/db.rs` (never edit a shipped migration: add a new version) |
 | Tray, window, startup, commands | `src-tauri/src/lib.rs`; title bar and window colours in `titlebar.rs` |
-| Tests | `tests/*.test.ts`, run with `node --test tests/`; Rust with `cargo test` in `src-tauri/` |
+| Tests | `tests/*.test.ts`, run with `node --test tests/*.test.ts`; Rust with `cargo test` in `src-tauri/` |
 | Local install and release | `npm run install:local`, `npm run release -- patch --notes "..." --publish` (from `main`); docs in `docs/UPDATES.md` |

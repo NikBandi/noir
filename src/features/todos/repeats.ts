@@ -4,7 +4,8 @@
  * A copy left unfinished on a past day is removed, so a missed day simply disappears; finished ones stay as history.
  */
 import { db, newId, now } from "../../lib/db";
-import { todayKey } from "../../lib/dates";
+import { parseISO } from "date-fns";
+import { startOfDayMs, todayKey } from "../../lib/dates";
 import { createTodo, deleteTodo, emitTodosChanged, type Priority, type Todo } from "./repo";
 import { occursOn, type RepeatFreq, type RepeatRule } from "./repeatRule";
 
@@ -99,11 +100,12 @@ export function ensureRepeats(today: string = todayKey()): Promise<void> {
     let changed = false;
     for (const r of rows.map(toRepeat)) {
       if (!occursOn(r, today)) continue;
-      // Today is covered by a copy made for today (even one since deleted: deleted stays deleted), or by a live,
-      // unfinished copy the user moved to a later date: that one is still the current occurrence.
+      // Today is covered by a copy made for today (even one since deleted: deleted stays deleted), or by today's copy
+      // the user moved to a later date. A copy moved on an earlier day covers only that day, so later days still repeat.
       const have = await d.select<{ n: number }[]>(
         `SELECT COUNT(*) AS n FROM todos WHERE repeat_id = $1
-           AND (due_date = $2 OR (deleted_at IS NULL AND done = 0 AND due_date > $2))`, [r.id, today]);
+           AND (due_date = $2 OR (deleted_at IS NULL AND done = 0 AND due_date > $2 AND created_at >= $3))`,
+        [r.id, today, startOfDayMs(parseISO(today))]);
       if ((have[0]?.n ?? 0) > 0) continue;
       await createTodo({ title: r.title, notes: r.notes, priority: r.priority, subjectId: r.subject_id, dueDate: today, repeatId: r.id });
       changed = true;

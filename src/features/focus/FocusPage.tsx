@@ -383,7 +383,7 @@ function FullScreen({ open, leaving, onClose }: { open: boolean; leaving: boolea
   const goFull = () => {
     // Read the live store, not `open`: AnimatePresence keeps the exiting element with its last props
     // (open = true), so its exit-complete callback would otherwise put the window back in full screen.
-    if (!isLockInViewOpen()) return;
+    if (!isLockInViewOpen() || leavingFullScreen) return; // exit pressed mid-entry: don't re-enter after it
     const w = getCurrentWindow();
     let done = false;
     const finish = () => { if (!done) { done = true; setReady(true); } };
@@ -427,6 +427,9 @@ function FullScreen({ open, leaving, onClose }: { open: boolean; leaving: boolea
  * Resolves once the window's resize has been painted: on the next resize event plus a frame, or after `max` ms if
  * none comes (the size may already match). setFullscreen resolves before Windows finishes resizing the webview.
  */
+/** Set while the full screen view is closing, so an entry still finishing can't put the window back. */
+let leavingFullScreen = false;
+
 function afterResize(max = 400): Promise<void> {
   return new Promise((resolve) => {
     let done = false;
@@ -481,6 +484,7 @@ export function LockInHost() {
   const close = async () => {
     if (leavingRef.current || !isLockInViewOpen()) return;
     leavingRef.current = true;
+    leavingFullScreen = true;
     setLeaving(true);
     const resized = afterResize();
     try { await getCurrentWindow().setFullscreen(false); } catch { /* not full screen yet */ }
@@ -488,6 +492,7 @@ export function LockInHost() {
     setLockInView(false);
     setLeaving(false);
     leavingRef.current = false;
+    leavingFullScreen = false;
   };
 
   useEffect(() => {

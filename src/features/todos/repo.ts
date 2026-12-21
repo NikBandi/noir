@@ -3,6 +3,7 @@
  * so the Todos page and the Today screen stay in sync without sharing state.
  */
 import { bool, db, newId, now } from "../../lib/db";
+import { todayKey } from "../../lib/dates";
 import { alarmDismiss } from "../../lib/native";
 import { syncAlarms } from "../alarms/api";
 import { deleteEvent, restoreEvent } from "../calendar/events";
@@ -169,6 +170,12 @@ export async function updateTodo(id: string, patch: TodoPatch): Promise<void> {
       await d.execute(`UPDATE todo_repeats SET ${tpl.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = $${tpl.length + 1} WHERE id = $${tpl.length + 2}`,
         [...tpl.map((k) => (k === "title" ? String(patch[k]).trim() : patch[k])), t, before.repeat_id]);
     }
+  }
+  // A copy reopened or re-dated onto a past day is the user's now: unlink it so the missed-day sweep never deletes it.
+  if (before?.repeat_id) {
+    const due = patch.due_date !== undefined ? patch.due_date : before.due_date;
+    const done = patch.stage !== undefined ? patch.stage === "done" : before.done;
+    if (!done && due && due < todayKey()) await d.execute("UPDATE todos SET repeat_id = NULL WHERE id = $1", [id]);
   }
   // Keep the task's reminders in step from every screen, not only while its detail panel is open:
   // they follow the due date and title, stop when the task is done and come back when it's reopened.

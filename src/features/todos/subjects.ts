@@ -36,6 +36,7 @@ export async function deleteSubject(id: string): Promise<void> {
   const t = now();
   await d.execute("UPDATE subjects SET deleted_at = $1, updated_at = $1 WHERE id = $2", [t, id]);
   await d.execute("UPDATE todos SET subject_id = NULL, updated_at = $1 WHERE subject_id = $2", [t, id]);
+  await d.execute("UPDATE todo_repeats SET subject_id = NULL, updated_at = $1 WHERE subject_id = $2", [t, id]);
   emitTodosChanged();
 }
 
