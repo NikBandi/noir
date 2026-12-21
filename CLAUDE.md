@@ -11,3 +11,32 @@ Each rule below is paired with whatever enforces it. Where nothing does, the rul
 | For a visual bug the user recorded, find the exact frame and element before you change code. Extract the frames with OpenCV into the scratchpad and diff the region around the bug. | Nothing. This is a judgment call: two fixes shipped against the wrong element because the frames weren't checked first. |
 | Caret math uses computed `border*Width`, never `clientLeft`/`clientTop`. WebView2 reports an `<input>`'s `clientLeft` as border + padding. | `measure()` in `src/components/caret/inputCaret.ts`, the only caret-measuring code. |
 | Never commit `.env.local` or `*.key`. They hold the Google secret and the updater signing key. | `.gitignore` |
+
+## Where things live
+
+Read this before searching. React + TypeScript front end in `src/`, Rust (Tauri 2) back end in `src-tauri/src/`, all data in one local SQLite file.
+
+| Area | Location |
+|---|---|
+| App shell, screen transitions, launch intro | `src/App.tsx`, `src/main.tsx` (window show), `src/app/intro.ts` |
+| Theme, motion level, shortcuts, nav, context menu and toasts | `src/app/` (`theme.tsx`, `motionLevel.tsx`, `shortcuts.tsx`, `nav.tsx`, `contextMenu.tsx`) |
+| Theme palettes | `src/features/settings/theme/themes.ts` |
+| Sidebar | `src/shell/Sidebar.tsx` |
+| Shared UI (Button, IconButton, Checkbox, Chip) | `src/components/ui/index.tsx` |
+| Fancy controls (RubberSegment, HoldButton, SwipeRow, TimeWheel, WarmTooltip) | `src/components/reactbits/` |
+| Smooth caret | `src/components/caret/` (`inputCaret.ts` for inputs, `useEditorCaret.ts` for notes) |
+| Today screen | `src/features/today/` (`CardGrid.tsx` layout, `TasksCard.tsx`, `Timeline.tsx`, `FocusHero.tsx`, `Side.tsx`, `collapse.tsx` layout menu) |
+| Todos data (CRUD, `onTodosChanged`) | `src/features/todos/repo.ts` |
+| Todos views and task panel | `src/features/todos/views/`, `TaskCard.tsx`, `DetailPanel.tsx` and its `detail*.tsx` rows |
+| Repeating tasks | `src/features/todos/repeatRule.ts` (pure dates), `repeats.ts` (DB), `RepeatHost.tsx` (daily run) |
+| Calendar | `src/features/calendar/` (`events.ts` data, `CalendarPage.tsx`, `EventEditor.tsx`, `sync/` Google and Outlook) |
+| Notes | `src/features/notes/` (`repo.ts` data, `NoteEditor.tsx` TipTap, `Toolbar.tsx`, `NotebookPane.tsx` list) |
+| Focus timer, full screen view, blocker | `src/features/focus/` (`FocusContext.tsx` state, `FocusPage.tsx` incl. `LockInHost`, `blocker.ts`) |
+| Alarms | `src/features/alarms/` (`api.ts`, `AlarmsPage.tsx`, `AlarmHost.tsx`), Rust `src-tauri/src/alarms.rs` |
+| Settings page and search index | `src/features/settings/SettingsPage.tsx`, `search.tsx` (every row needs an id there) |
+| Auto-updates | `src/features/updates/updateService.ts`, `UpdateBanner.tsx` |
+| DB access, settings store, dates | `src/lib/db.ts`, `src/lib/settings.ts`, `src/lib/dates.ts` |
+| DB schema and migrations | `src-tauri/src/db.rs` (never edit a shipped migration: add a new version) |
+| Tray, window, startup, commands | `src-tauri/src/lib.rs`; title bar and window colours in `titlebar.rs` |
+| Tests | `tests/*.test.ts`, run with `node --test tests/`; Rust with `cargo test` in `src-tauri/` |
+| Local install and release | `npm run install:local`, `npm run release -- patch --notes "..." --publish` (from `main`); docs in `docs/UPDATES.md` |
