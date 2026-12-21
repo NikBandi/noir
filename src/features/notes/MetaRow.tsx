@@ -1,6 +1,6 @@
 /** Under the title: subject, pin, linked task, edited time, delete. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Link2, Pin, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Link2, MoreHorizontal, Pin, Search, Trash2, X } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import type { Subject } from "../todos/subjects";
 import { listTodos, onTodosChanged, type Todo } from "../todos/repo";
@@ -21,6 +21,7 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
 }) {
   const [subOpen, setSubOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [, setTick] = useState(0);
 
@@ -94,10 +95,18 @@ export function MetaRow({ subjects, subjectId, onSubject, pinned, onPinned, todo
 
       <span className={s.metaSpacer} />
       <span className={s.edited} title={new Date(updatedAt).toLocaleString()}>Edited {relativeDate(updatedAt).toLowerCase()}</span>
-      {/* One click; the page shows an Undo toast. */}
-      <button type="button" className={cx(s.metaBtn, s.delete)} onClick={onDelete} title="Delete note">
-        <Trash2 size={13} /> <span>Delete</span>
-      </button>
+      {/* Tucked behind "⋯" so it isn't a peer of Pin; deleting still shows an Undo toast. */}
+      <Popover open={moreOpen} onClose={() => setMoreOpen(false)} align="right"
+        trigger={
+          <button type="button" className={s.metaBtn} aria-label="More" title="More" aria-haspopup="menu" aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((o) => !o)}>
+            <MoreHorizontal size={14} />
+          </button>
+        }>
+        <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setMoreOpen(false); onDelete(); }}>
+          <Trash2 size={13} /> <span>Delete note</span>
+        </button>
+      </Popover>
     </div>
   );
 }

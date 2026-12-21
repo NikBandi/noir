@@ -37,6 +37,7 @@
 
 /* Follow Windows */
 .systemRow { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; font-size: var(--text-sm); }
+.systemLabel { color: var(--fg); cursor: pointer; }
 .pair { font-size: var(--text-xs); color: var(--muted); }
 .pairSep { margin: 0 6px; opacity: 0.6; }
 

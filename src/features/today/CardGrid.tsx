@@ -48,13 +48,17 @@ const ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const fitAuto = (w: number) => (w >= 1360 ? 3 : w >= 760 ? 2 : 1);
 const fitMax = (w: number) => (w >= 960 ? 3 : w >= 620 ? 2 : 1);
 
+// Last measured grid width, kept across visits: Today then lays out its real columns in its very first
+// frame instead of mounting as one column and reflowing to three in the middle of the screen transition.
+let lastGridW = 0;
+
 function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [w, setW] = useState(0);
+  const [w, setW] = useState(lastGridW);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setW(el.clientWidth);
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    if (!lastGridW) setW((lastGridW = el.clientWidth)); // first visit only: a forced layout is unavoidable
+    const ro = new ResizeObserver(([e]) => setW((lastGridW = e.contentRect.width)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref]);

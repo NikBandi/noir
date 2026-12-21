@@ -72,6 +72,7 @@ export function installInputCaret() {
   let raf = 0;
   let instant = false;
   let composing = false;
+  let watch = 0;
 
   const update = () => {
     raf = 0;
@@ -95,6 +96,7 @@ export function installInputCaret() {
     if (!field) return;
     field.classList.remove(HOST_CLASS);
     field.removeEventListener("input", onActivity);
+    window.clearInterval(watch);
     field.removeEventListener("keydown", onActivity);
     field.removeEventListener("scroll", onScroll);
     field.removeEventListener("compositionstart", onCompStart);
@@ -108,6 +110,13 @@ export function installInputCaret() {
     field = el;
     el.classList.add(HOST_CLASS);
     el.addEventListener("input", onActivity);
+    // A value set from code (React clearing a field after Enter) fires no event the caret hears, so while a
+    // field has focus a light watch compares its value and selection and re-places the caret on any change.
+    let last = `${el.value.length}:${el.selectionStart}`;
+    watch = window.setInterval(() => {
+      const now = `${el.value.length}:${el.selectionStart}`;
+      if (now !== last) { last = now; schedule(); }
+    }, 80);
     el.addEventListener("keydown", onActivity);
     el.addEventListener("scroll", onScroll);
     el.addEventListener("compositionstart", onCompStart);

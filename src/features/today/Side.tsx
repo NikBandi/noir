@@ -2,7 +2,7 @@
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { addDays, format } from "date-fns";
-import { ArrowUpRight, CalendarClock, Contrast, CornerDownLeft, NotebookPen } from "lucide-react";
+import { ArrowUpRight, Contrast, CornerDownLeft } from "lucide-react";
 import { ColorDot, cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
 import { toDateKey } from "../../lib/dates";
@@ -32,7 +32,7 @@ export function UpNext({ now, data, events, onPreview, style }: {
   return (
     <section data-collapsed={!open_upnext[0] || undefined} onClick={(e) => cardClick(e, open_upnext)} className={cx(s.card)} style={style} aria-label="Up next">
       <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}><CalendarClock size={13} aria-hidden /> Up next</CardToggle>
+        <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}>Up next</CardToggle>
         <span className={cx(s.count, "mono")}>3 days</span>
       </div>
       <CardBody id="upnext" open={open_upnext[0]}>
@@ -88,7 +88,7 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
   return (
     <section data-collapsed={!open_doing[0] || undefined} onClick={(e) => cardClick(e, open_doing)} className={cx(s.card)} style={style} aria-label="In progress">
       <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}><Contrast size={13} aria-hidden /> In progress</CardToggle>
+        <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}>In progress</CardToggle>
         <span className={cx(s.count, "mono")}>{tasks.length}</span>
       </div>
       <CardBody id="doing" open={open_doing[0]}>
@@ -235,7 +235,7 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
   return (
     <section data-collapsed={!open_note[0] || undefined} onClick={(e) => cardClick(e, open_note)} className={cx(s.card, s.noteCard)} style={style} aria-label="Quick note">
       <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}><NotebookPen size={13} aria-hidden /> Quick note</CardToggle>
+        <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}>Quick note</CardToggle>
         <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes <ArrowUpRight size={12} /></button>
       </div>
       <CardBody id="note" open={open_note[0]}>
@@ -244,7 +244,7 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
             placeholder="Capture a thought…" aria-label="Quick note" className={s.noteInput} />
           <div className={s.noteBar}>
             <span className={s.noteState} aria-live="polite">
-              {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : "Shift+Enter for a new line"}
+              {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : text.includes("\n") || !text ? "" : "Shift+Enter for a new line"}
             </span>
             <button type="button" className={s.noteSave} onClick={() => void save()} disabled={!text.trim()}>
               Save <CornerDownLeft size={12} aria-hidden />

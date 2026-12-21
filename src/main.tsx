@@ -8,6 +8,7 @@ import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { launchedMinimized } from "./lib/native";
+import { playIntro } from "./app/intro";
 
 applyCachedTheme();
 installInputCaret();
@@ -44,8 +45,17 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
 // A sign-in launch ("Start Noir with Windows", --minimized) stays hidden in the tray instead.
 requestAnimationFrame(() => requestAnimationFrame(() => {
   void launchedMinimized().catch(() => false).then((minimized) => {
-    if (minimized) return;
+    if (minimized) {
+      // Launched into the tray: hold the intro until the window is first shown.
+      const onShow = () => { if (document.visibilityState === "visible") void playIntro(); };
+      document.addEventListener("visibilitychange", onShow);
+      window.addEventListener("focus", onShow);
+      return;
+    }
     const w = getCurrentWindow();
-    return w.show().then(() => w.setFocus());
-  }).catch(() => {});
+    return w.show().then(() => { void playIntro(); return w.setFocus(); });
+  }).catch(() => { void playIntro(); });
 }));
+
+// Failsafe: the intro must never be able to cover the app. Any input dismisses it.
+for (const ev of ["pointerdown", "keydown"] as const) window.addEventListener(ev, () => { void playIntro(); }, { once: true, capture: true });

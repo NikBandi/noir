@@ -523,3 +523,9 @@ li.foldCollapsed > div > p:first-of-type::after {
   .prose [data-type="details"] > button { transition: none; }
 }
 :global(html[data-motion="off"]) .prose [data-type="details"] > button { transition: none; }
+
+/* Optional (Settings > Editor): the formatting strip stays out of sight until the pointer comes up to it or it has
+   keyboard focus. Selecting text still brings up the format bubble, and "/" still opens the block menu. */
+.toolbarInner { transition: opacity 240ms var(--ease-out); }
+.toolbarAutoHide:not(:hover):not(:focus-within) .toolbarInner { opacity: 0; }
+@media (hover: none) { .toolbarAutoHide:not(:hover):not(:focus-within) .toolbarInner { opacity: 1; } }

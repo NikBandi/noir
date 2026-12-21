@@ -33,6 +33,8 @@ export interface Todo {
   /** 'YYYY-MM-DD' local date, or null. */
   due_date: string | null;
   parent_id: string | null;
+  /** Set on a repeating task's daily copy: the todo_repeats template it came from. */
+  repeat_id: string | null;
   sort_order: number;
   created_at: number;
   updated_at: number;
@@ -42,7 +44,7 @@ export type TodoPatch = Partial<Pick<Todo, "title" | "notes" | "due_date" | "par
 
 interface TodoDbRow extends Omit<Todo, "done" | "tag_ids"> { done: number }
 
-const COLS = "id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at";
+const COLS = "id, title, notes, done, done_at, due_date, parent_id, repeat_id, sort_order, stage, priority, subject_id, created_at, updated_at";
 const toTodo = (r: TodoDbRow, tags: Record<string, string[]> = {}): Todo => ({
   ...r, done: bool(r.done), notes: r.notes ?? "", priority: Number(r.priority) as Priority, tag_ids: tags[r.id] ?? [],
 });
@@ -130,6 +132,8 @@ export async function focusCountFor(todoId: string): Promise<number> {
 export interface TodoInput {
   title: string; parentId?: string | null; dueDate?: string | null; notes?: string;
   stage?: Stage; priority?: Priority; subjectId?: string | null; tagIds?: string[];
+  /** Links a repeating task's daily copy to its template (repeats.ts). */
+  repeatId?: string | null;
 }
 
 export async function createTodo(input: TodoInput): Promise<Todo> {
@@ -144,14 +148,14 @@ export async function createTodo(input: TodoInput): Promise<Todo> {
   const stage = input.stage ?? "todo";
   const todo: Todo = {
     id: newId(), title: input.title.trim(), notes: input.notes ?? "", done: stage === "done", done_at: stage === "done" ? t : null,
-    due_date: input.dueDate ?? null, parent_id: parentId, sort_order: (max[0]?.m ?? 0) + 1, created_at: t, updated_at: t,
+    due_date: input.dueDate ?? null, parent_id: parentId, repeat_id: input.repeatId ?? null, sort_order: (max[0]?.m ?? 0) + 1, created_at: t, updated_at: t,
     stage, priority: input.priority ?? 2, subject_id: input.subjectId ?? null, tag_ids: input.tagIds ?? [],
   };
   await d.execute(
-    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`,
+    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at, repeat_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13)`,
     [todo.id, todo.title, todo.notes, todo.done ? 1 : 0, todo.done_at, todo.due_date, todo.parent_id, todo.sort_order,
-     todo.stage, todo.priority, todo.subject_id, t]);
+     todo.stage, todo.priority, todo.subject_id, t, todo.repeat_id]);
   for (const tag of todo.tag_ids) await d.execute("INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) VALUES ($1, $2)", [todo.id, tag]);
   if (!parentId) await logActivity(todo.id, "created");
   emitTodosChanged();
@@ -177,6 +181,14 @@ export async function updateTodo(id: string, patch: TodoPatch): Promise<void> {
   }
   vals.push(t, id);
   await d.execute(`UPDATE todos SET ${sets.join(", ")}, updated_at = $${vals.length - 1} WHERE id = $${vals.length}`, vals);
+  // A repeating task's copy carries edits to its template, so the next day's copy matches.
+  if (before?.repeat_id) {
+    const tpl = (["title", "notes", "priority", "subject_id"] as const).filter((k) => patch[k] !== undefined);
+    if (tpl.length) {
+      await d.execute(`UPDATE todo_repeats SET ${tpl.map((k, i) => `${k} = $${i + 1}`).join(", ")}, updated_at = $${tpl.length + 1} WHERE id = $${tpl.length + 2}`,
+        [...tpl.map((k) => (k === "title" ? String(patch[k]).trim() : patch[k])), t, before.repeat_id]);
+    }
+  }
   // Keep the task's reminders in step from every screen, not only while its detail panel is open:
   // they follow the due date and title, stop when the task is done and come back when it's reopened.
   if (before) {

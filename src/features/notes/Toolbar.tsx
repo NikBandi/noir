@@ -4,6 +4,7 @@
  * menu that appears while the caret is in a table. Every button has a WarmTooltip; active formats
  * render pressed. Tool, Drop, ColorMenu, LinkForm and formatState are shared with the selection bubble.
  */
+import { useAutoHideToolbar } from "./toolbarSetting";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
@@ -185,12 +186,13 @@ export function Toolbar({ editor, linkOpen, setLinkOpen, raised, trailing }: {
   trailing?: ReactNode;
 }) {
   const a = useEditorState({ editor, selector: ({ editor: ed }) => formatState(ed) });
+  const autoHide = useAutoHideToolbar();
   const c = () => editor.chain().focus();
   const I = ICON;
   const S = 15;
 
   return (
-    <div className={cx(s.toolbar, raised && s.toolbarRaised)}>
+    <div className={cx(s.toolbar, raised && s.toolbarRaised, autoHide && s.toolbarAutoHide)}>
       <div className={s.toolbarInner} role="toolbar" aria-label="Formatting">
         <WarmTooltipGroup>
           <Tool label="Heading 1" shortcut="Ctrl+Alt+1" active={a.h1} onClick={() => c().toggleHeading({ level: 1 }).run()}><Heading1 size={I} /></Tool>

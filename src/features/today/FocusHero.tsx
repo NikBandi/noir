@@ -28,7 +28,7 @@ export function FocusHero({ data, candidates, style }: { data: TaskData; candida
   return (
     <section data-collapsed={!open_focus[0] || undefined} onClick={(e) => cardClick(e, open_focus)} className={cx(s.card, s.focusCard, active && s.focusActive)} style={style} aria-label="Focus">
       <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_focus[0]} onToggle={open_focus[1]}><Target size={13} aria-hidden /> Focus</CardToggle>
+        <CardToggle isOpen={open_focus[0]} onToggle={open_focus[1]}>Focus</CardToggle>
         <div className={s.headTools}>
           <CycleDots />
           <button type="button" className={s.linkBtn} onClick={() => go("focus")}>Open <ArrowUpRight size={12} /></button>
@@ -42,7 +42,8 @@ export function FocusHero({ data, candidates, style }: { data: TaskData; candida
             <Stat value={formatMinutes(f.stats.minutes)} label="focused today" />
             <Stat value={formatMinutes(Math.round(week.reduce((a, d) => a + d.minutes, 0) / 7))} label="daily avg (7d)" />
           </div>
-          <WeekBars days={week} />
+          {/* An empty week chart is dead weight: only show it once there is something to show. */}
+          {week.some((d) => d.minutes > 0) && <WeekBars days={week} />}
         </div>
       </CardBody>
     </section>

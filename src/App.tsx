@@ -1,4 +1,5 @@
 import { NavProvider, useNav } from "./app/nav";
+import { RepeatHost } from "./features/todos/RepeatHost";
 import { LockInHost } from "./features/focus/FocusPage";
 import { ThemeProvider } from "./app/theme";
 import { Sidebar } from "./shell/Sidebar";
@@ -79,6 +80,7 @@ export default function App() {
               <main style={{ flex: 1, minWidth: 0, height: "100%", position: "relative", overflow: "hidden" }}><Screen /></main>
             </div>
             <AlarmHost />
+            <RepeatHost />
             <LockInHost />
             <UpdateBanner />
             <ShortcutsHost />

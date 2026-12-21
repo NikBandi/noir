@@ -54,7 +54,6 @@ export const LINES = {
   newWeek: ["New week."],
   empty: ["Nothing on the list.", "Clean slate.", "Quiet in here."],
   focusDone: ["That's a good one.", "Nice one."],
-  dayDone: ["That's the day."],
 } as const;
 
 /** Today's greeting. */
@@ -75,8 +74,6 @@ export const emptyLine = (where: string, now = new Date()) => pick(LINES.empty, 
 /** A focus session ran to its end. `n` (e.g. sessions today) varies it between sessions. */
 export const focusDoneLine = (n = 0, now = new Date()) => pick(LINES.focusDone, dayKey(now) + n);
 
-/** The last open task of the day is done. */
-export const dayDoneLine = () => LINES.dayDone[0];
 
 /** Sidebar moon phase (0 new … 1 full) that follows the clock: half at dawn, thin around noon, filling through the
  *  evening, then a crescent from 11pm to 5am so the late hours read as late. */

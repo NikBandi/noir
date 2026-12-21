@@ -4,7 +4,7 @@
  * title, tag chips (if showTags), due chip, subtask progress, focus count.
  */
 import type { KeyboardEvent } from "react";
-import { ArrowUpRight, Copy, Flag, GripVertical, ListChecks, Target, Timer, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Flag, GripVertical, ListChecks, Repeat, Target, Timer, Trash2 } from "lucide-react";
 import { Chip, ColorDot, cx } from "../../components/ui";
 import { todayKey } from "../../lib/dates";
 import { dueLabel, isOverdue } from "./due";
@@ -35,6 +35,8 @@ const PRIORITY_WORD: Record<number, string> = { 1: "high", 2: "normal", 3: "low"
 
 /** 1–3 vertical bars: P1 = 3 filled, P3 = 1. */
 export function PriorityBars({ priority }: { priority: number }) {
+  // Normal priority is the default and needs no mark: only high and low ones show, so the glyph means something.
+  if (priority === 2) return null;
   const filled = 4 - priority;
   const label = `Priority ${priority}, ${PRIORITY_WORD[priority] ?? ""}`.trim();
   return (
@@ -125,6 +127,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
     >
       <div className={s.meta}>
         <PriorityBars priority={task.priority} />
+        {task.repeat_id && <Repeat size={11} className={s.repeatMark} aria-label="Repeats" />}
         {showSubject && (
           <span className={s.subject} title={subject.name}>
             <ColorDot color={subject.color} />

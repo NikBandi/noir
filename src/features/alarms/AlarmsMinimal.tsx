@@ -9,7 +9,7 @@ import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, type MenuItem } from "../../app/contextMenu";
 import { cx } from "../../components/ui";
 import { BellToggle, SwipeRow } from "../../components/reactbits";
-import { displayTime, repeatSummary, type Alarm, type SoundOption } from "./api";
+import { displayTime, isPassedOneOff, repeatSummary, type Alarm, type SoundOption } from "./api";
 import s from "./AlarmsMinimal.module.css";
 
 export interface AlarmsMinimalProps {
@@ -74,7 +74,7 @@ export function AlarmsMinimal({ alarms, todos, onOpen, onToggle, onDelete, menu 
                     <span className={s.meta}>
                       <span className={cx(s.label, !a.label && s.labelEmpty)}>{a.label || "Alarm"}</span>
                       <span className={s.sub}>
-                        {repeatSummary(a)}
+                        {isPassedOneOff(a) ? `Passed · ${repeatSummary(a).replace("Once · ", "")}` : a.enabled ? repeatSummary(a) : `Off · ${repeatSummary(a)}`}
                         {a.todoId && <span className={s.todo}><Link2 size={11} /> {todo ?? "Linked todo"}</span>}
                       </span>
                     </span>

@@ -5,7 +5,7 @@
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { format, parseISO } from "date-fns";
-import { ArrowUpRight, CalendarDays, MapPin, Target, Undo2 } from "lucide-react";
+import { ArrowUpRight, MapPin, Target, Undo2 } from "lucide-react";
 import { ColorDot, cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
 import { startOfDayMs } from "../../lib/dates";
@@ -85,7 +85,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   return (
     <section data-collapsed={!open_timeline[0] || undefined} onClick={(e) => cardClick(e, open_timeline)} className={cx(s.card, s.timelineCard)} style={style} aria-label={isToday ? "Today's timeline" : `Agenda for ${format(date, "EEEE, MMMM d")}`}>
       <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_timeline[0]} onToggle={open_timeline[1]}><CalendarDays size={13} aria-hidden /> {isToday ? "Timeline" : format(date, "EEEE, MMM d")}</CardToggle>
+        <CardToggle isOpen={open_timeline[0]} onToggle={open_timeline[1]}>{isToday ? "Timeline" : format(date, "EEEE, MMM d")}</CardToggle>
         <div className={s.headTools}>
           {!isToday && <button type="button" className={s.linkBtn} onClick={onBackToToday}><Undo2 size={12} /> Today</button>}
           <button type="button" className={s.linkBtn} onClick={() => go("calendar")}>Calendar <ArrowUpRight size={12} /></button>
@@ -120,7 +120,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
           <div className={s.tl} style={{ height: (endHour - startHour) * HOUR_PX }}>
             {Array.from({ length: endHour - startHour }, (_, i) => (
               <div key={i} className={s.tlHour} style={{ top: i * HOUR_PX }}>
-                <span className={cx(s.tlLabel, "mono")}>{String(startHour + i).padStart(2, "0")}</span>
+                <span className={cx(s.tlLabel, "mono", nowTop !== null && Math.abs(nowTop - i * HOUR_PX) < 16 && s.tlLabelHidden)}>{String(startHour + i).padStart(2, "0")}</span>
               </div>
             ))}
             <div className={s.tlLane} onClick={() => go("calendar")}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, useReducer } from "react";
 import { emptyLine, focusDoneLine } from "../../lib/voice";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
@@ -75,6 +75,8 @@ function FocusHeaderActions() {
         <div inert={f.locked} className={cx(s.segWrap, f.locked && s.disabled)}>
           <RubberSegment size="sm" label="Blocker mode" options={BLOCKER_OPTIONS} value={f.blockerMode} onChange={f.setBlockerMode} />
         </div>
+        {/* Said at the point of choice, not only once a session is running. */}
+        {f.blockerMode === "strict" && !f.locked && <span className={s.blockerHint}>Ending early takes a 3-second hold</span>}
       </div>
       <Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>
     </div>
@@ -349,10 +351,14 @@ function TodoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
  * the resize is hidden inside the motion; the timer then rises in. Closing reverses it back into a small
  * pill. No scale transforms (they shimmer text) — the zoom is the clip, the content only fades/rises.
  */
-function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
+function FullScreen({ open, leaving, onClose }: { open: boolean; leaving: boolean; onClose: () => void }) {
   const f = useFocus();
   const reduce = useReduceMotion();
   const [origin, setOrigin] = useState<Origin | null>(null);
+  // Re-render on resize so the exit zoom targets the card in the window's restored size (an exiting
+  // AnimatePresence child keeps the props of its last render).
+  const [, onResize] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => { window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
   // Content waits until the window is full screen, so the taskbar vanishes over a plain, still background
   // (reads as the screen extending) instead of while the timer is moving.
   const [ready, setReady] = useState(false);
@@ -395,14 +401,17 @@ function FullScreen({ open, onClose }: { open: boolean; onClose: () => void }) {
         <motion.div className={cx(s.overlay, asleep && s.asleep)} role="dialog" aria-modal="true" aria-label="Lock-in view"
           initial={reduce ? { opacity: 0 } : { clipPath: from }}
           animate={reduce ? { opacity: 1 } : { clipPath: full }}
-          exit={reduce ? { opacity: 0 } : { clipPath: from, transition: { type: "spring", visualDuration: 0.38, bounce: 0, delay: 0.12 } }}
+          // Leaving is a plain crossfade: the window is already back to size, and the page underneath is in place.
+          // (A clip-path zoom back to the card read as a black box sweeping over the page.)
+          exit={{ opacity: 0, transition: { duration: reduce ? 0.15 : 0.3, ease: [0.23, 1, 0.32, 1] } }}
           transition={reduce ? { duration: 0.15 } : { type: "spring", visualDuration: 0.55, bounce: 0 }}
           onAnimationComplete={() => goFull()}>
           <IconButton className={s.overlayClose} label="Exit full screen (Esc)" onClick={onClose}><Minimize2 size={16} /></IconButton>
           {f.locked && <div className={s.overlayLock}><Lock size={12} /> Strict</div>}
           <motion.div className={s.overlayInner}
             initial={reduce ? false : { opacity: 0, y: 14, filter: "blur(6px)" }}
-            animate={ready || reduce ? { opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5 } } : undefined}
+            animate={leaving ? { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.14 } }
+              : ready || reduce ? { opacity: 1, y: 0, filter: "blur(0px)", transition: reduce ? { duration: 0 } : { ...spring.default, visualDuration: 0.5 } } : undefined}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)", transition: { duration: 0.16 } }}>
             <div className={s.overlayTop}>{f.todoTitle && <div className={s.overlayTodo}>{f.todoTitle}</div>}</div>
             <TimerDisplay big />
@@ -451,11 +460,26 @@ export function LockInHost() {
     prevPhase.current = f.phase;
   }, [f.status, f.phase, autoFull]);
 
+  // Leaving: fade the content at once, shrink the OS window while the view still covers it, and only then
+  // zoom the view back into its card. Zooming during the resize is what made the exit look jerky.
+  const [leaving, setLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const close = async () => {
+    if (leavingRef.current || !isLockInViewOpen()) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    try { await getCurrentWindow().setFullscreen(false); } catch { /* not full screen yet */ }
+    await new Promise((r) => window.setTimeout(r, 90)); // let the resized page paint once
+    setLockInView(false);
+    setLeaving(false);
+    leavingRef.current = false;
+  };
+
   useEffect(() => {
     if (!open) return;
     const w = getCurrentWindow();
     // Esc always leaves the view (even in Strict: Strict locks the blocker, not the window).
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setLockInView(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void close(); };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); void w.setFullscreen(false).catch(() => {}); };
   }, [open]);
@@ -473,5 +497,5 @@ export function LockInHost() {
     return () => window.removeEventListener("keydown", onSpace);
   }, [f.status, f.pause, f.resume]);
 
-  return <FullScreen open={open} onClose={() => setLockInView(false)} />;
+  return <FullScreen open={open} leaving={leaving} onClose={() => void close()} />;
 }

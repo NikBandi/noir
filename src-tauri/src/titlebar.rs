@@ -56,6 +56,12 @@ pub fn set_titlebar_theme(window: WebviewWindow, dark: bool) {
 /// The window border uses the caption colour so it blends in. Falls back to plain dark/light on bad input.
 #[tauri::command]
 pub fn set_titlebar_colors(window: WebviewWindow, bg: String, fg: String, dark: bool) {
+    // Paint the window and the webview in the theme's background too. Without this the engine's default
+    // white shows for a frame whenever the window grows faster than the page repaints (leaving full screen).
+    if let Some(c) = hex_to_colorref(&bg) {
+        let (r, g, b) = ((c & 0xFF) as u8, ((c >> 8) & 0xFF) as u8, ((c >> 16) & 0xFF) as u8);
+        let _ = window.set_background_color(Some(tauri::window::Color(r, g, b, 255)));
+    }
     match (hex_to_colorref(&bg), hex_to_colorref(&fg)) {
         (Some(caption), Some(text)) => apply_colors(&window, dark, caption, text, caption),
         _ => apply(&window, dark),

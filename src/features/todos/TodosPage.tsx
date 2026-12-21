@@ -137,7 +137,7 @@ export function TodosPage() {
           {data.subjects.map((x) => (
             <button key={x.id} type="button" className={cx(s.pill, subjectFilter === x.id && s.pillOn)} aria-pressed={subjectFilter === x.id}
               onClick={() => setSubject(subjectFilter === x.id ? null : x.id)}>
-              <ColorDot color={x.color} />{x.name}<span className={s.pillCount}>{subjectCounts[x.id] ?? 0}</span>
+              <ColorDot color={x.color} />{x.name}{(subjectCounts[x.id] ?? 0) > 0 && <span className={s.pillCount} title={`${subjectCounts[x.id]} open`}>{subjectCounts[x.id]}</span>}
             </button>
           ))}
           <button type="button" className={cx(s.pill, s.manage)} onClick={() => setManaging(true)} aria-label="Manage subjects" title="Manage subjects">

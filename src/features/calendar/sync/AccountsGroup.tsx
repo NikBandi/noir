@@ -22,7 +22,7 @@ export function AccountsGroup({ accounts, calendars }: { accounts: AccountRow[];
             {cals.length === 0 && <p className={s.quiet}>No calendars</p>}
             {cals.map((c) => (
               <button key={c.id} type="button" className={cx(s.subjectRow, !c.visible && s.subjectOff)} aria-pressed={c.visible}
-                title={c.can_write ? c.name : `${c.name} (read-only)`}
+                title={`${c.visible ? "Shown" : "Hidden"} · click to ${c.visible ? "hide" : "show"}${c.can_write ? "" : " · read-only"}`}
                 onClick={() => void setCalendarShown(c, !c.visible)}>
                 <ColorDot color={c.color} />
                 <span className={s.ellipsis}>{c.name}</span>

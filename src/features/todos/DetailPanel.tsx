@@ -18,6 +18,7 @@ import type { TaskData } from "./useTaskData";
 import { shiftKey } from "./due";
 import { PriorityBars } from "./detailBits";
 import { DetailReminder } from "./detailReminder";
+import { DetailRepeat } from "./detailRepeat";
 import { DetailTags } from "./detailTags";
 import { DetailSubtasks } from "./detailSubtasks";
 import { DetailActivity } from "./detailActivity";
@@ -177,6 +178,13 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
               </div>
             </dd>
           </div>
+
+          {!task.parent_id && (
+            <div className={s.row}>
+              <dt className={s.rowLabel}>Repeat</dt>
+              <dd className={s.rowValue}><DetailRepeat task={task} /></dd>
+            </div>
+          )}
 
           <div className={s.row}>
             <dt className={s.rowLabel}>Reminder</dt>

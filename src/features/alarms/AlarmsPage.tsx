@@ -1,27 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { emptyLine } from "../../lib/voice";
 import { useShortcut } from "../../app/shortcuts";
 import { AnimatePresence, motion } from "motion/react";
-import { dur, ease, spring } from "../../lib/motion";
-import { Bell, BellOff, Link2, Plus, SquarePen, Trash2 } from "lucide-react";
-import { contextActions, separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
-import { Button, EmptyState, Page, cx } from "../../components/ui";
-import { BellToggle, RubberSegment } from "../../components/reactbits";
-import { getSetting, setSetting } from "../../lib/settings";
+import { spring } from "../../lib/motion";
+import { Bell, BellOff, SquarePen, Trash2 } from "lucide-react";
+import { separator, toast as undoToast, type MenuItem } from "../../app/contextMenu";
+import { Button, Page } from "../../components/ui";
 import { useAutostart } from "../../lib/autostart";
 import {
-  ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime, repeatSummary,
-  restoreAlarm, ringsIn, saveAlarm, todoTitles, type Alarm, type AlarmInput, type SoundOption,
+  ALARMS_CHANGED, SOUNDS_CHANGED, deleteAlarm, displayTime, listAlarms, listSounds, nextFireTime,
+  isPassedOneOff, restoreAlarm, ringsIn, saveAlarm, todoTitles, type Alarm, type AlarmInput, type SoundOption,
 } from "./api";
 import { AlarmEditor } from "./AlarmEditor";
 import { AlarmsMinimal } from "./AlarmsMinimal";
 import s from "./alarms.module.css";
 
-type AlarmView = "cards" | "minimal";
-const VIEWS: { value: AlarmView; label: string }[] = [{ value: "cards", label: "Cards" }, { value: "minimal", label: "Minimal" }];
 
 export function AlarmsPage() {
-  const [view, setViewState] = useState<AlarmView | null>(null);
   const [alarms, setAlarms] = useState<Alarm[] | null>(null);
   const [sounds, setSounds] = useState<SoundOption[]>([]);
   const [todos, setTodos] = useState<Record<string, string>>({});
@@ -45,12 +39,6 @@ export function AlarmsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void getSetting<AlarmView>("alarms.view", "minimal")
-      .then((v) => setViewState(VIEWS.some((x) => x.value === v) ? v : "minimal"))
-      .catch(() => setViewState("minimal"));
-  }, []);
-  const setView = (v: AlarmView) => { setViewState(v); void setSetting("alarms.view", v); };
 
   useEffect(() => {
     void load();
@@ -127,16 +115,18 @@ export function AlarmsPage() {
   ];
 
 
+  // Upcoming first (soonest ring on top), then switched-off ones, then one-offs whose time has passed.
+  const nowMs = Date.now();
+  const rank = (a: Alarm) => {
+    const next = nextFireTime(a, new Date(nowMs));
+    if (next !== null) return next;
+    return isPassedOneOff(a, nowMs) ? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER - 1;
+  };
+  const sorted = alarms ? [...alarms].sort((x, y) => rank(x) - rank(y)) : null;
+  const next = sorted?.map((a) => ({ a, at: nextFireTime(a, new Date(nowMs)) })).find((x) => x.at !== null);
+
   return (
-    <Page
-      title="Alarms"
-      actions={
-        <div className={s.headerActions}>
-          {view && <RubberSegment size="sm" value={view} onChange={setView} label="View" options={VIEWS} />}
-          <Button variant="primary" onClick={() => openEditor(null)}><Plus size={16} /> New alarm</Button>
-        </div>
-      }
-    >
+    <Page title="Alarms">
       {autostart === false && (alarms ?? []).some((a) => a.enabled) && (
         <div className={s.startHint}>
           <span>Alarms only ring while Noir is running.</span>
@@ -144,57 +134,18 @@ export function AlarmsPage() {
         </div>
       )}
 
-      {view === "minimal" && alarms && (
-        <AlarmsMinimal alarms={alarms} sounds={sounds} todos={todos} onOpen={openEditor}
+      {sorted && sorted.length > 0 && (
+        <p className={s.status} aria-live="polite">
+          {next && next.at !== null
+            ? <>Next: <strong>{displayTime(next.a.time).clock} {displayTime(next.a.time).meridiem}</strong> · {ringsIn(next.at, nowMs).replace("Rings in", "in")}</>
+            : "No alarms on"}
+        </p>
+      )}
+
+      {sorted && (
+        <AlarmsMinimal alarms={sorted} sounds={sounds} todos={todos} onOpen={openEditor}
           onToggle={(a, v) => void toggle(a, v)} onDelete={(a) => void remove(a)} menu={alarmMenu} />
       )}
-
-      {view === "cards" && alarms && alarms.length === 0 && (
-        <EmptyState title={emptyLine("alarms")} />
-      )}
-
-      {view === "cards" && <div className={s.list}>
-        <AnimatePresence initial={false} mode="popLayout">
-          {(alarms ?? []).map((a) => {
-            const t = displayTime(a.time);
-            const todo = a.todoId ? todos[a.todoId] : undefined;
-            return (
-              <motion.div
-                key={a.id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97, transition: { duration: dur.quick, ease: ease.out } }}
-                transition={spring.snappy}
-              >
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className={cx(s.card, !a.enabled && s.cardOff)}
-                  onClick={() => openEditor(a)}
-                  {...contextActions(() => alarmMenu(a))}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openEditor(a); } }}
-                  aria-label={`Edit alarm ${t.clock} ${t.meridiem}${a.label ? `, ${a.label}` : ""}`}
-                >
-                  <div className={s.time}>{t.clock}<span className={s.meridiem}>{t.meridiem}</span></div>
-                  <div className={s.meta}>
-                    <span className={cx(s.label, !a.label && s.labelEmpty)}>{a.label || "Alarm"}</span>
-                    <span className={s.sub}>{repeatSummary(a)}</span>
-                    {a.todoId && (
-                      <span className={s.todoLink} title="Linked todo">
-                        <Link2 /> <span>{todo ?? "Linked todo"}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className={s.toggle} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                    <BellToggle checked={a.enabled} onChange={(v) => void toggle(a, v)} label={a.enabled ? "Turn alarm off" : "Turn alarm on"} size={24} />
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>}
 
       <AlarmEditor open={editorOpen} alarm={editing} onClose={() => setEditorOpen(false)} onSave={onSave} onDelete={onDelete} />
 

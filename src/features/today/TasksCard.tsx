@@ -6,7 +6,7 @@ import { emptyLine } from "../../lib/voice";
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
-import { ListTodo, Plus, Target, Timer } from "lucide-react";
+import { Plus, Repeat, Target, Timer } from "lucide-react";
 import { Checkbox, Chip, ColorDot, cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
 import { todayKey } from "../../lib/dates";
@@ -41,7 +41,7 @@ export const TasksCard = forwardRef<HTMLInputElement, { data: TaskData; open: To
     return (
       <section data-collapsed={!open_tasks[0] || undefined} onClick={(e) => cardClick(e, open_tasks)} className={cx(s.card, s.tasksCard)} style={style} aria-label="Today's tasks">
         <div className={s.cardHead} data-card-head>
-          <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}><ListTodo size={13} aria-hidden /> Today's tasks</CardToggle>
+          <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}>Today's tasks</CardToggle>
           <div className={s.headTools}>
             {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
             <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
@@ -109,6 +109,7 @@ function TaskRow({ task, data, today }: { task: Todo; data: TaskData; today: str
         onChange={(v) => void setTodoDone(task.id, v).catch(console.error)} />
       <PriorityBars priority={task.priority} />
       <span className={s.taskTitle} title={task.title}>{task.title}</span>
+      {task.repeat_id && <Repeat size={11} className={s.taskMeta} aria-label="Repeats" />}
       {subs && subs.length > 0 && (
         <span className={cx(s.taskMeta, "mono")} title="Subtasks done">{subs.filter((x) => x.done).length}/{subs.length}</span>
       )}

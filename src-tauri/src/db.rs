@@ -221,5 +221,28 @@ CREATE INDEX idx_events_remote ON events(source, remote_id);
         kind: MigrationKind::Up,
         // Focused time excluding pauses. NULL on rows from before v4 (readers fall back to ended - started).
         sql: "ALTER TABLE focus_sessions ADD COLUMN active_ms INTEGER;",
+    },
+    Migration {
+        version: 5,
+        description: "repeating tasks",
+        kind: MigrationKind::Up,
+        // A repeat is a template; each day it lands on gets an ordinary todo linked by todos.repeat_id.
+        sql: r#"
+CREATE TABLE todo_repeats (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 2,
+  subject_id TEXT,
+  freq TEXT NOT NULL,
+  days TEXT NOT NULL DEFAULT '[]',
+  anchor TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+ALTER TABLE todos ADD COLUMN repeat_id TEXT;
+CREATE INDEX idx_todos_repeat ON todos(repeat_id, due_date);
+"#,
     }]
 }

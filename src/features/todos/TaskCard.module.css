@@ -116,3 +116,4 @@
   .card:not(.dragging):hover { transform: none; }
   .dragging { transform: none; }
 }
+.repeatMark { color: var(--muted); flex: none; }

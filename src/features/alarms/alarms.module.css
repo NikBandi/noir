@@ -122,3 +122,6 @@
   margin-bottom: var(--space-4); color: var(--muted); font-size: var(--text-sm);
 }
 .startHint > span { flex: 1; min-width: 0; }
+/* "Next: 7:00 AM · in 8h" — reassurance that something will actually ring. */
+.status { max-width: 720px; margin: 0 auto var(--space-3); color: var(--strong-muted); font-size: var(--text-sm); }
+.status strong { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }

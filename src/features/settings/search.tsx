@@ -52,6 +52,7 @@ export const SETTINGS_INDEX = {
   "sidebar-mode": { section: "appearance", label: "Sidebar", keywords: "sidebar navigation nav auto-hide autohide hide collapse icons rail expanded peek edge panel" },
   "motion-level": { section: "motion", label: "Motion", keywords: "animation reduce reduced off instant spring accessibility" },
   "smooth-caret": { section: "editor", label: "Smooth caret", keywords: "cursor text typing glide" },
+  "toolbar-autohide": { section: "editor", label: "Auto-hide formatting bar", keywords: "notes toolbar hide formatting minimal distraction" },
   "caret-smoothness": { section: "editor", label: "Caret smoothness", keywords: "cursor trail floaty subtle" },
   "sfx-enabled": { section: "ui-sounds", label: "UI sounds (lofi)", keywords: "sound effects audio click chime mute" },
   "sfx-volume": { section: "ui-sounds", label: "UI sound volume", keywords: "loudness preview sound" },

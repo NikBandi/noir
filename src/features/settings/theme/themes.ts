@@ -36,7 +36,7 @@ const t = (id: string, name: string, group: Theme["group"], c: [string, string, 
 export const BUILTIN_THEMES: Theme[] = [
   t("noir-light",       "Noir Light",       "Noir",       ["#f6f3ee", "#ede9e2", "#e0dad0", "#1c1a17", "#7f776b", "#4d473f", "#94601f", "#ffffff"]),
   t("noir-dark",        "Noir Dark",        "Noir",       ["#121110", "#1b1a18", "#2a2825", "#ece8e1", "#8a847b", "#bcb6ac", "#e0a85a", "#121110"]),
-  t("raven",            "Raven",            "Noir",       ["#000000", "#0d0d0d", "#1c1c1c", "#ededed", "#6b6b6b", "#a8a8a8", "#f5f5f5", "#000000"]),
+  t("raven",            "Raven",            "Noir",       ["#000000", "#0d0d0d", "#1c1c1c", "#ededed", "#888888", "#b4b4b4", "#f5f5f5", "#000000"]),
   // Monkeytype (bg / sub-alt / sub / text / main)
   t("serika-dark",      "Serika Dark",      "Monkeytype", ["#323437", "#2c2e31", "#3e4044", "#d1d0c5", "#646669", "#a3a29a", "#e2b714", "#323437"]),
   t("serika",           "Serika",           "Monkeytype", ["#e1e1e3", "#d1d3d8", "#c4c6cb", "#323437", "#aaaeb3", "#5a5c60", "#e2b714", "#323437"]),
@@ -139,8 +139,8 @@ export function deriveColors(bg: string, fg: string, accent: string): ThemeColor
     accent,
     surface: mixHex(bg, ink, isDarkHex(bg) ? 0.07 : 0.035),
     line: mixHex(bg, ink, isDarkHex(bg) ? 0.15 : 0.1),
-    muted: ensureContrast(mixHex(ink, bg, 0.5), ink, bg, 3),
-    strongMuted: ensureContrast(mixHex(ink, bg, 0.25), ink, bg, 4.5),
+    muted: ensureContrast(mixHex(ink, bg, 0.5), ink, bg, 4.5),
+    strongMuted: ensureContrast(mixHex(ink, bg, 0.25), ink, bg, 7),
     accentFg: readableOn(accent),
   };
 }

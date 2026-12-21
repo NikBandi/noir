@@ -90,7 +90,7 @@ export function SidePanel(p: SidePanelProps) {
           const off = p.hidden.has(sub.id);
           return (
             <button key={sub.id} type="button" className={cx(s.subjectRow, off && s.subjectOff)} aria-pressed={!off}
-              onClick={() => p.onToggleSubject(sub.id)}>
+              title={off ? "Hidden · click to show" : "Shown · click to hide"} onClick={() => p.onToggleSubject(sub.id)}>
               {sub.id === NO_SUBJECT ? <span className={s.noDot} /> : <ColorDot color={sub.color} />}
               <span className={s.ellipsis}>{sub.name}</span>
               {off ? <EyeOff size={14} className={s.subjectEye} /> : <Eye size={14} className={s.subjectEye} />}

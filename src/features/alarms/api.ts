@@ -352,3 +352,11 @@ export async function restoreSound(id: string, alarmIds: string[]): Promise<void
   window.dispatchEvent(new Event(SOUNDS_CHANGED));
   await syncAlarms();
 }
+
+/** A one-off alarm whose time is in the past: it can't ring again until it's given a new date. */
+export function isPassedOneOff(a: Alarm, nowMs = Date.now()): boolean {
+  if (a.repeatDays.length || !a.date) return false;
+  const [h, m] = a.time.split(":").map(Number);
+  const d = new Date(`${a.date}T00:00:00`); d.setHours(h, m, 0, 0);
+  return d.getTime() <= nowMs;
+}

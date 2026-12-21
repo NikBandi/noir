@@ -342,6 +342,7 @@ export function ThemeSettings() {
         <div className={s.systemRow}>
           <Checkbox label="Follow Windows light / dark" checked={following}
             onChange={(v) => t.setActive(v ? SYSTEM : t.theme.id)} />
+          <span className={s.systemLabel} onClick={() => t.setActive(following ? t.theme.id : SYSTEM)}>Follow Windows light / dark</span>
           {following && (
             <span className={s.pair}>
               {t.themes.find((x) => x.id === t.systemPair.light)?.name ?? "Noir Light"}

@@ -18,6 +18,8 @@ export function MotionLevelProvider({ children }: { children: ReactNode }) {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.motion = level;
+    // Remembered for the next launch's intro, which plays before settings can be read.
+    try { localStorage.setItem("noir.motionLevel", level); } catch { /* storage unavailable */ }
     // "Off" means instant: MotionConfig's duration 0 doesn't cover springs/explicit per-animation transitions.
     MotionGlobalConfig.instantAnimations = level === "off";
   }, [level]);
