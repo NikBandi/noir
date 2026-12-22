@@ -153,7 +153,9 @@ function replaceFirst(file, re, replacement) {
   writeFileSync(file, src.replace(re, replacement));
 }
 const lockPath = p("package-lock.json");
-const versionFiles = [confPath, cargoPath, pkgPath, lockPath].filter((f) => existsSync(f));
+// The build rewrites the crate version in Cargo.lock; include it so the release commit leaves a clean tree.
+const cargoLockPath = p("src-tauri", "Cargo.lock");
+const versionFiles = [confPath, cargoPath, pkgPath, lockPath, cargoLockPath].filter((f) => existsSync(f));
 const originals = new Map(versionFiles.map((f) => [f, readFileSync(f, "utf8")]));
 const rollback = (why) => {
   for (const [f, src] of originals) writeFileSync(f, src);
