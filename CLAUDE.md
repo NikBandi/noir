@@ -34,6 +34,8 @@ Read this before searching. React + TypeScript front end in `src/`, Rust (Tauri 
 | Focus timer, full screen view, blocker | `src/features/focus/` (`FocusContext.tsx` state, `FocusPage.tsx` incl. `LockInHost`, `blocker.ts`) |
 | Alarms | `src/features/alarms/` (`api.ts`, `AlarmsPage.tsx`, `AlarmHost.tsx`), Rust `src-tauri/src/alarms.rs` |
 | Settings page and search index | `src/features/settings/SettingsPage.tsx`, `search.tsx` (every row needs an id there) |
+| Backups and restore | `src-tauri/src/backup.rs` (snapshot, retention, restore swap at startup), `src/lib/backup.ts`, `src/features/settings/BackupSettings.tsx` |
+| Export | `src/features/settings/export/` (Markdown, CSV, ICS, JSON formatters), `src-tauri/src/export.rs` (Rust-side save dialogs and writes) |
 | Auto-updates | `src/features/updates/updateService.ts`, `UpdateBanner.tsx` |
 | DB access, settings store, dates | `src/lib/db.ts`, `src/lib/settings.ts`, `src/lib/dates.ts` |
 | DB schema and migrations | `src-tauri/src/db.rs` (never edit a shipped migration: add a new version) |
