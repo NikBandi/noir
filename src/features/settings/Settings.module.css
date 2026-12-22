@@ -23,6 +23,9 @@
   transition: background-color var(--dur-hover, 150ms) var(--ease-standard, ease); }
 .sectionHead:hover:not(:disabled) { background-color: color-mix(in srgb, var(--surface) 55%, transparent); }
 .sectionHead:disabled { cursor: default; opacity: 1; }
+/* Full-width bar: the app-wide press shrink reads as the whole box zooming in, so press darkens instead. */
+.sectionHead { scale: none; }
+.sectionHead:active:not(:disabled) { background-color: color-mix(in srgb, var(--surface) 85%, transparent); }
 .sectionIcon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); color: var(--fg); }
 .sectionTitle { flex: none; font-weight: 500; }
 .sectionSummary { flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: var(--text-sm);
