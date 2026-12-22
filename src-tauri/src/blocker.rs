@@ -255,6 +255,11 @@ fn foreign_helper() -> Option<String> {
 }
 
 #[cfg(not(target_os = "macos"))]
+fn foreign_helper() -> Option<String> {
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
 const HELPER_FILE: &str = winpaths::HELPER_EXE;
 #[cfg(target_os = "macos")]
 const HELPER_FILE: &str = mac::BUNDLED_HELPER;
@@ -362,7 +367,6 @@ fn command_lock() -> &'static tokio::sync::Mutex<()> {
 /// Problems Noir can see without privileges: a hosts file the helper will refuse to edit (e.g. unbalanced
 /// markers) and the last error the helper recorded in its admin-only folder.
 fn hosts_error() -> Option<String> {
-    #[cfg(target_os = "macos")]
     if let Some(e) = foreign_helper() {
         return Some(e);
     }
