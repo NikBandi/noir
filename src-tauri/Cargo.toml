@@ -30,11 +30,11 @@ chrono = "0.4"
 rodio = { version = "0.23", default-features = false, features = ["playback", "mp3", "wav", "flac", "vorbis"] }
 uuid = { version = "1", features = ["v4"] }
 spellbook = "0.4"
-# Calendar sync (oauth.rs): HTTPS via rustls + ring, tokens in Windows Credential Manager.
+# Calendar sync (oauth.rs): HTTPS via rustls + ring, tokens in Windows Credential Manager / the macOS Keychain.
 tauri-plugin-opener = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-keyring = { version = "3", features = ["windows-native"] }
+keyring = { version = "3", features = ["windows-native", "apple-native"] }
 tokio = { version = "1", features = ["sync", "time"] }
 sha2 = "0.10"
 base64 = "0.22"

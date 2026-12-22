@@ -26,17 +26,38 @@
 //! What we do: lock the source image against writes/deletes while copying, check the locked file is the image
 //! actually running, verify the Program Files copy's SHA-256, run uninstall from the Program Files copy, and
 //! load DLLs only from System32. Signing the helper (and checking the signature before copying) is the fix.
+//!
+//! macOS (see blocker_mac.rs): the same binary is the root LaunchDaemon's program.
+//!   noir-blocker apply UID REQUEST     (root, from launchd) rewrites the marker block of /etc/hosts from the
+//!       request file baked into the daemon plist.
+//!   noir-blocker install UID REQUEST   (root, from Noir's password prompt, run as the installed copy) writes
+//!       and bootstraps the daemon plist.
+//!   noir-blocker uninstall             (root) clears the hosts block, removes the daemon, its state and itself.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// On macOS the Windows install/check path is compiled but unused.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 #[path = "../hosts.rs"]
 mod hosts;
 #[path = "../winpaths.rs"]
 mod winpaths;
+#[path = "../blocker_mac.rs"]
+mod blocker_mac;
 
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "macos")]
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(e) = mac::run(&args) {
+        eprintln!("noir-blocker: {e}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn main() {
     harden_dll_search();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -139,6 +160,11 @@ fn first_seen(state_dir: Option<&Path>, request_hash: &str, now: i64) -> i64 {
 /// broken or tampered request can never leave the machine stuck blocked).
 fn desired_domains(request_dir: Option<&Path>, state_dir: Option<&Path>, now: i64) -> Vec<String> {
     let Some(buf) = request_dir.and_then(read_request) else { return vec![] };
+    desired_from_request(&buf, state_dir, now)
+}
+
+/// `desired_domains` for request bytes already read safely.
+fn desired_from_request(buf: &[u8], state_dir: Option<&Path>, now: i64) -> Vec<String> {
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf) else { return vec![] };
     if v.get("action").and_then(|a| a.as_str()) != Some("block") {
         return vec![];
@@ -147,7 +173,7 @@ fn desired_domains(request_dir: Option<&Path>, state_dir: Option<&Path>, now: i6
     if expires <= now {
         return vec![];
     }
-    let seen = first_seen(state_dir, &sha256_hex(&buf), now);
+    let seen = first_seen(state_dir, &sha256_hex(buf), now);
     if hosts::effective_expiry(expires, seen, now) <= now {
         return vec![];
     }
@@ -460,6 +486,115 @@ fn check() -> i32 {
     let theirs = installed.as_deref().and_then(file_sha256);
     let task = winpaths::run_hidden(&winpaths::schtasks_exe(), &["/Query", "/TN", winpaths::TASK_NAME]).0;
     if task && mine.is_some() && mine == theirs { 0 } else { 2 }
+}
+
+// ---------- macOS ----------
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::*;
+    use crate::blocker_mac::{self as m, os};
+
+    pub fn run(args: &[String]) -> Result<(), String> {
+        if !os::is_root() {
+            return Err("must run as root".into());
+        }
+        match args.first().map(String::as_str) {
+            Some("apply") => apply(args),
+            Some("install") => install(args),
+            Some("uninstall") => uninstall(),
+            other => Err(format!("unknown command {other:?}")),
+        }
+    }
+
+    /// `UID REQUEST` as baked into the plist / install script, validated again here.
+    fn target(args: &[String]) -> Result<(u32, String), String> {
+        let uid: u32 = args.get(1).and_then(|u| u.parse().ok()).filter(|u| *u != 0).ok_or("invalid uid")?;
+        let req = args.get(2).filter(|r| m::valid_request_path(r)).ok_or("invalid request path")?;
+        Ok((uid, req.clone()))
+    }
+
+    fn state_dir() -> Option<&'static Path> {
+        let d = Path::new(m::STATE_DIR);
+        std::fs::symlink_metadata(d).is_ok_and(|md| md.is_dir()).then_some(d)
+    }
+
+    fn write_hosts(domains: &[String]) -> Result<(), String> {
+        let path = Path::new(m::HOSTS_PATH);
+        let original = std::fs::read(path).map_err(|e| format!("read hosts: {e}"))?;
+        let updated = hosts::rewrite(&original, domains)?;
+        if updated == original {
+            return Ok(());
+        }
+        os::replace_file(path, &updated)?;
+        os::flush_dns();
+        Ok(())
+    }
+
+    fn apply(args: &[String]) -> Result<(), String> {
+        let (uid, req) = target(args)?;
+        let state = state_dir();
+        let domains = os::read_request(Path::new(&req), uid).map(|b| desired_from_request(&b, state, now_ms())).unwrap_or_default();
+        let res = write_hosts(&m::sanitize_domains(&domains).0);
+        if let Some(dir) = state {
+            let f = dir.join(m::LAST_ERROR_FILE);
+            match &res {
+                Ok(()) => {
+                    let _ = std::fs::remove_file(f);
+                }
+                Err(e) => {
+                    let _ = os::replace_file(&f, e.as_bytes());
+                }
+            }
+        }
+        res
+    }
+
+    fn install(args: &[String]) -> Result<(), String> {
+        use std::os::unix::fs::PermissionsExt;
+        let (uid, req) = target(args)?;
+        let me = std::env::current_exe().map_err(|e| e.to_string())?;
+        if me != Path::new(m::INSTALLED_HELPER) {
+            return Err(format!("install must run from {}", m::INSTALLED_HELPER));
+        }
+        std::fs::create_dir_all(m::STATE_DIR).map_err(|e| format!("create state dir: {e}"))?;
+        let sd = std::fs::symlink_metadata(m::STATE_DIR).map_err(|e| e.to_string())?;
+        if !sd.is_dir() {
+            return Err(format!("{} is not a directory", m::STATE_DIR));
+        }
+        std::os::unix::fs::chown(m::STATE_DIR, Some(0), Some(0)).map_err(|e| format!("chown state dir: {e}"))?;
+        std::fs::set_permissions(m::STATE_DIR, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        // A fresh install starts with fresh state.
+        let _ = std::fs::remove_file(Path::new(m::STATE_DIR).join("state.json"));
+        let plist = m::launchd_plist(uid, &req)?;
+        let path = Path::new(m::PLIST_PATH);
+        let _ = launchctl(&["bootout", &format!("system/{}", m::LABEL)]);
+        os::replace_file(path, plist.as_bytes())?;
+        std::os::unix::fs::chown(path, Some(0), Some(0)).map_err(|e| format!("chown plist: {e}"))?;
+        let (ok, out) = launchctl(&["bootstrap", "system", m::PLIST_PATH]);
+        if !ok {
+            return Err(format!("launchctl bootstrap failed: {}", out.trim()));
+        }
+        Ok(())
+    }
+
+    fn uninstall() -> Result<(), String> {
+        let hosts_res = write_hosts(&[]);
+        let _ = launchctl(&["bootout", &format!("system/{}", m::LABEL)]);
+        let _ = std::fs::remove_file(m::PLIST_PATH);
+        if state_dir().is_some() {
+            let _ = std::fs::remove_dir_all(m::STATE_DIR);
+        }
+        let _ = std::fs::remove_file(m::INSTALLED_HELPER);
+        hosts_res
+    }
+
+    fn launchctl(args: &[&str]) -> (bool, String) {
+        match std::process::Command::new("/bin/launchctl").args(args).output() {
+            Ok(o) => (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),
+            Err(e) => (false, e.to_string()),
+        }
+    }
 }
 
 #[cfg(test)]

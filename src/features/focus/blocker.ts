@@ -19,7 +19,7 @@ export interface BlockerStatus {
   warning: string | null;
   /** Persistent hosts-file / helper problem (e.g. damaged markers). */
   error: string | null;
-  /** False on standard Windows accounts: the helper can't be installed. */
+  /** False on standard Windows accounts: the helper can't be installed. Always true on macOS. */
   adminCapable: boolean;
 }
 
@@ -28,6 +28,8 @@ const DEFAULT_EXPIRY_MS = 3 * 60 * 60 * 1000;
 
 export const blockerStatus = () => invoke<BlockerStatus>("blocker_status");
 export const blockerInstallHelper = () => invoke<BlockerStatus>("blocker_install_helper");
+/** macOS only: remove the launch daemon and helper (password prompt). */
+export const blockerUninstallHelper = () => invoke<BlockerStatus>("blocker_uninstall_helper");
 export const listRunningApps = () => invoke<string[]>("list_running_apps");
 const blockerStart = (domains: string[], apps: string[], until: number) => invoke<BlockerStatus>("blocker_start", { domains, apps, until });
 const blockerStop = () => invoke<BlockerStatus>("blocker_stop");
@@ -71,11 +73,7 @@ export function normalizeSite(raw: string): string | null {
   return d;
 }
 
-export function normalizeApp(raw: string): string | null {
-  const base = raw.trim().toLowerCase().split(/[\\/]/).pop() ?? "";
-  const name = base.endsWith(".exe") ? base : `${base}.exe`;
-  return name.length > 4 && name.length <= 64 && /^[a-z0-9 ._\-+()]+\.exe$/.test(name) ? name : null;
-}
+export { normalizeApp } from "./appNames";
 
 // ---- session state (tiny store so Settings / Focus can show what's active) ----
 

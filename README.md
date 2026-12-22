@@ -46,13 +46,28 @@ shortcuts for almost everything, adjustable motion, and automatic updates.
 
 ## Installation
 
-Noir currently runs on **Windows 10 and 11** (64-bit).
+Noir runs on **Windows 10 and 11** (64-bit) and, in beta, on **macOS** (Apple Silicon and Intel).
+
+### Windows
 
 1. Go to the [latest release](https://github.com/NikBandi/noir/releases/latest).
 2. Download `Noir_x.y.z_x64-setup.exe`.
 3. Run it. Noir installs for your user account only, so no administrator rights are needed.
 4. Windows SmartScreen may warn about an unrecognised app because the installer isn't signed with a paid
    code-signing certificate yet. Click **More info → Run anyway**.
+
+### macOS (beta)
+
+1. Go to the [latest release](https://github.com/NikBandi/noir/releases/latest).
+2. Download `Noir_x.y.z_universal.dmg`. One file works on both Apple Silicon and Intel Macs.
+3. Open it and drag **Noir** into **Applications**.
+4. The first time you open Noir, macOS blocks it with "Noir can't be opened because Apple cannot check it for
+   malicious software". This is because Noir isn't notarized with a paid Apple developer account. Click **Done**,
+   then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Noir, and
+   confirm. On macOS 14 and earlier you can instead right-click Noir in Applications and choose **Open**.
+   You only need to do this once.
+5. The first time you turn on the website and app blocker, macOS asks for your Mac password. Noir needs it once
+   to install the small helper that edits the blocked-sites section of `/etc/hosts`.
 
 ### Updates
 
@@ -62,7 +77,8 @@ or check by hand, in **Settings → Updates**.
 
 ### Uninstalling
 
-Use **Settings → Apps → Installed apps → Noir → Uninstall** in Windows. Your data stays in your user folder,
+Use **Settings → Apps → Installed apps → Noir → Uninstall** in Windows. On macOS, drag Noir from Applications to
+the Trash. Your data stays in your user folder,
 so a later reinstall picks up where you left off.
 
 ---

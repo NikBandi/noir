@@ -3,9 +3,10 @@ import { Lock, Plus, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { Button, Input, cx } from "../../components/ui";
 import { useFocus } from "../focus/FocusContext";
 import {
-  addBlockItems, blockerInstallHelper, listRunningApps, loadBlocklist, normalizeApp, normalizeSite,
+  addBlockItems, blockerInstallHelper, blockerUninstallHelper, listRunningApps, loadBlocklist, normalizeApp, normalizeSite,
   refreshBlockerStatus, removeBlockItem, testSiteBlocking, useBlockerState, type BlockItem, type BlockKind,
 } from "../focus/blocker";
+import { APP_PLACEHOLDER, GAME_APPS, IS_MAC } from "../focus/appNames";
 import { SettingBlock, SubGroup } from "./search";
 import s from "./BlocklistSettings.module.css";
 
@@ -13,7 +14,7 @@ const PRESETS: { id: string; label: string; sites: string[]; apps?: string[] }[]
   { id: "social", label: "Social", sites: ["facebook.com", "instagram.com", "x.com", "twitter.com", "tiktok.com", "reddit.com", "snapchat.com", "linkedin.com", "threads.net", "pinterest.com"] },
   { id: "video", label: "Video", sites: ["youtube.com", "netflix.com", "twitch.tv", "primevideo.com", "disneyplus.com", "hulu.com", "vimeo.com"] },
   { id: "games", label: "Games", sites: ["store.steampowered.com", "steamcommunity.com", "epicgames.com", "roblox.com", "chess.com", "miniclip.com"],
-    apps: ["steam.exe", "epicgameslauncher.exe", "battle.net.exe", "riotclientservices.exe", "robloxplayerbeta.exe"] },
+    apps: GAME_APPS },
   { id: "news", label: "News", sites: ["news.ycombinator.com", "cnn.com", "bbc.com", "nytimes.com", "theguardian.com", "foxnews.com", "news.google.com"] },
 ];
 
@@ -46,6 +47,12 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
     setNote("Blocker helper installed. Websites can now be blocked without prompts.");
   });
 
+  const uninstall = () => run("uninstall", async () => {
+    await blockerUninstallHelper();
+    await refreshBlockerStatus();
+    setNote("Blocker helper removed. Websites are no longer blocked.");
+  });
+
   const test = () => run("test", async () => {
     const { ok, warning } = await testSiteBlocking();
     setNote(ok ? "Test passed: example.com was blocked and then unblocked." : `Test failed${warning ? `: ${warning}` : "."}`);
@@ -62,6 +69,7 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
             <>Website blocking is ready.</>
           ) : (
             <>Websites can't be blocked yet — the blocker helper isn't installed. Apps are still blocked.
+              {IS_MAC && status.helperBundled && <span className={s.muted}> Installing asks for your Mac password once.</span>}
               {!status.helperBundled && <span className={s.muted}> (Not available in this build.)</span>}
               {status.helperBundled && !status.adminCapable && (
                 <span className={s.muted}> Website blocking needs a Windows administrator account.</span>
@@ -69,7 +77,12 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
           )}
         </div>
         {status && !status.helperInstalled && status.helperBundled && status.adminCapable && (
-          <Button size="sm" onClick={install} disabled={busy !== null}>{busy === "install" ? "Waiting for approval…" : "Install blocker helper"}</Button>
+          <Button size="sm" onClick={install} disabled={busy !== null}>{busy === "install" ? (IS_MAC ? "Waiting for your password…" : "Waiting for approval…") : "Install blocker helper"}</Button>
+        )}
+        {IS_MAC && status?.helperInstalled && (
+          <Button size="sm" variant="ghost" onClick={uninstall} disabled={busy !== null || sessionOn} title={sessionOn ? "Unavailable during a session" : undefined}>
+            {busy === "uninstall" ? "Waiting for your password…" : "Remove"}
+          </Button>
         )}
         {status?.helperInstalled && (
           <Button size="sm" variant="ghost" onClick={test} disabled={busy !== null || sessionOn} title={sessionOn ? "Unavailable during a session" : undefined}>
@@ -108,7 +121,7 @@ export function BlocklistSettings({ onCountChange }: { onCountChange?: (n: numbe
         </SubGroup>
 
         <SubGroup id="block-apps" title="Apps" summary={apps.length}>
-        <ListEditor kind="app" title="Apps" placeholder="discord.exe" items={apps} onError={setError}
+        <ListEditor kind="app" title="Apps" placeholder={APP_PLACEHOLDER} items={apps} onError={setError}
           onAdd={(v) => run("add", () => addBlockItems("app", [v]))} onRemove={(id) => run("rm", () => removeBlockItem(id))}>
           <RunningAppsPicker existing={apps.map((a) => a.value)} onPick={(v) => run("add", () => addBlockItems("app", [v]))} />
         </ListEditor>

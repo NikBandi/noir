@@ -161,7 +161,12 @@ pub fn validate_dir(s: &str) -> Result<PathBuf, String> {
     }
     let canon = fs::canonicalize(&p).map_err(|_| "That folder doesn't exist.".to_string())?;
     if is_forbidden_dir(&canon, &protected_roots(), other_profiles_root().as_deref(), own_profile().as_deref()) {
-        return Err("Choose a folder outside Windows and program folders.".into());
+        return Err(if cfg!(windows) {
+            "Choose a folder outside Windows and program folders."
+        } else {
+            "Choose a folder outside system and app folders."
+        }
+        .into());
     }
     Ok(p)
 }
@@ -227,11 +232,41 @@ fn other_profiles_root() -> Option<PathBuf> {
 fn own_profile() -> Option<PathBuf> {
     known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile)
 }
-#[cfg(not(windows))]
+/// macOS system and app folders. Canonical forms are added too, since `/etc` and `/var` resolve into `/private`.
+#[cfg(target_os = "macos")]
+fn protected_roots() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for r in ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/etc", "/var", "/private", "/opt", "/cores"] {
+        let p = PathBuf::from(r);
+        if let Ok(c) = fs::canonicalize(&p) {
+            if c != p {
+                out.push(c);
+            }
+        }
+        out.push(p);
+    }
+    // The user's own ~/Applications and login items are off limits too. The rest of ~/Library stays allowed so
+    // iCloud Drive (~/Library/Mobile Documents) and cloud storage folders can hold backups.
+    if let Some(home) = own_profile() {
+        out.push(home.join("Applications"));
+        out.push(home.join("Library").join("LaunchAgents"));
+    }
+    out
+}
+#[cfg(target_os = "macos")]
+fn other_profiles_root() -> Option<PathBuf> {
+    Some(PathBuf::from("/Users"))
+}
+#[cfg(target_os = "macos")]
+fn own_profile() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute())?;
+    Some(fs::canonicalize(&home).unwrap_or(home))
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 fn protected_roots() -> Vec<PathBuf> { vec![] }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn other_profiles_root() -> Option<PathBuf> { None }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn own_profile() -> Option<PathBuf> { None }
 
 fn default_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -788,6 +823,25 @@ mod tests {
             assert!(validate_dir(&protected_roots()[0].to_string_lossy()).is_err(), "real Windows folder refused");
             assert!(!protected_roots().is_empty());
         }
+    }
+
+    #[test]
+    fn forbidden_unix_dirs() {
+        let prot = [PathBuf::from("/System"), PathBuf::from("/private"), PathBuf::from("/Users/me/Library/LaunchAgents")];
+        let profiles = PathBuf::from("/Users");
+        let own = PathBuf::from("/Users/me");
+        let f = |p: &str| is_forbidden_dir(Path::new(p), &prot, Some(&profiles), Some(&own));
+        assert!(f("/System/Library"));
+        assert!(f("/private/etc"));
+        assert!(f("/Users/other/Documents"));
+        assert!(f("/Users/Shared"));
+        assert!(f("/Users/me/Library/LaunchAgents/x"));
+        assert!(!f("/Users/me/Library/Mobile Documents"));
+        assert!(!f("/Users/me/Documents/Noir Backups"));
+        assert!(!f("/Volumes/Backup"));
+        assert!(!f("/SystemBackups"));
+        #[cfg(target_os = "macos")]
+        assert!(validate_dir("/etc").is_err(), "real system folder refused");
     }
 
     #[test]

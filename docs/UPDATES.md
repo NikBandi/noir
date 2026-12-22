@@ -41,6 +41,31 @@ password, set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as well.
 
 Add `--skip-build` to regenerate `latest.json` from an existing build.
 
+## macOS build (beta)
+
+There is no Mac in the release loop, so macOS is built on GitHub Actions by `.github/workflows/macos.yml`.
+With `--publish` (and unless you pass `--no-mac`), once the Windows release is live the script:
+
+1. starts the workflow with `gh workflow run macos.yml -f tag=vX.Y.Z` and waits for it with `gh run watch`.
+   The job checks out the tag and runs `tauri build --target universal-apple-darwin --bundles app,dmg` with
+   `createUpdaterArtifacts` off and an ad-hoc code signature (`signingIdentity: "-"`). It then tars `Noir.app`
+   itself into `Noir_X.Y.Z_universal.app.tar.gz`, the same format the updater expects. **The private key is
+   never sent to GitHub**; no secret is configured there.
+2. downloads the `noir-macos` artifact into `release/vX.Y.Z/mac/` with `gh run download`.
+3. signs the tarball locally with the same key as Windows (`tauri signer sign --app-version X.Y.Z`).
+4. downloads the published `latest.json`, adds `darwin-aarch64` and `darwin-x86_64` (both pointing at the one
+   universal tarball, with its signature) and keeps `windows-x86_64` untouched.
+5. uploads the `.dmg`, the `.app.tar.gz` and its `.sig`, then re-uploads `latest.json` with `--clobber`.
+
+If any of that fails, the Windows release is already complete and Windows users update normally. Retry only the
+mac part with:
+
+    npm run release -- --mac-only vX.Y.Z
+
+The app is not notarized (no paid Apple developer account), so users approve it once in
+System Settings → Privacy & Security; see the README. Updates installed by the updater replace the app in place
+and are not blocked again. The workflow also runs as a compile check on pushes to `main` that touch `src-tauri/`.
+
 ## Requirements and alternatives
 
 - The endpoint only works while `NikBandi/noir` is a **public** repository. Release assets from private repos
@@ -48,6 +73,6 @@ Add `--skip-build` to regenerate `latest.json` from an existing build.
 - Alternatives: host `latest.json` and the installers on any static HTTPS host (GitHub Pages, S3/R2, your own
   server) and change `plugins.updater.endpoints`. Old installs keep checking the old URL, so keep it working,
   or keep shipping one last `latest.json` there that points to the new location.
-- Only the NSIS installer (`windows-x86_64`) is listed in `latest.json`. People who installed from the MSI are
+- On Windows only the NSIS installer (`windows-x86_64`) is listed in `latest.json`. People who installed from the MSI are
   updated by the NSIS package too. NSIS is a per-user install, so mixing the two can leave two copies. Ship the
   setup `.exe` as the main download.

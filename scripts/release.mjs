@@ -5,7 +5,7 @@
 // -> latest.json -> with --publish: commit bump, tag, push, then `gh release create --verify-tag`.
 // See docs/UPDATES.md.
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,18 +17,108 @@ const p = (...x) => join(root, ...x);
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
-const bump = args.find((a) => !a.startsWith("--") && a !== opt("--notes") && a !== opt("--notes-file"));
-const USAGE = `Usage: npm run release -- <patch|minor|major|x.y.z> [--notes "..."] [--notes-file f] [--publish] [--skip-build]
+const valueOpts = ["--notes", "--notes-file", "--mac-only"];
+const bump = args.find((a, i) => !a.startsWith("--") && !valueOpts.includes(args[i - 1]));
+const USAGE = `Usage: npm run release -- <patch|minor|major|x.y.z> [--notes "..."] [--notes-file f] [--publish] [--skip-build] [--no-mac]
+       npm run release -- --mac-only vX.Y.Z
 
   --notes / --notes-file  release notes shown in the in-app update banner
   --skip-build            reuse installers already in src-tauri/target/release/bundle
   --publish               requires a clean git tree; commits the version bump, tags it, pushes
-                          branch + tag, then creates the GitHub release on that exact commit`;
+                          branch + tag, then creates the GitHub release on that exact commit.
+                          Then builds macOS on GitHub Actions and adds it to the release (skip with --no-mac)
+  --mac-only <tag>        only the macOS part, for an existing release (retry after a failed mac build)`;
 if (flag("--help") || flag("-h")) { console.log(USAGE); process.exit(0); }
-if (!bump) { console.error(USAGE); process.exit(1); }
+const macOnlyTag = opt("--mac-only");
+if (flag("--mac-only") && !/^v\d+\.\d+\.\d+$/.test(macOnlyTag ?? "")) { console.error(USAGE); process.exit(1); }
+if (!bump && !macOnlyTag) { console.error(USAGE); process.exit(1); }
 
 const sh = (cmd) => execSync(cmd, { cwd: root, encoding: "utf8" }).trim();
 const fail = (msg) => { console.error(`\n${msg}`); process.exit(1); };
+const keyPath = process.env.TAURI_SIGNING_PRIVATE_KEY_PATH || join(homedir(), ".tauri", "noir-updater.key");
+
+// ---- macOS ---------------------------------------------------------------
+// The universal app is built unsigned on GitHub Actions (.github/workflows/macos.yml); the updater
+// tarball is signed here with the local key, which never leaves this machine.
+const MAC_ARTIFACT = "noir-macos";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Adds both darwin targets, pointing at the one universal tarball, to an updater manifest. */
+function withMac(manifest, signature, url) {
+  const entry = { signature, url };
+  return { ...manifest, platforms: { ...manifest.platforms, "darwin-aarch64": entry, "darwin-x86_64": { ...entry } } };
+}
+
+async function releaseMac(macTag) {
+  const ver = macTag.slice(1);
+  const run = (c) => { console.log(`> ${c}`); execSync(c, { cwd: root, stdio: "inherit" }); };
+  const dir = p("release", macTag, "mac");
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(keyPath)) throw new Error(`Signing key not found at ${keyPath}`);
+  sh(`gh release view ${macTag} --repo ${REPO} --json tagName`); // throws if the release doesn't exist
+
+  // 1. Dispatch and find the run (gh workflow run doesn't print its id).
+  const since = Date.now() - 60_000;
+  run(`gh workflow run macos.yml -f tag=${macTag} --repo ${REPO}`);
+  let runId;
+  for (let i = 0; i < 30 && !runId; i++) {
+    await sleep(5000);
+    const runs = JSON.parse(sh(`gh run list --workflow macos.yml --event workflow_dispatch --repo ${REPO} -L 10 --json databaseId,createdAt`));
+    runId = runs.filter((r) => Date.parse(r.createdAt) >= since).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0]?.databaseId;
+  }
+  if (!runId) throw new Error("Could not find the macOS workflow run that was just started.");
+  console.log(`macOS build: https://github.com/${REPO}/actions/runs/${runId}`);
+
+  // 2. Wait, then download.
+  run(`gh run watch ${runId} --exit-status --interval 30 --repo ${REPO}`);
+  rmSync(dir, { recursive: true, force: true });
+  run(`gh run download ${runId} -n ${MAC_ARTIFACT} -D "${dir}" --repo ${REPO}`);
+  const names = readdirSync(dir);
+  const tarName = names.find((n) => n.endsWith(".app.tar.gz"));
+  const dmgName = names.find((n) => n.endsWith(".dmg"));
+  if (!tarName || !dmgName) throw new Error(`Artifact is missing the .dmg or .app.tar.gz (got: ${names.join(", ")})`);
+  const tar = join(dir, tarName);
+
+  // 3. Sign the updater tarball locally (writes <tar>.sig).
+  const env = {
+    ...process.env,
+    TAURI_SIGNING_PRIVATE_KEY: readFileSync(keyPath, "utf8").trim(),
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "",
+  };
+  delete env.TAURI_SIGNING_PRIVATE_KEY_PATH;
+  const s = spawnSync("npx", ["tauri", "signer", "sign", "--app-version", ver, `"${tar}"`], { cwd: root, env, stdio: "inherit", shell: true });
+  if (s.status !== 0 || !existsSync(`${tar}.sig`)) throw new Error("Signing the macOS tarball failed.");
+
+  // 4. latest.json: start from the one on the release so the Windows entry stays exactly as published.
+  const dl = join(dir, "published");
+  mkdirSync(dl, { recursive: true });
+  run(`gh release download ${macTag} -p latest.json -D "${dl}" --clobber --repo ${REPO}`);
+  const manifest = JSON.parse(readFileSync(join(dl, "latest.json"), "utf8"));
+  if (manifest.version !== ver) throw new Error(`latest.json on ${macTag} is for ${manifest.version}, not ${ver}`);
+  const url = `https://github.com/${REPO}/releases/download/${macTag}/${tarName.replace(/ /g, ".")}`;
+  const latest = join(p("release", macTag), "latest.json");
+  writeFileSync(latest, JSON.stringify(withMac(manifest, readFileSync(`${tar}.sig`, "utf8").trim(), url), null, 2) + "\n");
+
+  // 5. Upload. The binaries first, latest.json last, so the updater never points at a missing file.
+  run(`gh release upload ${macTag} "${join(dir, dmgName)}" "${tar}" "${tar}.sig" --clobber --repo ${REPO}`);
+  run(`gh release upload ${macTag} "${latest}" --clobber --repo ${REPO}`);
+  console.log(`\nmacOS added to ${macTag}.`);
+}
+
+async function releaseMacOrExplain(macTag) {
+  try {
+    await releaseMac(macTag);
+  } catch (e) {
+    fail(`macOS step failed: ${e.message}
+The Windows release ${macTag} is complete and unaffected. Retry only the macOS part with:
+  npm run release -- --mac-only ${macTag}`);
+  }
+}
+
+if (macOnlyTag) {
+  await releaseMacOrExplain(macOnlyTag);
+  process.exit(0);
+}
 
 // ---- version -------------------------------------------------------------
 const confPath = p("src-tauri", "tauri.conf.json");
@@ -48,7 +138,6 @@ const version = next(current, bump);
 const tag = `v${version}`;
 
 // ---- preflight (before touching any file, so a failed run can simply be re-run) ----
-const keyPath = process.env.TAURI_SIGNING_PRIVATE_KEY_PATH || join(homedir(), ".tauri", "noir-updater.key");
 if (!flag("--skip-build") && !existsSync(keyPath)) {
   fail(`Signing key not found at ${keyPath}. Set TAURI_SIGNING_PRIVATE_KEY_PATH. Nothing was changed.`);
 }
@@ -147,8 +236,10 @@ if (flag("--publish")) {
 Installers are built in ${outDir}. Finish by hand from where it stopped:
   git commit -m "Release ${tag}" -- ${relFiles}
   git tag ${tag} && git push origin HEAD && git push origin ${tag}
-  ${ghCmd(" --verify-tag")}`);
+  ${ghCmd(" --verify-tag")}
+Then add macOS with: npm run release -- --mac-only ${tag}`);
   }
+  if (!flag("--no-mac")) await releaseMacOrExplain(tag);
 } else {
   console.log("Next steps:\n  1. Commit the version bump, tag that commit and push both (the release must point at it):");
   console.log(`     git commit -m "Release ${tag}" -- ${relFiles}`);

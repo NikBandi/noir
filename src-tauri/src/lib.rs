@@ -15,6 +15,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, WindowEvent,
 };
+#[cfg(target_os = "macos")]
+use tauri::menu::{PredefinedMenuItem, Submenu};
 
 /// Reply channel for a pending tray "Quit" (see `request_quit`).
 static QUIT_REPLY: std::sync::Mutex<Option<std::sync::mpsc::Sender<QuitMsg>>> = std::sync::Mutex::new(None);
@@ -25,7 +27,7 @@ enum QuitMsg {
     Defer,
 }
 
-/// Arg passed by the "Start Noir with Windows" login entry: start hidden in the tray.
+/// Arg passed by the "Start Noir with Windows" / macOS login item: start hidden in the tray.
 pub const MINIMIZED_ARG: &str = "--minimized";
 
 /// This process was launched at sign-in with `--minimized`, so the window stays hidden until the user opens it.
@@ -68,6 +70,54 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// The macOS menu bar. Without an Edit menu, Cmd+C/V/X/A/Z do nothing in text fields. "Quit Noir" (Cmd+Q) is a
+/// custom item so it goes through `request_quit` like the tray Quit.
+#[cfg(target_os = "macos")]
+fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let quit = MenuItem::with_id(app, "app-quit", "Quit Noir", true, Some("CmdOrCtrl+Q"))?;
+    let noir = Submenu::with_items(
+        app,
+        "Noir",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, Some("About Noir"), None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&noir, &edit, &window])
 }
 
 /// Tray "Quit" and window close: ask the frontend first so a strict focus session can refuse (it shows the window and
@@ -124,7 +174,14 @@ fn quit_defer() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(build_app_menu).on_menu_event(|app, event| {
+        if event.id.as_ref() == "app-quit" {
+            request_quit(app);
+        }
+    });
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)))
         .plugin(
             tauri_plugin_sql::Builder::default()
@@ -178,9 +235,14 @@ pub fn run() {
         .on_window_event(|window, event| {
             // Closing the window quits Noir, through the same path as tray Quit so the strict-focus
             // refusal and the "alarms won't ring" confirm apply (the exit itself happens in request_quit).
+            // On macOS the red button only hides the window (the Mac convention): Noir keeps running in the
+            // menu bar and Dock, and Cmd+Q / tray Quit go through request_quit.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
+                    #[cfg(target_os = "macos")]
+                    let _ = window.hide();
+                    #[cfg(not(target_os = "macos"))]
                     request_quit(window.app_handle());
                 }
             }
@@ -226,8 +288,23 @@ pub fn run() {
             blocker::blocker_start,
             blocker::blocker_stop,
             blocker::blocker_install_helper,
+            blocker::blocker_uninstall_helper,
             blocker::list_running_apps,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Noir");
+        .build(tauri::generate_context!())
+        .expect("error while running Noir")
+        .run(|_app, _event| {
+            // Clicking the Dock icon while the window is hidden brings it back.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main_window(_app);
+            }
+            // Cmd+Q from the Dock menu or at logout asks to exit: route it through the quit guard. request_quit
+            // ends with app.exit(0), which arrives here with a code and is let through.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = _event {
+                api.prevent_exit();
+                request_quit(_app);
+            }
+        });
 }

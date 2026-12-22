@@ -10,9 +10,20 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { launchedMinimized } from "./lib/native";
 import { runDailyBackup } from "./lib/backup";
 import { playIntro, skipIntro } from "./app/intro";
+import { IS_MAC } from "./app/shortcuts";
 
 applyCachedTheme();
 installInputCaret();
+
+// macOS: the title bar is an overlay (tauri.macos.conf.json), so the app leaves a strip at the top for the traffic
+// lights, and that strip drags the window.
+if (IS_MAC) {
+  document.documentElement.dataset.platform = "mac";
+  const strip = document.createElement("div");
+  strip.className = "mac-titlebar";
+  strip.setAttribute("data-tauri-drag-region", "");
+  document.body.appendChild(strip);
+}
 
 // Track input modality so focus rings only show for keyboard navigation.
 document.documentElement.dataset.input = "pointer";

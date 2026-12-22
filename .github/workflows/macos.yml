@@ -1,0 +1,88 @@
+# Builds the unsigned (ad-hoc signed) universal macOS app.
+# Run by scripts/release.mjs: `gh workflow run macos.yml -f tag=vX.Y.Z`.
+# The updater key never comes to GitHub: this job tars Noir.app itself and
+# release.mjs signs that tarball locally with the same key as the Windows build.
+name: macOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build, e.g. v0.1.8"
+        required: true
+        type: string
+  push:
+    branches: [main, "mac-*"]
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build universal app
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: Build the blocker helper (universal) for externalBin
+        run: |
+          set -euo pipefail
+          cd src-tauri
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --bin noir-blocker --target "$t"; done
+          mkdir -p binaries
+          lipo -create -output binaries/noir-blocker-universal-apple-darwin \
+            target/aarch64-apple-darwin/release/noir-blocker target/x86_64-apple-darwin/release/noir-blocker
+          file binaries/noir-blocker-universal-apple-darwin
+
+      - name: Build (unsigned updater, ad-hoc code signature)
+        # createUpdaterArtifacts=false: without the private key Tauri would refuse to bundle.
+        # signingIdentity "-" = ad-hoc signature, required for Apple Silicon to launch the app at all.
+        run: >-
+          npx tauri build --target universal-apple-darwin --bundles app,dmg
+          --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+
+      - name: Collect artifacts
+        id: collect
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir -p out
+          # Same layout the Tauri updater produces: a gzip tar holding Noir.app at the root.
+          tar -czf "out/Noir_${version}_universal.app.tar.gz" -C "$bundle/macos" Noir.app
+          cp "$bundle"/dmg/*.dmg out/
+          test -x "$bundle/macos/Noir.app/Contents/MacOS/noir-blocker" || { echo "blocker helper missing from Noir.app"; exit 1; }
+          ls -l out
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noir-macos
+          path: out/*
+          if-no-files-found: error
+          retention-days: 14

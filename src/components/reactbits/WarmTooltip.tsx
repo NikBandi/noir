@@ -27,6 +27,7 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, animate, motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { useReduceMotion } from "../../lib/motion";
+import { displayKeys } from "../../app/shortcuts";
 import styles from "./WarmTooltip.module.css";
 
 type Side = "top" | "bottom" | "left" | "right";
@@ -412,7 +413,7 @@ export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGr
                   >
                     <span ref={(el) => { if (el) textRef.current = el; }} className={styles.text}>
                       {current.content}
-                      {current.shortcut ? <kbd className={styles.kbd}>{current.shortcut}</kbd> : null}
+                      {current.shortcut ? <kbd className={styles.kbd}>{displayKeys(current.shortcut)}</kbd> : null}
                     </span>
                   </motion.span>
                 </AnimatePresence>

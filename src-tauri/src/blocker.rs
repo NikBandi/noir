@@ -5,7 +5,12 @@
 //!   only its marker block in the hosts file. Noir reads the (world-readable) hosts file for status.
 //! * Apps: a watcher thread in this (unelevated) process polls running processes every 2 s and terminates
 //!   blocklisted executables, never anything on the hard denylist.
+//! * macOS: same shape with a root LaunchDaemon instead of the scheduled task; see `blocker_mac.rs`.
+// The Windows-only helpers (ToolHelp names, UAC, schtasks) are unused on macOS.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 use crate::{hosts, winpaths};
+#[path = "blocker_mac.rs"]
+pub(crate) mod mac;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -49,6 +54,7 @@ fn is_protected(exe: &str) -> bool {
 }
 
 /// Normalise a user-entered app name to a bare lowercase `name.exe`, or reject it.
+#[cfg(not(target_os = "macos"))]
 pub fn normalize_app(raw: &str) -> Option<String> {
     let t = raw.trim().to_ascii_lowercase();
     let base = t.rsplit(['\\', '/']).next().unwrap_or(&t);
@@ -64,6 +70,11 @@ pub fn normalize_app(raw: &str) -> Option<String> {
         return None;
     }
     Some(name)
+}
+/// macOS: a lowercase app / executable name ("discord").
+#[cfg(target_os = "macos")]
+pub fn normalize_app(raw: &str) -> Option<String> {
+    mac::normalize_app(raw)
 }
 
 // ---------- process enumeration / termination (Win32 ToolHelp) ----------
@@ -93,6 +104,7 @@ fn processes() -> Vec<(u32, String)> {
     out
 }
 #[cfg(not(windows))]
+#[allow(dead_code)]
 fn processes() -> Vec<(u32, String)> {
     vec![]
 }
@@ -122,9 +134,34 @@ fn terminate(pid: u32, exe: &str) -> bool {
         ok
     }
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn terminate(_pid: u32, _exe: &str) -> bool {
     false
+}
+
+/// Running processes to close: (pid, blocklist name, key `terminate` re-checks). Windows: the key is the exe name.
+#[cfg(not(target_os = "macos"))]
+fn targets(set: &HashSet<String>) -> Vec<(u32, String, String)> {
+    let me = std::process::id();
+    processes()
+        .into_iter()
+        .filter(|(pid, exe)| !(*pid == me || *pid <= 4 || !set.contains(exe) || is_protected(exe)))
+        .map(|(pid, exe)| (pid, exe.clone(), exe))
+        .collect()
+}
+/// macOS: matched by app bundle or executable name, only this user's processes; the key is the executable path.
+#[cfg(target_os = "macos")]
+fn targets(set: &HashSet<String>) -> Vec<(u32, String, String)> {
+    let (uid, me) = (mac::os::current_uid(), std::process::id());
+    mac::os::processes()
+        .into_iter()
+        .filter(|p| mac::may_signal(p, uid, me))
+        .filter_map(|p| mac::blocked_name(&p.path, set).map(|n| (p.pid, n, p.path)))
+        .collect()
+}
+#[cfg(target_os = "macos")]
+fn terminate(pid: u32, path: &str) -> bool {
+    mac::os::terminate(pid, path)
 }
 
 #[derive(Clone, Serialize)]
@@ -133,16 +170,12 @@ struct Killed {
 }
 
 fn watch_loop(app: AppHandle, apps: Arc<Mutex<HashSet<String>>>, stop: Arc<AtomicBool>) {
-    let me = std::process::id();
     let mut last_notice: HashMap<String, Instant> = HashMap::new();
     while !stop.load(Ordering::SeqCst) {
         let set = apps.lock().map(|s| s.clone()).unwrap_or_default();
         if !set.is_empty() {
-            for (pid, exe) in processes() {
-                if pid == me || pid <= 4 || !set.contains(&exe) || is_protected(&exe) {
-                    continue;
-                }
-                if terminate(pid, &exe) {
+            for (pid, exe, key) in targets(&set) {
+                if terminate(pid, &key) {
                     let fresh = last_notice.get(&exe).is_none_or(|t| t.elapsed() > Duration::from_secs(30));
                     if fresh {
                         last_notice.insert(exe.clone(), Instant::now());
@@ -195,22 +228,82 @@ fn watched_apps() -> Vec<String> {
 
 // ---------- helper (sites) ----------
 
+#[cfg(not(target_os = "macos"))]
 fn helper_installed() -> bool {
     let (ok, _) = winpaths::run_hidden(&winpaths::schtasks_exe(), &["/Query", "/TN", winpaths::TASK_NAME]);
     ok
 }
+/// The daemon plist exists, is for this user's request file, and the root-owned helper is there.
+#[cfg(target_os = "macos")]
+fn helper_installed() -> bool {
+    let req = mac::request_dir().map(|d| d.join("request.json"));
+    let plist = std::fs::read_to_string(mac::PLIST_PATH).unwrap_or_default();
+    std::path::Path::new(mac::INSTALLED_HELPER).is_file()
+        && req.and_then(|r| r.to_str().map(|r| mac::plist_is_for(&plist, mac::os::current_uid(), r))).unwrap_or(false)
+}
+
+#[cfg(not(target_os = "macos"))]
+const HELPER_FILE: &str = winpaths::HELPER_EXE;
+#[cfg(target_os = "macos")]
+const HELPER_FILE: &str = mac::BUNDLED_HELPER;
 
 fn bundled_helper() -> Option<std::path::PathBuf> {
-    let p = std::env::current_exe().ok()?.parent()?.join(winpaths::HELPER_EXE);
+    let p = std::env::current_exe().ok()?.parent()?.join(HELPER_FILE);
     p.is_file().then_some(p)
 }
 
+#[cfg(not(target_os = "macos"))]
+fn hosts_file() -> std::path::PathBuf {
+    winpaths::hosts_path()
+}
+#[cfg(target_os = "macos")]
+fn hosts_file() -> std::path::PathBuf {
+    mac::HOSTS_PATH.into()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn request_dir() -> Option<std::path::PathBuf> {
+    winpaths::request_dir()
+}
+#[cfg(target_os = "macos")]
+fn request_dir() -> Option<std::path::PathBuf> {
+    mac::request_dir()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn last_error_file() -> Option<std::path::PathBuf> {
+    winpaths::helper_install_dir().map(|d| d.join(winpaths::LAST_ERROR_FILE))
+}
+#[cfg(target_os = "macos")]
+fn last_error_file() -> Option<std::path::PathBuf> {
+    Some(std::path::Path::new(mac::STATE_DIR).join(mac::LAST_ERROR_FILE))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn admin_capable() -> bool {
+    winpaths::is_admin_capable()
+}
+/// macOS: the password prompt accepts any administrator's credentials, so every account can install.
+#[cfg(target_os = "macos")]
+fn admin_capable() -> bool {
+    true
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sanitize_sites(domains: &[String]) -> (Vec<String>, Vec<String>) {
+    hosts::sanitize_domains(domains)
+}
+#[cfg(target_os = "macos")]
+fn sanitize_sites(domains: &[String]) -> (Vec<String>, Vec<String>) {
+    mac::sanitize_domains(domains)
+}
+
 fn active_sites() -> Vec<String> {
-    std::fs::read(winpaths::hosts_path()).map(|b| hosts::active_domains(&b)).unwrap_or_default()
+    std::fs::read(hosts_file()).map(|b| hosts::active_domains(&b)).unwrap_or_default()
 }
 
 fn write_request(value: &serde_json::Value) -> Result<(), String> {
-    let dir = winpaths::request_dir().ok_or("cannot resolve %LOCALAPPDATA%")?;
+    let dir = request_dir().ok_or(REQUEST_DIR_ERR)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let tmp = dir.join(format!("request.{}.{}.tmp", std::process::id(), uuid::Uuid::new_v4().simple()));
     let res = std::fs::write(&tmp, serde_json::to_vec(value).map_err(|e| e.to_string())?)
@@ -222,9 +315,14 @@ fn write_request(value: &serde_json::Value) -> Result<(), String> {
     res
 }
 
+#[cfg(not(target_os = "macos"))]
+const REQUEST_DIR_ERR: &str = "cannot resolve %LOCALAPPDATA%";
+#[cfg(target_os = "macos")]
+const REQUEST_DIR_ERR: &str = "cannot resolve your home folder";
+
 /// A missing request means "unblock" to the helper, so deleting it is the fallback when it can't be rewritten.
 fn remove_request() -> Result<(), String> {
-    let dir = winpaths::request_dir().ok_or("cannot resolve %LOCALAPPDATA%")?;
+    let dir = request_dir().ok_or(REQUEST_DIR_ERR)?;
     match std::fs::remove_file(dir.join("request.json")) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -242,27 +340,35 @@ fn command_lock() -> &'static tokio::sync::Mutex<()> {
 /// Problems Noir can see without privileges: a hosts file the helper will refuse to edit (e.g. unbalanced
 /// markers) and the last error the helper recorded in its admin-only folder.
 fn hosts_error() -> Option<String> {
-    let path = winpaths::hosts_path();
+    let path = hosts_file();
     if let Ok(b) = std::fs::read(&path) {
         if let Err(e) = hosts::check(&b) {
             return Some(format!("Website blocking can't edit the hosts file ({e}). Fix or remove the noir-blocker lines in {}.", path.display()));
         }
     }
-    let last = winpaths::helper_install_dir()
-        .and_then(|d| std::fs::read(d.join(winpaths::LAST_ERROR_FILE)).ok())
+    let last = last_error_file()
+        .and_then(|f| std::fs::read(f).ok())
         .map(|b| String::from_utf8_lossy(&b[..b.len().min(500)]).trim().to_string())
         .filter(|s| !s.is_empty());
     last.map(|e| format!("The blocker helper reported an error: {e}"))
 }
 
+#[cfg(not(target_os = "macos"))]
 fn run_task() -> Result<(), String> {
     let (ok, out) = winpaths::run_hidden(&winpaths::schtasks_exe(), &["/Run", "/TN", winpaths::TASK_NAME]);
     if ok { Ok(()) } else { Err(format!("could not start the blocker helper: {}", out.trim())) }
 }
+/// macOS: the daemon's WatchPaths picks up the request file by itself.
+#[cfg(target_os = "macos")]
+fn run_task() -> Result<(), String> {
+    Ok(())
+}
 
 /// Wait (briefly) for the helper to make the hosts block match `want`.
 async fn await_sites(want_any: bool) -> bool {
-    for _ in 0..20 {
+    // launchd may take a few seconds to notice the request file on macOS.
+    let tries = if cfg!(target_os = "macos") { 40 } else { 20 };
+    for _ in 0..tries {
         if !active_sites().is_empty() == want_any {
             return true;
         }
@@ -297,7 +403,7 @@ fn status(rejected: Vec<String>, warning: Option<String>) -> BlockerStatus {
         rejected,
         warning,
         error: hosts_error(),
-        admin_capable: winpaths::is_admin_capable(),
+        admin_capable: admin_capable(),
     }
 }
 
@@ -311,7 +417,7 @@ pub async fn blocker_status() -> BlockerStatus {
 #[tauri::command]
 pub async fn blocker_start(app: AppHandle, domains: Vec<String>, apps: Vec<String>, until: i64) -> Result<BlockerStatus, String> {
     let _guard = command_lock().lock().await;
-    let (sites, mut rejected) = hosts::sanitize_domains(&domains);
+    let (sites, mut rejected) = sanitize_sites(&domains);
     let mut app_set = HashSet::new();
     for a in &apps {
         match normalize_app(a) {
@@ -372,6 +478,7 @@ pub async fn blocker_stop() -> Result<BlockerStatus, String> {
 }
 
 /// One UAC prompt: run the bundled `noir-blocker.exe install` elevated and wait for it.
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub async fn blocker_install_helper() -> Result<BlockerStatus, String> {
     let _guard = command_lock().lock().await;
@@ -396,6 +503,46 @@ pub async fn blocker_install_helper() -> Result<BlockerStatus, String> {
     }
     clear_declined_flag();
     Ok(s)
+}
+
+/// One macOS password prompt: copy the bundled helper to its root-owned home and bootstrap the daemon.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn blocker_install_helper() -> Result<BlockerStatus, String> {
+    let _guard = command_lock().lock().await;
+    let exe = bundled_helper().ok_or("The blocker helper isn't bundled with this build (dev build?).")?;
+    let dir = mac::request_dir().ok_or(REQUEST_DIR_ERR)?;
+    // The daemon watches this folder, so it must exist before launchd loads the job.
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let req = dir.join("request.json");
+    let script = mac::install_script(
+        exe.to_str().ok_or("unexpected helper path")?,
+        mac::os::current_uid(),
+        req.to_str().ok_or("unexpected home folder path")?,
+    )?;
+    let src = mac::osascript_source(&script, "Noir wants to install its website blocker helper, which edits /etc/hosts during focus sessions.");
+    tauri::async_runtime::spawn_blocking(move || mac::os::run_osascript(&src)).await.map_err(|e| e.to_string())??;
+    let s = status(vec![], None);
+    if !s.helper_installed {
+        return Err("The helper ran but the launch daemon wasn't installed.".into());
+    }
+    Ok(s)
+}
+
+/// macOS: remove the daemon, the helper and any site blocks (password prompt). Elsewhere uninstalling Noir does it.
+#[tauri::command]
+pub async fn blocker_uninstall_helper() -> Result<BlockerStatus, String> {
+    let _guard = command_lock().lock().await;
+    #[cfg(target_os = "macos")]
+    {
+        let src = mac::osascript_source(&mac::uninstall_script(), "Noir wants to remove its website blocker helper.");
+        tauri::async_runtime::spawn_blocking(move || mac::os::run_osascript(&src)).await.map_err(|e| e.to_string())??;
+        Ok(status(vec![], None))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Uninstall Noir to remove the blocker helper.".into())
+    }
 }
 
 /// The installer remembers a declined UAC prompt so passive auto-updates don't re-prompt; a successful install
@@ -442,15 +589,27 @@ fn run_elevated(exe: &std::path::Path, args: &str) -> Result<Option<u32>, String
         Ok(code)
     }
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn run_elevated(_exe: &std::path::Path, _args: &str) -> Result<Option<u32>, String> {
     Err("Only supported on Windows".into())
 }
 
 /// Unique, user-relevant running executable names for the app picker.
+#[cfg(not(target_os = "macos"))]
 #[tauri::command]
 pub async fn list_running_apps() -> Vec<String> {
     let mut v: Vec<String> = processes().into_iter().map(|(_, e)| e).filter(|e| e.ends_with(".exe") && !is_protected(e)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+/// macOS: this user's running `.app` bundles by name ("discord").
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn list_running_apps() -> Vec<String> {
+    let (uid, me) = (mac::os::current_uid(), std::process::id());
+    let mut v: Vec<String> =
+        mac::os::processes().into_iter().filter(|p| mac::may_signal(p, uid, me)).filter_map(|p| mac::picker_name(&p.path)).collect();
     v.sort();
     v.dedup();
     v
@@ -460,6 +619,7 @@ pub async fn list_running_apps() -> Vec<String> {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn app_names() {
         assert_eq!(normalize_app("Discord").as_deref(), Some("discord.exe"));

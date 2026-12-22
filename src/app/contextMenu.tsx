@@ -22,6 +22,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { dur, ease, spring } from "../lib/motion";
 import { Check, ChevronRight, ClipboardPaste, Copy, Delete, Scissors, TextSelect } from "lucide-react";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { displayKeys } from "./shortcuts";
 import s from "./contextMenu.module.css";
 
 // ---- public types -----------------------------------------------------------------------------------
@@ -551,7 +552,7 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
         >
           <span className={s.icon} aria-hidden>{it.checked !== undefined ? (it.checked ? <Check /> : it.icon ?? null) : it.icon}</span>
           <span className={s.label}>{it.label}</span>
-          {it.shortcut && <span className={s.shortcut}>{it.shortcut}</span>}
+          {it.shortcut && <span className={s.shortcut}>{displayKeys(it.shortcut)}</span>}
           {it.submenu && <span className={s.chevron} aria-hidden><ChevronRight /></span>}
         </button>
       );

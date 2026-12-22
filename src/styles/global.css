@@ -69,3 +69,8 @@ html[data-theme-id="noir-dark"] body::before { opacity: 0.035; }
 #intro.intro-out { opacity: 0; pointer-events: none; }
 #intro.intro-out .intro-mark { opacity: 0; transform: translate3d(0, -3px, 0); transition-duration: 420ms; }
 #intro.intro-quick { transition: opacity 240ms ease-out; }
+
+/* macOS overlay title bar: a 28px strip at the top holds the traffic lights and drags the window (main.tsx). */
+html[data-platform="mac"] #root { box-sizing: border-box; padding-top: 28px; }
+.mac-titlebar { position: fixed; top: 0; left: 0; right: 0; height: 28px; z-index: 2147483000; }
+html:not([data-platform="mac"]) .mac-titlebar { display: none; }

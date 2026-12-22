@@ -1,6 +1,6 @@
 /** Notes: drill-down navigation pane | editor, filling the whole window. */
-import { useShortcut } from "../../app/shortcuts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { comboParts, useShortcut } from "../../app/shortcuts";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelLeftOpen, Plus } from "lucide-react";
 import { Button, EmptyState, Modal } from "../../components/ui";
 import { toast } from "../../app/contextMenu";
@@ -336,7 +336,7 @@ export function NotesPage() {
             <div className={s.emptyWrap}>
               <EmptyState title="No notes yet">
                 <Button variant="primary" onClick={() => create()}><Plus size={16} /> New note</Button>
-                <span className={s.emptyKbd}><kbd>Ctrl</kbd> <kbd>N</kbd></span>
+                <span className={s.emptyKbd}>{comboParts("Mod+N").map((k, i) => <Fragment key={i}>{i > 0 && " "}<kbd>{k}</kbd></Fragment>)}</span>
               </EmptyState>
             </div>
           ) : trashOpen ? trashPreview : editor}

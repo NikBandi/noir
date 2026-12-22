@@ -90,23 +90,42 @@ const KEY_LABEL: Record<string, string> = {
   Escape: "Esc", " ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Delete: "Del", Backspace: "Backspace", Enter: "Enter",
 };
 
-/** Keys of one combo for <kbd> rendering: "Mod+Shift+T" → ["Ctrl", "Shift", "T"]. */
-export function comboParts(combo: string): string[] {
+/** Running on macOS: Mod is Cmd there, and key labels use the ⌥ ⇧ ⌘ symbols. */
+export const IS_MAC = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent || "");
+
+/** Keys of one combo for <kbd> rendering: "Mod+Shift+T" → ["Ctrl", "Shift", "T"], on macOS ["⇧", "⌘", "T"]. */
+export function comboParts(combo: string, mac = IS_MAC): string[] {
   const c = parseCombo(combo);
   const out: string[] = [];
-  if (c.mod) out.push("Ctrl");
-  if (c.alt) out.push("Alt");
-  if (c.shift && !isSymbol(c.key)) out.push("Shift");
+  const shift = c.shift && !isSymbol(c.key);
+  if (mac) {
+    // Apple's order: ⌥ ⇧ ⌘, then the key.
+    if (c.alt) out.push("⌥");
+    if (shift) out.push("⇧");
+    if (c.mod) out.push("⌘");
+  } else {
+    if (c.mod) out.push("Ctrl");
+    if (c.alt) out.push("Alt");
+    if (shift) out.push("Shift");
+  }
   out.push(KEY_LABEL[c.key] ?? (c.key.length === 1 ? c.key.toUpperCase() : c.key));
   return out;
 }
 
-/** Human label for tooltips: "Mod+K" → "Ctrl+K". Only the first alternative. */
-export const formatKeys = (keys: string) => comboParts(keys.trim().split(/\s+/)[0]).join("+");
+/** Human label for tooltips: "Mod+K" → "Ctrl+K" (on macOS "⌘K"). Only the first alternative. */
+export const formatKeys = (keys: string, mac = IS_MAC) => comboParts(keys.trim().split(/\s+/)[0], mac).join(mac ? "" : "+");
 
-/** ARIA aria-keyshortcuts value. */
-export const ariaKeys = (keys: string) =>
-  keys.trim().split(/\s+/).map((k) => comboParts(k).map((p) => (p === "Ctrl" ? "Control" : p)).join("+")).join(" ");
+/** A written hint such as "Ctrl+Shift+B" or "Del" (tooltips, menus) for this platform: "⇧⌘B" on macOS. */
+export const displayKeys = (hint: string, mac = IS_MAC) => (mac && /^(ctrl|mod|alt|shift)\+/i.test(hint) ? formatKeys(hint, true) : hint);
+
+/** ARIA aria-keyshortcuts value. Mod is Meta on macOS. */
+export const ariaKeys = (keys: string, mac = IS_MAC) =>
+  keys.trim().split(/\s+/).map((k) => {
+    const c = parseCombo(k);
+    const parts = comboParts(k, false).filter((p) => p !== "Ctrl" && p !== "Alt" && p !== "Shift");
+    const mods = [c.mod ? (mac ? "Meta" : "Control") : "", c.alt ? "Alt" : "", c.shift && !isSymbol(c.key) ? "Shift" : ""].filter(Boolean);
+    return [...mods, ...parts].join("+");
+  }).join(" ");
 
 /* ---------------- registry ---------------- */
 

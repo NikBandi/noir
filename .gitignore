@@ -26,3 +26,4 @@ dist-ssr
 # Release staging (scripts/release.mjs)
 release/
 *.key
+src-tauri/binaries/

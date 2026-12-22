@@ -3,7 +3,7 @@
 //! symlink. Entry paths are relative and checked component by component.
 
 use serde::Deserialize;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
@@ -310,12 +310,21 @@ pub async fn export_save_folder(app: tauri::AppHandle, files: Vec<ExportFile>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
 
     #[test]
     fn rejects_unc_and_relative_dest() {
         for d in ["", "\\\\server\\share", "//server/share", "\\\\?\\C:\\x", "relative\\dir", "C:foo", "C:\\a\\..\\b", "/../x"] {
             assert!(check_dest(d).is_err(), "{d}");
         }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn accepts_unix_paths() {
+        assert!(check_dest("/Users/me/Documents").is_ok());
+        assert!(check_dest("/Volumes/USB/Exports").is_ok());
+        assert!(check_dest("/Users/me/../x").is_err());
     }
 
     #[cfg(windows)]
