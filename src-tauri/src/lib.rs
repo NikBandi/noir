@@ -1,7 +1,9 @@
 mod alarms;
 mod audio;
+mod backup;
 mod blocker;
 mod db;
+mod export;
 mod hosts;
 mod oauth;
 mod spell;
@@ -148,6 +150,11 @@ pub fn run() {
             Some(vec![MINIMIZED_ARG]),
         ))
         .setup(|app| {
+            // A restore picked in Settings is staged as noir.db.restore and swapped in here, before the SQL plugin
+            // opens the database (the frontend loads it after setup).
+            if let Ok(dir) = app.path().app_config_dir() {
+                if let Err(e) = backup::apply_pending_restore(&dir) { eprintln!("restore failed: {e}"); }
+            }
             build_tray(app.handle())?;
             if let Some(w) = app.get_webview_window("main") {
                 titlebar::apply(&w, true);
@@ -179,6 +186,16 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            backup::backup_now,
+            backup::backup_list,
+            backup::backup_default_dir,
+            backup::backup_restore,
+            backup::backup_open_dir,
+            backup::backup_restore_result,
+            backup::backup_cancel_restore,
+            export::export_save_file,
+            export::export_save_zip,
+            export::export_save_folder,
             quit_reply,
             quit_defer,
             launched_minimized,

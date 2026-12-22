@@ -8,6 +8,7 @@ import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { launchedMinimized } from "./lib/native";
+import { runDailyBackup } from "./lib/backup";
 import { playIntro, skipIntro } from "./app/intro";
 
 applyCachedTheme();
@@ -56,6 +57,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     return w.show().then(() => { void playIntro(); return w.setFocus(); });
   }).catch(() => { void playIntro(); });
 }));
+
+// Daily backup: shortly after launch (off the startup path), then re-checked hourly so a Noir left open for days
+// still backs up each day. runDailyBackup does nothing if today's backup exists, and never throws.
+window.setTimeout(() => { void runDailyBackup(); window.setInterval(() => void runDailyBackup(), 3_600_000); }, 20_000);
 
 // Any key or click during the intro skips straight to the app, so it can never stand in the way.
 for (const ev of ["pointerdown", "keydown"] as const) window.addEventListener(ev, skipIntro, { once: true, capture: true });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setAutoFullscreen, useAutoFullscreen } from "../focus/autoFullscreen";
 import { useShortcut } from "../../app/shortcuts";
-import { Bell, ChevronRight, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
+import { Archive, Bell, ChevronRight, Download, Power, Info, Keyboard, Link2, Palette, RefreshCw, Search, ShieldBan, Timer, Type, Volume2, Wind, X, type LucideIcon } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Button, Input, Page, cx } from "../../components/ui";
 import { RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
@@ -22,6 +22,8 @@ import { useSidebarMode } from "../../shell/sidebarMode";
 import { MotionSetting } from "./MotionSetting";
 import { BlocklistSettings } from "./BlocklistSettings";
 import { UpdatesSettings } from "./UpdatesSettings";
+import { BackupSettings } from "./BackupSettings";
+import { ExportSettings } from "./export/ExportSettings";
 import { EditorSetting } from "./EditorSetting";
 import { SoundsSetting } from "./SoundsSetting";
 import { useAutostart } from "../../lib/autostart";
@@ -148,6 +150,8 @@ export function SettingsPage() {
         <Switch checked={!!sum.autostart} onChange={(v) => void sum.setAutostart(v)} label="Start Noir with Windows" />
       </SettingRow>
     ),
+    backups: <BackupSettings />,
+    export: <ExportSettings />,
     updates: <UpdatesSettings onAutoChange={sum.setAutoCheck} />,
     about: (
       <SettingBlock id="about">
@@ -209,7 +213,7 @@ const OPEN_KEY = "settings.openSections";
 
 const ICONS: Record<SectionId, LucideIcon> = {
   appearance: Palette, motion: Wind, editor: Type, "ui-sounds": Volume2,
-  focus: Timer, sounds: Bell, blocklist: ShieldBan, accounts: Link2, startup: Power, updates: RefreshCw, about: Info,
+  focus: Timer, sounds: Bell, blocklist: ShieldBan, accounts: Link2, backups: Archive, export: Download, startup: Power, updates: RefreshCw, about: Info,
 };
 
 /** One-line "current state" summaries for each collapsed section header. */
@@ -250,6 +254,8 @@ function useSummaries() {
       st == null ? null : st.helperInstalled ? "helper ready" : "helper not installed",
     ].filter(Boolean).join(" · ") || "Sites and apps",
     accounts: !cal.loaded ? "" : providers.length ? `${providers.join(" · ")} connected` : "Not connected",
+    backups: "Daily copies of your data",
+    export: "Markdown, CSV, calendar file",
     startup: autostart === null ? "" : autostart ? "Starts with Windows (in the tray)" : "Starts when you open it",
     updates: [version && `v${version}`, `auto-check ${autoCheck ? "on" : "off"}`].filter(Boolean).join(" · "),
     about: version ? `Noir v${version}` : "Noir",

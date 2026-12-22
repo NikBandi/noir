@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
@@ -37,6 +38,8 @@ keyring = { version = "3", features = ["windows-native"] }
 tokio = { version = "1", features = ["sync", "time"] }
 sha2 = "0.10"
 base64 = "0.22"
+# Settings > Export: the "Everything (.zip)" archive (export.rs). Already in the tree via the updater.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 getrandom = "0.3"
 url = "2"
 tauri-plugin-autostart = "2"

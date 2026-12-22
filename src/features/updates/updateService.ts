@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
+import { backupBeforeUpdate } from "../../lib/backup";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getSetting, setSetting } from "../../lib/settings";
@@ -73,6 +74,7 @@ export async function downloadAndInstall(): Promise<void> {
   let done = 0;
   set({ status: { kind: "downloading", version, percent: null } });
   try {
+    await backupBeforeUpdate(); // a bad update can always be undone from Settings > Backups; never throws
     await update.downloadAndInstall((ev) => {
       if (ev.event === "Started") total = ev.data.contentLength ?? 0;
       else if (ev.event === "Progress") {

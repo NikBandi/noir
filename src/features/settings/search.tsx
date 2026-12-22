@@ -14,6 +14,7 @@ export type SectionId =
   | "appearance" | "motion" | "editor" | "ui-sounds"
   | "focus" | "sounds" | "blocklist"
   | "accounts"
+  | "backups" | "export"
   | "startup" | "updates" | "about";
 
 export interface SectionDef { id: SectionId; title: string; keywords: string }
@@ -32,6 +33,10 @@ export const SECTION_GROUPS: { title: string; sections: SectionDef[] }[] = [
   ] },
   { title: "Connections", sections: [
     { id: "accounts", title: "Accounts", keywords: "calendar sync" },
+  ] },
+  { title: "Your data", sections: [
+    { id: "backups", title: "Backups", keywords: "backup restore copy safe recover" },
+    { id: "export", title: "Export", keywords: "export download markdown csv ics zip" },
   ] },
   { title: "App", sections: [
     { id: "startup", title: "Startup", keywords: "launch background alarms" },
@@ -69,6 +74,14 @@ export const SETTINGS_INDEX = {
   "block-apps": { section: "blocklist", label: "Apps", keywords: "programs exe running block games" },
   "calendar-accounts": { section: "accounts", label: "Calendar accounts", keywords: "google outlook microsoft sync connect sign in default calendar" },
   "start-with-windows": { section: "startup", label: "Start Noir with Windows", keywords: "autostart auto start launch login sign in boot startup minimized tray background alarms ring closed" },
+  "backup-auto": { section: "backups", label: "Back up automatically", keywords: "daily backup automatic" },
+  "backup-folder": { section: "backups", label: "Backup folder", keywords: "location onedrive drive dropbox cloud" },
+  "backup-now": { section: "backups", label: "Back up now", keywords: "backup manual copy" },
+  "backup-list": { section: "backups", label: "Restore from a backup", keywords: "restore recover undo" },
+  "export-notes": { section: "export", label: "Notes (Markdown)", keywords: "export backup markdown md notes download" },
+  "export-tasks": { section: "export", label: "Tasks (CSV)", keywords: "export backup csv excel spreadsheet todos tasks" },
+  "export-calendar": { section: "export", label: "Calendar (.ics)", keywords: "export backup ics ical icalendar events calendar" },
+  "export-all": { section: "export", label: "Everything (.zip)", keywords: "export backup zip json all data archive" },
   "check-updates": { section: "updates", label: "Check for updates", keywords: "version upgrade install download" },
   "auto-update": { section: "updates", label: "Automatically check for updates", keywords: "auto background" },
   "about": { section: "about", label: "About Noir", keywords: "version info" },
