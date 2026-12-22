@@ -64,11 +64,27 @@ pub fn request_meta_ok(is_file: bool, owner: u32, want_uid: u32, links: u64, len
     is_file && owner == want_uid && links == 1 && len <= hosts::MAX_REQUEST_BYTES as u64
 }
 
+/// The request folder must not be writable by group or others (Noir creates it 0700).
+pub fn request_dir_mode_ok(mode: u32) -> bool {
+    mode & 0o022 == 0
+}
+
+/// The daemon's state folder: root-owned, not writable by group or others.
+pub fn state_dir_ok(is_dir: bool, owner: u32, mode: u32) -> bool {
+    is_dir && owner == 0 && mode & 0o022 == 0
+}
+
+/// Lowercase 64-char hex SHA-256.
+pub fn is_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// Apple infrastructure no request may sinkhole on macOS (software update, sign-in, certificate checks,
 /// notarization/Gatekeeper lookups), on top of `hosts::PROTECTED_SUFFIXES`.
 pub const APPLE_PROTECTED: &[&str] = &[
     "apple.com", "icloud.com", "apple-cloudkit.com", "mzstatic.com", "cdn-apple.com", "aaplimg.com", "apple-dns.net",
-    "apple.news", "icloud-content.com", "me.com",
+    "apple.news", "icloud-content.com", "me.com", "itunes.com", "apple.com.cn", "icloud.com.cn", "mac.com", "apple.co",
+    "apple-mapkit.com", "apple-livephotoskit.com",
 ];
 
 pub fn mac_allows_domain(d: &str) -> bool {
@@ -103,7 +119,12 @@ pub fn xml_escape(s: &str) -> String {
 
 /// Shell commands (run as root) that copy the bundled helper to its root-owned home and let that copy finish
 /// the install. Every path is validated and single-quoted.
-pub fn install_script(bundled: &str, uid: u32, request_path: &str) -> Result<String, String> {
+/// The copy is made first (into the root-only folder, without the quarantine xattr) and its SHA-256 must
+/// match `sha256`, which Noir computed when the user clicked Install; on mismatch nothing is installed.
+pub fn install_script(bundled: &str, sha256: &str, uid: u32, request_path: &str) -> Result<String, String> {
+    if !is_sha256_hex(sha256) {
+        return Err("invalid helper checksum".into());
+    }
     if !plain_path(bundled) {
         return Err("unexpected helper path".into());
     }
@@ -115,7 +136,9 @@ pub fn install_script(bundled: &str, uid: u32, request_path: &str) -> Result<Str
     }
     let (src, dst, tmp) = (sh_quote(bundled), sh_quote(INSTALLED_HELPER), sh_quote(&format!("{INSTALLED_HELPER}.new")));
     Ok(format!(
-        "/bin/mkdir -p /Library/PrivilegedHelperTools && /bin/rm -f {tmp} && /bin/cp {src} {tmp} && \
+        "/bin/mkdir -p /Library/PrivilegedHelperTools && /bin/rm -f {tmp} && /bin/cp -X {src} {tmp} && \
+         {{ [ \"$(/usr/bin/shasum -a 256 {tmp} | /usr/bin/cut -d ' ' -f 1)\" = {sha256} ] || \
+         {{ /bin/rm -f {tmp}; echo 'helper checksum mismatch' >&2; exit 1; }}; }} && \
          /usr/sbin/chown root:wheel {tmp} && /bin/chmod 755 {tmp} && /bin/mv -f {tmp} {dst} && \
          {dst} install {uid} {req}",
         req = sh_quote(request_path)
@@ -126,8 +149,11 @@ pub fn install_script(bundled: &str, uid: u32, request_path: &str) -> Result<Str
 pub fn uninstall_script() -> String {
     let dst = sh_quote(INSTALLED_HELPER);
     format!(
-        "if [ -x {dst} ]; then {dst} uninstall; else /bin/launchctl bootout system/{LABEL} 2>/dev/null; /bin/rm -f {plist}; fi",
-        plist = sh_quote(PLIST_PATH)
+        "if [ -x {dst} ]; then {dst} uninstall; else /bin/launchctl bootout system/{LABEL} 2>/dev/null; /bin/rm -f {plist}; \
+         /usr/bin/sed -i '' {sed} {hosts}; /usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder; fi",
+        plist = sh_quote(PLIST_PATH),
+        sed = sh_quote(&format!("/^{}/,/^{}/d", hosts::BEGIN, hosts::END)),
+        hosts = sh_quote(HOSTS_PATH)
     )
 }
 
@@ -168,13 +194,18 @@ pub fn launchd_plist(uid: u32, request_path: &str) -> Result<String, String> {
 	<key>StartInterval</key>
 	<integer>{START_INTERVAL_S}</integer>
 	<key>ThrottleInterval</key>
-	<integer>1</integer>
+	<integer>5</integer>
 	<key>ProcessType</key>
 	<string>Background</string>
 </dict>
 </plist>
 "#
     ))
+}
+
+/// A daemon plist exists but was installed for a different account's request file.
+pub fn installed_for_other(plist: &str, uid: u32, request_path: &str) -> bool {
+    plist.contains(&format!("<string>{LABEL}</string>")) && !plist_is_for(plist, uid, request_path)
 }
 
 /// Whether the installed plist is the one for this user's request file.
@@ -265,6 +296,9 @@ pub fn parse_ps(out: &str) -> Vec<Proc> {
             let rest = rest.trim_start();
             let (uid, path) = rest.split_once(char::is_whitespace)?;
             let path = path.trim();
+            if !path.starts_with('/') {
+                return None;
+            }
             Some(Proc { pid: pid.parse().ok()?, uid: uid.parse().ok()?, path: path.to_string() }).filter(|p| !p.path.is_empty())
         })
         .collect()
@@ -326,6 +360,9 @@ pub mod os {
                 return None;
             }
         }
+        if !request_dir_mode_ok(std::fs::symlink_metadata(dir).ok()?.mode()) {
+            return None;
+        }
         let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(path).ok()?;
         let m = f.metadata().ok()?;
         if !request_meta_ok(m.is_file(), m.uid(), uid, m.nlink(), m.len()) {
@@ -354,6 +391,21 @@ pub mod os {
             return Err(format!("replace {}: {e}", path.display()));
         }
         Ok(())
+    }
+
+    /// The root-owned state folder, if it exists and is safe (not a link, root-owned, not group/world-writable).
+    pub fn state_dir() -> Option<&'static Path> {
+        use std::os::unix::fs::MetadataExt;
+        let d = Path::new(STATE_DIR);
+        let m = std::fs::symlink_metadata(d).ok()?;
+        state_dir_ok(m.is_dir(), m.uid(), m.mode()).then_some(d)
+    }
+
+    /// Create (or tighten) the request folder as 0700, owned by this user.
+    pub fn ensure_request_dir(dir: &Path) -> std::io::Result<()> {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
     }
 
     pub fn flush_dns() {
@@ -409,6 +461,20 @@ mod tests {
     }
 
     #[test]
+    fn folder_and_checksum_rules() {
+        assert!(request_dir_mode_ok(0o40700));
+        assert!(request_dir_mode_ok(0o40755));
+        assert!(!request_dir_mode_ok(0o40775), "group-writable");
+        assert!(!request_dir_mode_ok(0o40777), "world-writable");
+        assert!(state_dir_ok(true, 0, 0o40755));
+        assert!(!state_dir_ok(true, 501, 0o40755), "not root-owned");
+        assert!(!state_dir_ok(true, 0, 0o40757), "world-writable");
+        assert!(!state_dir_ok(false, 0, 0o40755), "not a dir");
+        assert!(is_sha256_hex(&"0f".repeat(32)));
+        assert!(!is_sha256_hex(&"0F".repeat(32)));
+    }
+
+    #[test]
     fn quoting() {
         assert_eq!(sh_quote("a b"), "'a b'");
         assert_eq!(sh_quote("it's"), r"'it'\''s'");
@@ -417,19 +483,30 @@ mod tests {
 
     #[test]
     fn install_script_quotes_and_validates() {
-        let s = install_script("/Applications/No'ir.app/Contents/MacOS/noir-blocker", 501, REQ).unwrap();
-        assert!(s.contains(r"/bin/cp '/Applications/No'\''ir.app/Contents/MacOS/noir-blocker' '/Library/PrivilegedHelperTools/com.noir.blocker.new'"));
+        let h = "a".repeat(64);
+        let s = install_script("/Applications/No'ir.app/Contents/MacOS/noir-blocker", &h, 501, REQ).unwrap();
+        assert!(s.contains(r"/bin/cp -X '/Applications/No'\''ir.app/Contents/MacOS/noir-blocker' '/Library/PrivilegedHelperTools/com.noir.blocker.new'"));
+        assert!(s.contains(&format!("/usr/bin/shasum -a 256 '/Library/PrivilegedHelperTools/com.noir.blocker.new' | /usr/bin/cut -d ' ' -f 1)\" = {h} ]")));
+        // The checksum is verified on the copy before chown/chmod/mv make it the installed helper.
+        assert!(s.find("shasum").unwrap() < s.find("/bin/mv").unwrap() && s.find("/bin/cp").unwrap() < s.find("shasum").unwrap());
+        for bad in ["", "A".repeat(64).as_str(), "a".repeat(63).as_str(), "a; rm -rf /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] {
+            assert!(install_script("/a/noir-blocker", bad, 501, REQ).is_err(), "{bad:?}");
+        }
         assert!(s.contains("/usr/sbin/chown root:wheel"));
         assert!(s.contains("/bin/chmod 755"));
         assert!(s.ends_with(&format!("'/Library/PrivilegedHelperTools/com.noir.blocker' install 501 '{REQ}'")));
-        assert!(install_script("relative/noir-blocker", 501, REQ).is_err());
-        assert!(install_script("/a/b\n/c", 501, REQ).is_err());
-        assert!(install_script("/a/noir-blocker", 0, REQ).is_err());
-        assert!(install_script("/a/noir-blocker", 501, "/etc/hosts").is_err());
+        assert!(install_script("relative/noir-blocker", &h, 501, REQ).is_err());
+        assert!(install_script("/a/b\n/c", &h, 501, REQ).is_err());
+        assert!(install_script("/a/noir-blocker", &h, 0, REQ).is_err());
+        assert!(install_script("/a/noir-blocker", &h, 501, "/etc/hosts").is_err());
         // The AppleScript wrapper escapes the shell text as one string literal.
         let a = osascript_source(r#"echo "x" \"#, "Noir");
         assert_eq!(a, r#"do shell script "echo \"x\" \\" with prompt "Noir" with administrator privileges"#);
-        assert!(uninstall_script().contains("'/Library/PrivilegedHelperTools/com.noir.blocker' uninstall"));
+        let u = uninstall_script();
+        assert!(u.contains("'/Library/PrivilegedHelperTools/com.noir.blocker' uninstall"));
+        assert!(u.contains("/usr/bin/sed -i '' '/^# >>> noir-blocker/,/^# <<< noir-blocker/d' '/private/etc/hosts'"));
+        // Fallback order: daemon gone and plist removed before the hosts block is stripped.
+        assert!(u.find("bootout").unwrap() < u.find("rm -f").unwrap() && u.find("rm -f").unwrap() < u.find("sed").unwrap());
     }
 
     #[test]
@@ -440,7 +517,12 @@ mod tests {
         assert!(p.contains(&format!("<string>{REQ}</string>")));
         assert!(p.contains("<string>/Users/ana/Library/Application Support/com.noir.app/blocker</string>"));
         assert!(p.contains("<key>StartInterval</key>\n\t<integer>60</integer>"));
+        assert!(p.contains("<key>ThrottleInterval</key>\n\t<integer>5</integer>"));
         assert!(plist_is_for(&p, 501, REQ));
+        let other = "/Users/bo/Library/Application Support/com.noir.app/blocker/request.json";
+        assert!(installed_for_other(&p, 502, other));
+        assert!(!installed_for_other(&p, 501, REQ));
+        assert!(!installed_for_other("", 501, REQ), "nothing installed");
         assert!(!plist_is_for(&p, 502, REQ));
         let amp = "/Users/a&b/Library/Application Support/com.noir.app/blocker/request.json";
         assert!(launchd_plist(501, amp).unwrap().contains("/Users/a&amp;b/"));
@@ -450,9 +532,10 @@ mod tests {
 
     #[test]
     fn apple_domains_protected() {
-        let (ok, bad) = sanitize_domains(&["youtube.com", "swscan.apple.com", "www.icloud.com", "notapple.com", "localhost"]);
+        let (ok, bad) = sanitize_domains(&["youtube.com", "swscan.apple.com", "www.icloud.com", "notapple.com", "localhost",
+            "itunes.com", "www.apple.com.cn", "icloud.com.cn", "mac.com", "apple.co", "cdn.apple-mapkit.com", "apple-livephotoskit.com"]);
         assert_eq!(ok, vec!["youtube.com".to_string(), "notapple.com".to_string()]);
-        assert_eq!(bad.len(), 3);
+        assert_eq!(bad.len(), 10);
     }
 
     #[test]
@@ -489,7 +572,7 @@ mod tests {
 
     #[test]
     fn ps_parsing_and_signal_rules() {
-        let out = "    1     0 /sbin/launchd\n  812   501 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\nbad line\n 90 501 \n";
+        let out = "    1     0 /sbin/launchd\n  812   501 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\nbad line\n 90 501 \n 91 501 Discord\n";
         let ps = parse_ps(out);
         assert_eq!(ps.len(), 2);
         assert_eq!(ps[1], Proc { pid: 812, uid: 501, path: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into() });

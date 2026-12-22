@@ -117,6 +117,25 @@ pub fn sanitize_domains<S: AsRef<str>>(raw: &[S]) -> (Vec<String>, Vec<String>) 
     (ok, bad)
 }
 
+/// Line ending for a hosts file with no line breaks yet: the platform's own.
+#[cfg(target_os = "macos")]
+const DEFAULT_EOL: &str = "\n";
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_EOL: &str = "\r\n";
+
+/// The file's dominant line ending (ties go to CRLF), or `default` when it has none.
+fn line_ending(text: &str, default: &'static str) -> &'static str {
+    let crlf = text.matches("\r\n").count();
+    let lf_only = text.matches('\n').count() - crlf;
+    if crlf == 0 && lf_only == 0 {
+        default
+    } else if crlf >= lf_only {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
 /// Rewrite hosts contents: remove any existing marker block, then (if `domains` is non-empty) append a fresh one.
 /// Preserves a UTF-8 BOM and the file's dominant line ending. Errors (never panics) on input it won't touch:
 /// non-UTF-8 (e.g. UTF-16) files, oversize files, or unbalanced markers.
@@ -129,9 +148,7 @@ pub fn rewrite(original: &[u8], domains: &[String]) -> Result<Vec<u8>, String> {
         None => (false, original),
     };
     let text = std::str::from_utf8(body).map_err(|_| "hosts file is not UTF-8/ASCII; refusing to edit".to_string())?;
-    let crlf = text.matches("\r\n").count();
-    let lf_only = text.matches('\n').count() - crlf;
-    let eol = if crlf >= lf_only && (crlf > 0 || lf_only == 0) { "\r\n" } else { "\n" };
+    let eol = line_ending(text, DEFAULT_EOL);
 
     // Strip our block (line-based; markers must be whole lines).
     let mut out_lines: Vec<&str> = Vec::new();
@@ -325,8 +342,17 @@ mod tests {
         assert!(!t.contains('\r'));
         // Removing leaves the user's content (plus the newline we had to add) intact.
         assert_eq!(rewrite(&out, &[]).unwrap(), b"# c\n127.0.0.1 a.test\n".to_vec());
-        // No line endings at all: default to Windows CRLF.
+        // No line endings at all: the platform default (CRLF on Windows).
+        #[cfg(not(target_os = "macos"))]
         assert!(String::from_utf8(rewrite(b"x", &s(&["b.com"])).unwrap()).unwrap().contains("x\r\n# >>> noir-blocker\r\n"));
+    }
+
+    #[test]
+    fn line_endings() {
+        assert_eq!(line_ending("x", "\n"), "\n", "macOS default for a single line");
+        assert_eq!(line_ending("", "\r\n"), "\r\n");
+        assert_eq!(line_ending("a\r\nb\n", "\n"), "\r\n", "tie goes to CRLF");
+        assert_eq!(line_ending("a\nb\nc\r\n", "\r\n"), "\n");
     }
 
     #[test]

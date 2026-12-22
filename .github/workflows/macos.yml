@@ -53,8 +53,14 @@ jobs:
         run: |
           set -euo pipefail
           cd src-tauri
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --bin noir-blocker --target "$t"; done
           mkdir -p binaries
+          # tauri-build checks externalBin exists before compiling anything (including the helper itself):
+          # placeholders first, then the real per-arch builds and the universal one replace them.
+          for n in aarch64-apple-darwin x86_64-apple-darwin universal-apple-darwin; do : > "binaries/noir-blocker-$n"; done
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --bin noir-blocker --target "$t"
+            cp "target/$t/release/noir-blocker" "binaries/noir-blocker-$t"
+          done
           lipo -create -output binaries/noir-blocker-universal-apple-darwin \
             target/aarch64-apple-darwin/release/noir-blocker target/x86_64-apple-darwin/release/noir-blocker
           file binaries/noir-blocker-universal-apple-darwin

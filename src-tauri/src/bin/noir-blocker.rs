@@ -152,7 +152,11 @@ fn first_seen(state_dir: Option<&Path>, request_hash: &str, now: i64) -> i64 {
             }
         }
     }
-    let _ = std::fs::write(&path, serde_json::json!({ "hash": request_hash, "first_seen": now }).to_string());
+    let state = serde_json::json!({ "hash": request_hash, "first_seen": now }).to_string();
+    #[cfg(target_os = "macos")]
+    let _ = blocker_mac::os::replace_file(&path, state.as_bytes());
+    #[cfg(not(target_os = "macos"))]
+    let _ = std::fs::write(&path, state);
     now
 }
 
@@ -515,8 +519,7 @@ mod mac {
     }
 
     fn state_dir() -> Option<&'static Path> {
-        let d = Path::new(m::STATE_DIR);
-        std::fs::symlink_metadata(d).is_ok_and(|md| md.is_dir()).then_some(d)
+        os::state_dir()
     }
 
     fn write_hosts(domains: &[String]) -> Result<(), String> {
@@ -569,19 +572,27 @@ mod mac {
         let plist = m::launchd_plist(uid, &req)?;
         let path = Path::new(m::PLIST_PATH);
         let _ = launchctl(&["bootout", &format!("system/{}", m::LABEL)]);
-        os::replace_file(path, plist.as_bytes())?;
-        std::os::unix::fs::chown(path, Some(0), Some(0)).map_err(|e| format!("chown plist: {e}"))?;
-        let (ok, out) = launchctl(&["bootstrap", "system", m::PLIST_PATH]);
-        if !ok {
-            return Err(format!("launchctl bootstrap failed: {}", out.trim()));
+        // From here the old daemon is gone: on any failure, don't leave stale blocks nobody will lift.
+        let res = (|| {
+            os::replace_file(path, plist.as_bytes())?;
+            std::os::unix::fs::chown(path, Some(0), Some(0)).map_err(|e| format!("chown plist: {e}"))?;
+            let (ok, out) = launchctl(&["bootstrap", "system", m::PLIST_PATH]);
+            if !ok {
+                return Err(format!("launchctl bootstrap failed: {}", out.trim()));
+            }
+            Ok(())
+        })();
+        if res.is_err() {
+            let _ = write_hosts(&[]);
         }
-        Ok(())
+        res
     }
 
+    /// Daemon first (so it can't re-apply a block), then the plist, then the hosts block, then state + helper.
     fn uninstall() -> Result<(), String> {
-        let hosts_res = write_hosts(&[]);
         let _ = launchctl(&["bootout", &format!("system/{}", m::LABEL)]);
         let _ = std::fs::remove_file(m::PLIST_PATH);
+        let hosts_res = write_hosts(&[]);
         if state_dir().is_some() {
             let _ = std::fs::remove_dir_all(m::STATE_DIR);
         }

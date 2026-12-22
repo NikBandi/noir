@@ -17,6 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+#[cfg(target_os = "macos")]
+use sha2::Digest;
 use tauri_plugin_notification::NotificationExt;
 
 /// Processes Noir must never terminate, whatever the blocklist says.
@@ -242,6 +244,16 @@ fn helper_installed() -> bool {
         && req.and_then(|r| r.to_str().map(|r| mac::plist_is_for(&plist, mac::os::current_uid(), r))).unwrap_or(false)
 }
 
+/// macOS: a daemon installed for another account's request file can't serve this one.
+#[cfg(target_os = "macos")]
+fn foreign_helper() -> Option<String> {
+    let req = mac::request_dir()?.join("request.json");
+    let plist = std::fs::read_to_string(mac::PLIST_PATH).ok()?;
+    mac::installed_for_other(&plist, mac::os::current_uid(), req.to_str()?).then(|| {
+        "Another account on this Mac installed the blocker helper. Remove it there (Settings → Blocklist), then install it here.".to_string()
+    })
+}
+
 #[cfg(not(target_os = "macos"))]
 const HELPER_FILE: &str = winpaths::HELPER_EXE;
 #[cfg(target_os = "macos")]
@@ -304,7 +316,7 @@ fn active_sites() -> Vec<String> {
 
 fn write_request(value: &serde_json::Value) -> Result<(), String> {
     let dir = request_dir().ok_or(REQUEST_DIR_ERR)?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    ensure_request_dir(&dir).map_err(|e| e.to_string())?;
     let tmp = dir.join(format!("request.{}.{}.tmp", std::process::id(), uuid::Uuid::new_v4().simple()));
     let res = std::fs::write(&tmp, serde_json::to_vec(value).map_err(|e| e.to_string())?)
         .and_then(|_| std::fs::rename(&tmp, dir.join("request.json")))
@@ -313,6 +325,16 @@ fn write_request(value: &serde_json::Value) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
     }
     res
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ensure_request_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)
+}
+/// macOS: 0700, which the root daemon insists on.
+#[cfg(target_os = "macos")]
+fn ensure_request_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    mac::os::ensure_request_dir(dir)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -340,6 +362,10 @@ fn command_lock() -> &'static tokio::sync::Mutex<()> {
 /// Problems Noir can see without privileges: a hosts file the helper will refuse to edit (e.g. unbalanced
 /// markers) and the last error the helper recorded in its admin-only folder.
 fn hosts_error() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(e) = foreign_helper() {
+        return Some(e);
+    }
     let path = hosts_file();
     if let Ok(b) = std::fs::read(&path) {
         if let Err(e) = hosts::check(&b) {
@@ -512,11 +538,15 @@ pub async fn blocker_install_helper() -> Result<BlockerStatus, String> {
     let _guard = command_lock().lock().await;
     let exe = bundled_helper().ok_or("The blocker helper isn't bundled with this build (dev build?).")?;
     let dir = mac::request_dir().ok_or(REQUEST_DIR_ERR)?;
-    // The daemon watches this folder, so it must exist before launchd loads the job.
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // The daemon watches this folder, so it must exist (0700) before launchd loads the job.
+    ensure_request_dir(&dir).map_err(|e| e.to_string())?;
     let req = dir.join("request.json");
+    // Pin the helper the user is installing now: the root script refuses a copy with any other hash.
+    let bytes = std::fs::read(&exe).map_err(|e| format!("read helper: {e}"))?;
+    let sha: String = sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
     let script = mac::install_script(
         exe.to_str().ok_or("unexpected helper path")?,
+        &sha,
         mac::os::current_uid(),
         req.to_str().ok_or("unexpected home folder path")?,
     )?;
@@ -535,6 +565,10 @@ pub async fn blocker_uninstall_helper() -> Result<BlockerStatus, String> {
     let _guard = command_lock().lock().await;
     #[cfg(target_os = "macos")]
     {
+        // Leave an unblock request behind first, so nothing can re-apply old blocks.
+        if write_request(&serde_json::json!({ "version": 1, "action": "unblock" })).is_err() {
+            remove_request()?;
+        }
         let src = mac::osascript_source(&mac::uninstall_script(), "Noir wants to remove its website blocker helper.");
         tauri::async_runtime::spawn_blocking(move || mac::os::run_osascript(&src)).await.map_err(|e| e.to_string())??;
         Ok(status(vec![], None))
