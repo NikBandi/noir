@@ -21,8 +21,10 @@
     ]
   },
   "bundle": {
-    "targets": ["app", "dmg"],
-    "externalBin": ["binaries/noir-blocker"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
