@@ -1,6 +1,6 @@
 [package]
 name = "noir"
-version = "0.1.10"
+version = "0.1.11"
 description = "Noir — a black and white planning and focus workspace"
 authors = ["Sri Nikhil Bandi"]
 edition = "2024"
