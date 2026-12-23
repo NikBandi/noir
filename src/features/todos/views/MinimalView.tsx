@@ -17,6 +17,7 @@ import { PriorityBars, taskAriaLabel, taskContextItems } from "../TaskCard";
 import { contextActions, toast } from "../../../app/contextMenu";
 import { useFocus } from "../../focus/FocusContext";
 import { handleStageKey, StageActions } from "../StageActions";
+import { usePendingDone } from "../completing";
 import type { ViewProps } from "./types";
 import { useSettle } from "../useSettle";
 import { sfx } from "../../../lib/sfx";
@@ -129,6 +130,9 @@ function Row({ task, data, showTags, today, onOpen, onToggle, menu }: {
   onToggle: (t: Todo, done: boolean) => void;
   menu: () => ReturnType<typeof taskContextItems>;
 }) {
+  // A Done pick on the stage cluster waits COMPLETE_MS before writing: show the tick and strike meanwhile.
+  const completing = usePendingDone(task.id);
+  const shownDone = task.done || completing;
   return (
     <div className={cx(s.row, "m-row", task.done && s.rowDone)} role="button" tabIndex={0}
       data-task-focus={task.id} aria-label={taskAriaLabel(task, data, today)} aria-keyshortcuts="1 2 3 [ ]"
@@ -136,11 +140,11 @@ function Row({ task, data, showTags, today, onOpen, onToggle, menu }: {
       {...contextActions(menu)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter") onOpen(task.id);
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(task.id); }
         else handleStageKey(e, task);
       }}>
-      <Checkbox checked={task.done} onChange={(v) => onToggle(task, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
-      <span className={s.title}><span className="m-strike" data-done={task.done}>{task.title}</span></span>
+      <Checkbox checked={shownDone} onChange={(v) => onToggle(task, v)} label={task.done ? `Mark ${task.title} not done` : `Complete ${task.title}`} />
+      <span className={s.title}><span className="m-strike" data-done={shownDone}>{task.title}</span></span>
       <StageActions task={task} size="sm" className={s.quick} />
       <span className={s.trail}>
         <TaskMeta task={task} data={data} showTags={showTags} />

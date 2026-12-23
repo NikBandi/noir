@@ -1,4 +1,5 @@
 /** Notes data layer. `content` is the TipTap JSON document (stringified); `plain_text` feeds search and snippets. */
+import { invoke } from "@tauri-apps/api/core";
 import { bool, db, newId, now } from "../../lib/db";
 
 export interface Note {
@@ -451,6 +452,31 @@ export function getNoteAny(id: string): Promise<(Note & { deleted_at: number | n
   });
 }
 
+/** Collect local media paths referenced by any note (live or trashed) and delete unreferenced files. */
+function collectMediaPaths(node: unknown, out: Set<string>): void {
+  if (!node || typeof node !== "object") return;
+  const n = node as { type?: string; attrs?: { src?: unknown }; content?: unknown[] };
+  if ((n.type === "noteImage" || n.type === "noteVideo") && typeof n.attrs?.src === "string" && n.attrs.src) {
+    out.add(n.attrs.src);
+  }
+  if (Array.isArray(n.content)) {
+    for (const child of n.content) collectMediaPaths(child, out);
+  }
+}
+
+async function pruneUnusedNoteMedia(): Promise<void> {
+  try {
+    const rows = await (await db()).select<{ content: string }[]>("SELECT content FROM notes WHERE content != ''");
+    const keep = new Set<string>();
+    for (const r of rows) {
+      try { collectMediaPaths(JSON.parse(r.content), keep); } catch { /* ignore legacy plain text */ }
+    }
+    await invoke("note_media_prune", { keepPaths: Array.from(keep) });
+  } catch (err) {
+    console.error("Failed to prune unused note media:", err);
+  }
+}
+
 /** Permanently delete a trashed note, or a trashed folder with its batch. */
 export async function purgeTrashItem(kind: "note" | "folder", id: string): Promise<void> {
   await serial(async () => {
@@ -462,6 +488,7 @@ export async function purgeTrashItem(kind: "note" | "folder", id: string): Promi
     await d.execute(`DELETE FROM note_folders WHERE id IN (${inList(batch.ids)})`, batch.ids);
   });
   emitNotesChanged();
+  void pruneUnusedNoteMedia();
 }
 
 /** Permanently delete everything in the trash, or only what was deleted before `before`. */
@@ -473,6 +500,7 @@ export async function emptyTrash(before?: number): Promise<void> {
     await d.execute("DELETE FROM note_folders WHERE deleted_at IS NOT NULL AND deleted_at < $1", [cut]);
   });
   emitNotesChanged();
+  void pruneUnusedNoteMedia();
 }
 
 /** Drop trash older than TRASH_DAYS. Run once at app start. */

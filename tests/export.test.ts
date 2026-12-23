@@ -56,6 +56,15 @@ test("tables become pipe tables with escaped pipes", () => {
   assert.equal(md, "| A | B |\n| --- | --- |\n| 1\\|2 | 3 |\n");
 });
 
+test("notes with images, videos, and embeds export cleanly to markdown", () => {
+  const md = docToMarkdown(doc(
+    { type: "noteImage", attrs: { src: "C:/data/note-media/a b.png", alt: "Diagram" } },
+    { type: "noteVideo", attrs: { src: "https://example.com/clip.mp4", title: "Demo clip" } },
+    { type: "noteEmbed", attrs: { url: "https://youtu.be/abc", title: "YouTube" } },
+  ));
+  assert.equal(md, "![Diagram](<C:/data/note-media/a b.png>)\n\n[Demo clip](https://example.com/clip.mp4)\n\n[YouTube](https://youtu.be/abc)\n");
+});
+
 test("unknown nodes fall back to their text", () => {
   const md = docToMarkdown(doc({ type: "details", content: [{ type: "detailsSummary", content: [t("Sum")] }, { type: "detailsContent", content: [p(t("Body"))] }] }));
   assert.match(md, /Sum/);

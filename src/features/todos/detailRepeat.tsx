@@ -11,10 +11,13 @@ import s from "./DetailPanel.module.css";
 
 export function DetailRepeat({ task }: { task: Todo }) {
   const [rule, setRule] = useState<RepeatRule | null>(null);
+  // The template id whose rule is in `rule`; until it matches, the row stays empty instead of showing a wrong "Off".
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     if (!task.repeat_id) { setRule(null); return; }
-    getRepeat(task.repeat_id).then((r) => { if (live) setRule(r); }).catch(console.error);
+    const id = task.repeat_id;
+    getRepeat(id).then((r) => { if (live) { setRule(r); setLoadedFor(id); } }).catch(console.error);
     return () => { live = false; };
   }, [task.repeat_id, task.updated_at]);
 
@@ -37,9 +40,11 @@ export function DetailRepeat({ task }: { task: Todo }) {
     if (days.length) save({ ...rule, days });
   };
   const current = rule?.freq ?? "off";
+  const loading = !!task.repeat_id && loadedFor !== task.repeat_id && !rule;
+  if (loading) return <div className={s.repeat} aria-busy />;
 
   return (
-    <div className={s.repeat}>
+    <div className={s.repeat} style={task.repeat_id ? { animation: "m-fade var(--dur-quick) ease-out" } : undefined}>
       <MenuSelect label="Repeat" value={current} options={REPEAT_OPTIONS} onPick={pick} />
       {rule?.freq === "days" && (
         <div className={s.repeatDays} role="group" aria-label="Repeat on">

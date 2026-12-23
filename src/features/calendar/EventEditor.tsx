@@ -317,7 +317,7 @@ function EventForm({ target, subjects, todoById, onClose, onSave, onDelete, cale
       )}
 
       <div className={cx(s.formFooter)}>
-        {target.kind === "edit" && (
+        {target.kind === "edit" && !readOnly && (
           <Button variant="outline" size="sm" onClick={() => onDelete(target.event)}>Delete</Button>
         )}
         <span className={s.grow} />

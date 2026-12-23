@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Pause, Play, Plus, Trash2 } from "lucide-react";
 import { Button, Field, IconButton, Input, Modal, cx } from "../../components/ui";
 import { RubberSegment, TimeWheel, WheelPicker, type TimeValue } from "../../components/reactbits";
@@ -59,8 +59,9 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
   const [error, setError] = useState<string | null>(null);
   const preview = usePreview();
 
-  // Reset the form whenever the editor opens.
-  useEffect(() => {
+  // Reset the form whenever the editor opens, before it paints: a passive effect showed the previous alarm's
+  // repeat/days for one frame, then the segment and days row jumped into place.
+  useLayoutEffect(() => {
     if (!open) return;
     setTime(toTimeValue(alarm?.time ?? defaultTime()));
     setLabel(alarm?.label ?? "");

@@ -14,10 +14,17 @@
   width: 280px;
   border-right: 1px solid var(--line);
   overflow: hidden;
-  transition: width var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
+  /* Width changes once, at the start of both directions; NotesPage FLIP-glides the editor pane and slides
+     .nbInner (WAAPI, transform only) in lockstep, so nothing reflows per frame and nothing jumps. */
+  transition: border-color var(--dur-panel) var(--ease-drawer);
 }
-.notebooksCollapsed { width: 0; border-right-color: transparent; }
-.nbInner { width: 280px; height: 100%; display: flex; flex-direction: column; }
+/* Collapsed: no width; the inner column overflows (clipped by .root) while it slides out, then hides. */
+.notebooksCollapsed { width: 0; overflow: visible; border-right-color: transparent; transition: border-color var(--dur-base) var(--ease-out-strong); }
+.nbInner {
+  width: 280px; height: 100%; display: flex; flex-direction: column;
+  transition: opacity var(--dur-panel) var(--ease-drawer);
+}
+.notebooksCollapsed .nbInner { opacity: 0; visibility: hidden; transition: opacity var(--dur-panel) var(--ease-drawer), visibility 0s linear var(--dur-panel); }
 .nbHeader {
   display: flex; align-items: center; justify-content: space-between;
   height: 52px; padding: 0 var(--space-2) 0 var(--space-4); flex: none;
@@ -142,7 +149,6 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
   transition: background var(--dur-fast), transform var(--dur-fast);
 }
 .emptyAction:hover { background: var(--surface); }
-.emptyAction:active { transform: scale(var(--press-scale)); }
 
 /* ---------------------------------------------------------------- trash */
 .trashIcon { flex: none; display: inline-flex; color: var(--muted); }
@@ -226,13 +232,14 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 /* Above the editor toolbar (z-index 5, opaque), which otherwise covers it. */
-.paneReveal { position: absolute; top: 8px; left: 12px; z-index: 20; background: var(--bg); border-radius: var(--radius-sm); }
+.paneReveal { position: absolute; top: 8px; left: 12px; z-index: 20; background: var(--bg); border-radius: var(--radius-sm); animation: fadeIn var(--dur-base) var(--ease-out-strong) both; }
+@keyframes fadeIn { from { opacity: 0; } }
 
 /* ---------------------------------------------------------------- editor host */
 .editorPane { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---------------------------------------------------------------- empty */
-.emptyWrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
+.emptyWrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-6); animation: fadeIn var(--dur-base) var(--ease-out-strong) both; }
 .emptyHint { color: var(--muted); margin: var(--space-2) 0 var(--space-4); font-size: var(--text-sm); max-width: 320px; text-align: center; }
 .emptyKbd { display: block; margin-top: var(--space-3); font-size: var(--text-xs); color: var(--muted); }
 .emptyKbd kbd, .emptyHint kbd {

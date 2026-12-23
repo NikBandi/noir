@@ -36,3 +36,6 @@
 }
 .divider::before, .divider::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .divider::before { flex: 0 0 var(--space-3); }
+
+/* Completion moment: the strike draws a touch faster than the shared default (see completing.ts). */
+.title :global(.m-strike) { transition-duration: 180ms, 220ms; }

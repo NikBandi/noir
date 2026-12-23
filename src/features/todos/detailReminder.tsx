@@ -1,7 +1,7 @@
 /** Reminder row: BellToggle → TimeWheel → an alarm linked to the todo (one-off on its due date, or today). */
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { useReduceMotion } from "../../lib/motion";
+import { AnimatePresence, motion } from "motion/react";
+import { dur, ease, useReduceMotion } from "../../lib/motion";
 import { BellToggle, TimeWheel, type TimeValue } from "../../components/reactbits";
 import { cx } from "../../components/ui";
 import { alarmsForTodo, deleteAlarm, saveAlarm, type Alarm } from "../alarms/api";
@@ -65,6 +65,8 @@ export function DetailReminder({ task, today }: { task: Todo; today: string }) {
   useEffect(() => {
     const prev = synced.current;
     synced.current = { title: task.title, due: task.due_date };
+    // Clearing the due date switches the reminder off (repo.updateTodo disables it): don't re-save it as on.
+    if (task.due_date === null && prev.due !== null) { window.clearTimeout(timeTimer.current); setOn(false); return; }
     if (alarmRef.current && on && (prev.title !== task.title || prev.due !== task.due_date)) void persist(time);
   }, [task.title, task.due_date]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -99,11 +101,16 @@ export function DetailReminder({ task, today }: { task: Todo; today: string }) {
           {on ? <>Rings {whenText(date, today)} at <span className="mono">{to12(time)}</span></> : <span className={s.muted}>No reminder</span>}
         </span>
       </div>
-      {on && (
-        <motion.div className={s.wheel} initial={reduce ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}>
-          <TimeWheel value={time} onChange={onTime} minuteStep={5} label="Reminder time" />
-        </motion.div>
-      )}
+      <AnimatePresence initial={false}>
+        {on && (
+          <motion.div key="wheel" className={s.wheel}
+            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1, transition: { duration: dur.base, ease: ease.out } }}
+            exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, transition: { duration: dur.quick, ease: ease.out } }}>
+            <TimeWheel value={time} onChange={onTime} minuteStep={5} label="Reminder time" />
+          </motion.div>
+        )}
+      </AnimatePresence>
       {on && passed && <div className={s.hint}>That time has passed.</div>}
       {err && <div className={cx(s.hint, s.hintStrong)} role="alert">{err}</div>}
     </div>

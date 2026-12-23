@@ -3,7 +3,7 @@
  * a progress ring, continuous inline add (due today) and a "Done today" tail struck through.
  */
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
-import { forwardRef, useMemo, useState, type CSSProperties, type ForwardedRef, type KeyboardEvent } from "react";
+import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { format, parseISO } from "date-fns";
 import { Plus, Repeat, Target, Timer } from "lucide-react";
 import { Checkbox, Chip, ColorDot, cx } from "../../components/ui";
@@ -16,7 +16,12 @@ import type { TaskData } from "../todos/useTaskData";
 import { StageActions } from "../todos/StageActions";
 import { PriorityBars, taskContextItems } from "../todos/TaskCard";
 import { isPlanned } from "../todos/planned";
+import { useDayFade } from "./dayFade";
+import { usePendingDone } from "../todos/completing";
+import { useSettle } from "../todos/useSettle";
 import s from "./Today.module.css";
+
+const noop = () => {};
 
 interface Group { id: string; name: string; color: string | null; tasks: Todo[] }
 
@@ -31,11 +36,20 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
   function TasksCard({ data, open, doneToday, today, day, dayTasks, style }, addRef) {
     const { go } = useNav();
     const open_tasks = useCardOpen("tasks");
+    // Just-ticked rows stay in their group for a beat (box fills, strike draws), then move to "Done today".
+    const { settling, hold } = useSettle();
+    const held = useMemo(() => data.tasks.filter((t) => t.done && settling.has(t.id)), [data.tasks, settling]);
+    const shownOpen = useMemo(() => {
+      const ids = new Set(open.map((t) => t.id));
+      return [...open, ...held.filter((t) => !ids.has(t.id))];
+    }, [open, held]);
+    const shownDone = useMemo(() => doneToday.filter((t) => !settling.has(t.id)), [doneToday, settling]);
     const total = open.length + doneToday.length;
+    const fadeRef = useDayFade<HTMLDivElement>("tasks", day ?? today);
 
     const groups = useMemo<Group[]>(() => {
       const by = new Map<string, Group>();
-      for (const t of open) {
+      for (const t of shownOpen) {
         const sub = t.subject_id ? data.subjectById[t.subject_id] : undefined;
         const id = sub?.id ?? "";
         if (!by.has(id)) by.set(id, { id, name: sub?.name ?? "No subject", color: sub?.color ?? null, tasks: [] });
@@ -43,24 +57,35 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
       }
       const order = (g: Group) => (g.id ? data.subjectById[g.id]?.sort_order ?? 0 : Number.MAX_SAFE_INTEGER);
       return [...by.values()].sort((a, b) => order(a) - order(b));
-    }, [open, data.subjectById]);
+    }, [shownOpen, data.subjectById]);
 
-    if (day) return <DayTasks data={data} day={day} today={today} tasks={dayTasks} style={style} openState={open_tasks} addRef={addRef} />;
+    const past = !!day && day < today;
+    const dayLabel = day ? format(parseISO(day), "EEE d MMM") : "";
+    const headFadeRef = useDayFade<HTMLDivElement>("tasksHead", day ?? today);
 
+    // One card for today and a picked day: the section keeps its identity (no remount), its header and list
+    // crossfade (useDayFade) and CardBody glides the height change, so neighbours never jump.
     return (
-      <section data-collapsed={!open_tasks[0] || undefined} onClick={(e) => cardClick(e, open_tasks)} className={cx(s.card, s.tasksCard)} style={style} aria-label="Today's tasks">
-        <div className={s.cardHead} data-card-head>
-          <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}>Today's tasks</CardToggle>
-          <div className={s.headTools}>
-            {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
-            <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
-          </div>
+      <section data-collapsed={!open_tasks[0] || undefined} onClick={(e) => cardClick(e, open_tasks)} className={cx(s.card, s.tasksCard)} style={style}
+        aria-label={day ? `Tasks for ${dayLabel}` : "Today's tasks"}>
+        <div className={s.cardHead} data-card-head ref={headFadeRef}>
+          <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}>{!day ? "Today's tasks" : past ? `Done on ${dayLabel}` : `Tasks for ${dayLabel}`}</CardToggle>
+          {!day && (
+            <div className={s.headTools}>
+              {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
+              <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
+            </div>
+          )}
         </div>
         <CardBody id="tasks" open={open_tasks[0]}>
-          <AddTask ref={addRef} />
+          {!past && <AddTask ref={addRef} day={day ?? undefined} />}
 
-          <div className={s.taskScroll}>
-            {total === 0 ? (
+          <div className={s.taskScroll} ref={fadeRef}>
+            {day ? (
+              dayTasks.length === 0
+                ? <div className={s.empty}><div className={s.emptyTitle}>{past ? "Nothing finished that day" : "Nothing due"}</div></div>
+                : <ul className={s.taskList}>{dayTasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}</ul>
+            ) : total === 0 ? (
               <div className={s.empty}>
                 <div className={s.emptyArt} aria-hidden><span /><span /><span /></div>
                 <div className={s.emptyTitle}>No tasks due today</div>
@@ -68,7 +93,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
               </div>
             ) : (
               <>
-                {open.length === 0 && (
+                {shownOpen.length === 0 && (
                   <div className={s.allDone}>All done for today.</div>
                 )}
                 {groups.map((g) => (
@@ -81,15 +106,15 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
                       </div>
                     )}
                     <ul className={s.taskList}>
-                      {g.tasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
+                      {g.tasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} onComplete={hold} />)}
                     </ul>
                   </div>
                 ))}
-                {doneToday.length > 0 && (
+                {shownDone.length > 0 && (
                   <div className={s.group}>
-                    <div className={s.groupHead}><span>Done today</span><span className={cx(s.groupCount, "mono")}>{doneToday.length}</span></div>
+                    <div className={s.groupHead}><span>Done today</span><span className={cx(s.groupCount, "mono")}>{shownDone.length}</span></div>
                     <ul className={s.taskList}>
-                      {doneToday.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
+                      {shownDone.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
                     </ul>
                   </div>
                 )}
@@ -102,32 +127,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
   },
 );
 
-/** The Tasks card for a picked day: a future day lists what's due (repeats included, ticked on the day) and adds to
- *  that day; a past day lists what was finished then. */
-function DayTasks({ data, day, today, tasks, style, openState, addRef }: {
-  data: TaskData; day: string; today: string; tasks: Todo[]; style?: CSSProperties; openState: ReturnType<typeof useCardOpen>;
-  addRef: ForwardedRef<HTMLInputElement>;
-}) {
-  const past = day < today;
-  const label = format(parseISO(day), "EEE d MMM");
-  return (
-    <section data-collapsed={!openState[0] || undefined} onClick={(e) => cardClick(e, openState)} className={cx(s.card, s.tasksCard)} style={style} aria-label={`Tasks for ${label}`}>
-      <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={openState[0]} onToggle={openState[1]}>{past ? `Done on ${label}` : `Tasks for ${label}`}</CardToggle>
-      </div>
-      <CardBody id="tasks" open={openState[0]}>
-        {!past && <AddTask ref={addRef} day={day} />}
-        <div className={s.taskScroll}>
-          {tasks.length === 0
-            ? <div className={s.empty}><div className={s.emptyTitle}>{past ? "Nothing finished that day" : "Nothing due"}</div></div>
-            : <ul className={s.taskList}>{tasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}</ul>}
-        </div>
-      </CardBody>
-    </section>
-  );
-}
-
-function TaskRow({ task, data, today }: { task: Todo; data: TaskData; today: string }) {
+function TaskRow({ task, data, today, onComplete = noop }: { task: Todo; data: TaskData; today: string; onComplete?: (id: string) => void }) {
   const planned = isPlanned(task);
   const { go } = useNav();
   const { lockIn, todoId, status } = useFocus();
@@ -136,15 +136,16 @@ function TaskRow({ task, data, today }: { task: Todo; data: TaskData; today: str
   const tags = task.tag_ids.map((id) => data.tagById[id]).filter(Boolean).slice(0, 3);
   const subs = data.subtasks[task.id];
   const open = () => go("todos");
+  const completing = usePendingDone(task.id);
 
   return (
     <li className={cx(s.taskRow, task.done && s.taskDone, task.stage === "doing" && s.taskDoing, planned && s.taskPlanned)}
       title={planned ? "Repeats · can be ticked on the day" : undefined}
       {...(planned ? {} : contextActions(() => taskContextItems(task, { onOpen: open, lockIn })))}>
       <Checkbox checked={task.done} label={task.done ? `Mark "${task.title}" not done` : `Complete "${task.title}"`} disabled={planned}
-        onChange={(v) => void setTodoDone(task.id, v).catch(console.error)} />
+        onChange={(v) => { if (v) onComplete(task.id); void setTodoDone(task.id, v).catch(console.error); }} />
       <PriorityBars priority={task.priority} />
-      <span className={s.taskTitle} title={task.title}>{task.title}</span>
+      <span className={s.taskTitle} title={task.title}><span className="m-strike" data-done={task.done || completing}>{task.title}</span></span>
       {task.repeat_id && <Repeat size={11} className={s.taskMeta} aria-label="Repeats" />}
       {subs && subs.length > 0 && (
         <span className={cx(s.taskMeta, "mono")} title="Subtasks done">{subs.filter((x) => x.done).length}/{subs.length}</span>
@@ -180,7 +181,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** The unsent add text. Module-level so it survives the remount when switching between today and a picked day. */
+/** The unsent add text. Module-level so it survives the add row unmounting (a past day has none). */
 let draft = "";
 
 /** Enter adds (due today, or `day`) and keeps focus for the next one. Trailing "!1" / "!2" / "!3" sets priority. */

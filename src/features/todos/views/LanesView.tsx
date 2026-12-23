@@ -83,12 +83,19 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
             </Button>
           </div>
 
+          <AnimatePresence initial={false}>
           {lanes.map((lane) => {
             const isCollapsed = collapsed.includes(lane.key);
             const counts = STAGES.map((st) => columns[cellId(lane.key, st.value)]?.length ?? 0);
             const total = counts[0] + counts[1] + counts[2];
             return (
-              <section key={lane.key} className={s.lane} aria-label={lane.name}>
+              // Lanes entering/leaving (subject filter): height + fade so the lanes below glide. The negative
+              // margin eats the 22px flex gap, so nothing snaps when the lane finally unmounts.
+              <motion.section key={lane.key} className={s.lane} aria-label={lane.name}
+                initial={reduce ? false : { height: 0, opacity: 0, marginBottom: -22, overflow: "hidden" }}
+                animate={{ height: "auto", opacity: 1, marginBottom: 0, transitionEnd: { overflow: "visible" } }}
+                exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, marginBottom: -22, overflow: "hidden", transition: { duration: dur.quick, ease: ease.out } }}
+                transition={{ duration: dur.base, ease: ease.out }}>
                 <button type="button" className={s.laneHead} aria-expanded={!isCollapsed} onClick={() => toggleLane(lane.key)}>
                   <ChevronRight size={14} className={cx(s.chev, !isCollapsed && s.chevOpen)} />
                   {lane.color ? <ColorDot color={lane.color} /> : <span className={s.noDot} />}
@@ -112,8 +119,8 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
                     <motion.div key="body" className={s.laneBodyClip}
                       initial={reduce ? false : { height: 0, opacity: 0 }}
                       animate={{ height: "auto", opacity: 1 }}
-                      exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0 }}
-                      transition={{ duration: dur.panel, ease: ease.out }}>
+                      exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, transition: { duration: dur.quick, ease: ease.out } }}
+                      transition={{ duration: dur.base, ease: ease.out }}>
                       <div className={s.panels3}>
                         {STAGES.map((st, i) => {
                           const id = cellId(lane.key, st.value);
@@ -143,9 +150,10 @@ export function LanesView({ data, tasks, showTags, onOpen, subjectFilter, recent
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </section>
+              </motion.section>
             );
           })}
+          </AnimatePresence>
         </div>
       </div>
       <DragOverlay dropAnimation={dropAnimation}>

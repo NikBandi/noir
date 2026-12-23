@@ -280,7 +280,7 @@ export function NotebookPane({
       <div className={s.nbInner} onKeyDown={onPaneKey}>
         <header className={s.nbHeader}>
           <span className={s.nbTitle}>Notes</span>
-          <IconButton label="Collapse sidebar" size="sm" onClick={onToggle}><PanelLeftClose size={16} /></IconButton>
+          <IconButton label="Collapse notes list" size="sm" onClick={onToggle}><PanelLeftClose size={16} /></IconButton>
         </header>
         <div className={s.searchBox}>
           <Search size={14} className={s.searchIcon} />

@@ -315,6 +315,34 @@ function step(items: MenuItem[], from: number, dir: 1 | -1): number {
 
 const PAD = 4;
 
+/**
+ * Exit fade for a popup that unmounts instantly (menus). Pass the returned callback as the element's ref
+ * (it is stable): when the element unmounts, an inert clone takes its place and fades out (110 ms,
+ * out-strong), then removes itself. Live state resets at once, so re-opening mid-fade just works.
+ */
+export function useExitFade<T extends HTMLElement>(): (el: T | null) => void {
+  const last = useRef<T | null>(null);
+  return useCallback((el: T | null) => {
+    if (el) { last.current = el; return; }
+    const old = last.current;
+    last.current = null;
+    if (!old || document.documentElement.dataset.motion === "off") return;
+    const ghost = old.cloneNode(true) as HTMLElement;
+    ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    ghost.removeAttribute("id");
+    ghost.removeAttribute("role");
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    ghost.style.pointerEvents = "none";
+    ghost.style.animation = "none"; // don't replay the open animation
+    document.body.appendChild(ghost);
+    const a = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });
+    const done = () => ghost.remove();
+    a.onfinish = done;
+    a.oncancel = done;
+  }, []);
+}
+
 export function ContextMenuProvider({ children }: { children?: ReactNode }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [active, setActive] = useState(-1);
@@ -322,8 +350,12 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [subPos, setSubPos] = useState<{ x: number; y: number } | null>(null);
   const [toastState, setToast] = useState<ToastState | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const subRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const subRef = useRef<HTMLDivElement | null>(null);
+  const menuFade = useExitFade<HTMLDivElement>();
+  const subFade = useExitFade<HTMLDivElement>();
+  const setMenuEl = useCallback((el: HTMLDivElement | null) => { menuRef.current = el; menuFade(el); }, [menuFade]);
+  const setSubEl = useCallback((el: HTMLDivElement | null) => { subRef.current = el; subFade(el); }, [subFade]);
   const seq = useRef(0);
   const lastKeyMenu = useRef(0);
   const clickSeq = useRef(0);
@@ -568,7 +600,7 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
         <>
           <div
             key={menu.id}
-            ref={menuRef}
+            ref={setMenuEl}
             role="menu"
             tabIndex={-1}
             aria-orientation="vertical"
@@ -586,7 +618,7 @@ export function ContextMenuProvider({ children }: { children?: ReactNode }) {
           </div>
           {subItems && sub && (
             <div
-              ref={subRef}
+              ref={setSubEl}
               role="menu"
               aria-orientation="vertical"
               aria-activedescendant={sub.active >= 0 ? `ctx-1-${sub.active}` : undefined}

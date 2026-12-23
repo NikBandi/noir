@@ -1,13 +1,20 @@
 /** "/" block menu: type a slash at the start of a word, filter, pick with arrows + Enter. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { onLayoutGlide } from "../../components/caret";
 import { useEditorState, type ChainedCommands, type Editor } from "@tiptap/react";
 import {
-  CircleCheck, Code2, Heading1, Heading2, Heading3, Info, List, ListChecks, ListCollapse, ListOrdered, Minus, Pilcrow, Quote,
-  StickyNote, Table, TriangleExclamationPoint,
+  CircleCheck, Code2, Globe, Heading1, Heading2, Heading3, Image, Info, List, ListChecks, ListCollapse, ListOrdered, Minus, Pilcrow, Quote,
+  StickyNote, Table, TriangleExclamationPoint, Video,
 } from "lucide-react";
 import { cx } from "../../components/ui";
+import { insertSavedMedia, pickAndImportMedia } from "./media";
 import s from "./editor.module.css";
+
+interface SlashActions {
+  onEmbed: () => void;
+  onError?: (msg: string) => void;
+}
 
 interface SlashItem {
   id: string;
@@ -16,6 +23,7 @@ interface SlashItem {
   icon: ReactNode;
   keywords: string;
   run: (c: ChainedCommands) => ChainedCommands;
+  custom?: (editor: Editor, actions: SlashActions) => void;
 }
 
 const ITEMS: SlashItem[] = [
@@ -34,12 +42,35 @@ const ITEMS: SlashItem[] = [
   { id: "success", label: "Success callout", hint: "[!success]", icon: <CircleCheck size={16} />, keywords: "callout success done check", run: (c) => c.toggleCallout("success") },
   { id: "toggle", label: "Toggle block", hint: "", icon: <ListCollapse size={16} />, keywords: "toggle details collapse collapsible fold", run: (c) => c.setDetails() },
   { id: "table", label: "Table", hint: "3×3", icon: <Table size={16} />, keywords: "table grid rows columns", run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  {
+    id: "image", label: "Image", hint: "File", icon: <Image size={16} />, keywords: "image picture photo screenshot png jpg paste",
+    run: (c) => c,
+    custom: (ed, actions) => {
+      pickAndImportMedia("image")
+        .then((saved) => { if (saved) insertSavedMedia(ed, saved); })
+        .catch((err) => actions.onError?.(err instanceof Error ? err.message : String(err)));
+    },
+  },
+  {
+    id: "video", label: "Video", hint: "File", icon: <Video size={16} />, keywords: "video clip movie mp4 webm mov media",
+    run: (c) => c,
+    custom: (ed, actions) => {
+      pickAndImportMedia("video")
+        .then((saved) => { if (saved) insertSavedMedia(ed, saved); })
+        .catch((err) => actions.onError?.(err instanceof Error ? err.message : String(err)));
+    },
+  },
+  {
+    id: "embed", label: "Embed", hint: "URL", icon: <Globe size={16} />, keywords: "embed iframe youtube vimeo figma spotify loom codepen web link",
+    run: (c) => c,
+    custom: (_ed, actions) => actions.onEmbed(),
+  },
   { id: "divider", label: "Divider", hint: "---", icon: <Minus size={16} />, keywords: "divider horizontal rule hr line separator", run: (c) => c.setHorizontalRule() },
 ];
 
 interface SlashMatch { query: string; from: number; to: number }
 
-export function useSlashMenu(editor: Editor) {
+export function useSlashMenu(editor: Editor, actions: SlashActions) {
   const match = useEditorState({
     editor,
     selector: ({ editor: ed }): SlashMatch | null => {
@@ -77,11 +108,17 @@ export function useSlashMenu(editor: Editor) {
     const bump = () => setTick((t) => t + 1);
     window.addEventListener("scroll", bump, true);
     window.addEventListener("resize", bump);
-    return () => { window.removeEventListener("scroll", bump, true); window.removeEventListener("resize", bump); };
+    const offGlide = onLayoutGlide(bump);
+    return () => { window.removeEventListener("scroll", bump, true); window.removeEventListener("resize", bump); offGlide(); };
   }, [open]);
 
   const choose = (item: SlashItem) => {
     if (!match) return;
+    if (item.custom) {
+      editor.chain().focus().deleteRange({ from: match.from, to: match.to }).run();
+      item.custom(editor, actions);
+      return;
+    }
     item.run(editor.chain().focus().deleteRange({ from: match.from, to: match.to })).run();
   };
 

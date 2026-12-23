@@ -17,7 +17,7 @@ import { loadBlocklist, refreshBlockerStatus, useBlockerState } from "../focus/b
 import { AccountsSettings } from "../calendar/sync/AccountsSettings";
 import { useCalendarAccounts } from "../calendar/sync/useSync";
 import { AUTO_CHECK_KEY } from "../updates/updateService";
-import { SidebarModeSetting } from "./SidebarModeSetting";
+import { SidebarCompactSwitch } from "./SidebarModeSetting";
 import { useSidebarMode } from "../../shell/sidebarMode";
 import { MotionSetting } from "./MotionSetting";
 import { BlocklistSettings } from "./BlocklistSettings";
@@ -109,7 +109,7 @@ export function SettingsPage() {
     appearance: (
       <>
         <SettingRow id="sidebar-mode">
-          <SidebarModeSetting />
+          <SidebarCompactSwitch />
         </SettingRow>
         <ThemeSettings />
       </>
@@ -184,24 +184,29 @@ export function SettingsPage() {
       </div>
     }>
       <SettingsSearchProvider value={query}>
-        {!anyMatch && (
+        {/* Filtering never snaps: groups, sections and rows fold their height and fade (Collapse), so everything below
+            glides with them; clearing the search unfolds them the same way. */}
+        <Collapse open={!anyMatch}>
           <div className={s.noMatch} role="status">
             <span>No settings match “{query}”.</span>
             <Button size="sm" variant="ghost" onClick={() => { setRawQuery(""); searchRef.current?.focus(); }}>Clear search</Button>
           </div>
-        )}
+        </Collapse>
         {SECTION_GROUPS.map((g) => {
-          const visible = g.sections.filter((d) => !query || sectionMatches(d.id, query));
-          if (!visible.length) return null;
+          const matches = (d: SectionDef) => !query || sectionMatches(d.id, query);
           return (
-            <div key={g.title} className={s.group}>
-              <div className={s.groupTitle}>{g.title}</div>
-              <div className={s.groupList}>
-                {visible.map((d) => (
-                  <AccordionSection key={d.id} {...sectionProps(d.id)}>{body[d.id]}</AccordionSection>
-                ))}
+            <Collapse key={g.title} open={g.sections.some(matches)} clip="moving">
+              <div className={s.group}>
+                <div className={s.groupTitle}>{g.title}</div>
+                <div className={s.groupList}>
+                  {g.sections.map((d) => (
+                    <Collapse key={d.id} open={matches(d)} className={s.sectionWrap} clip="moving">
+                      <AccordionSection {...sectionProps(d.id)}>{body[d.id]}</AccordionSection>
+                    </Collapse>
+                  ))}
+                </div>
               </div>
-            </div>
+            </Collapse>
           );
         })}
       </SettingsSearchProvider>
@@ -243,7 +248,7 @@ function useSummaries() {
   const providers = [...new Set(cal.accounts.map((a) => a.provider))].map(cap);
   const st = blocker.status;
   const summaries: Record<SectionId, string> = {
-    appearance: [t.active === SYSTEM ? `Follow Windows · ${t.theme.name}` : t.theme.name, sidebarMode === "hidden" ? "Auto-hide sidebar" : sidebarMode === "icons" ? "Icon sidebar" : null].filter(Boolean).join(" · "),
+    appearance: [t.active === SYSTEM ? `Follow Windows · ${t.theme.name}` : t.theme.name, sidebarMode === "hidden" ? "Sidebar collapsed" : sidebarMode === "icons" ? "Compact sidebar" : null].filter(Boolean).join(" · "),
     motion: cap(level),
     editor: caret ? `Smooth caret · ${cap(smooth)}` : "Smooth caret off",
     "ui-sounds": sfxOn ? `On · ${Math.round(sfxVol * 100)}%` : "Off",

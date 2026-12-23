@@ -1,6 +1,7 @@
 /** Day / Week time grid: all-day row, 00–24 grid with 15-minute snapping, drag to create / move / resize. */
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useNow } from "../../lib/clock";
+import { useReduceMotion } from "../../lib/motion";
 import { addDays, format, isSameDay } from "date-fns";
 import { CopyPlus, Link2, SquarePen, Trash2 } from "lucide-react";
 import { contextActions, separator, toast, type MenuItem } from "../../app/contextMenu";
@@ -37,24 +38,39 @@ export function eventContextActions(ev: CalEvent, p: Pick<CalViewProps, "onSelec
           const place = p.canEdit(ev) && ev.calendar_id
             ? { source: ev.source, calendar_id: ev.calendar_id }
             : { source: "noir" as const, calendar_id: null };
-          const copy = await createEvent({
-            title: ev.title, start_at: ev.start_at, end_at: ev.end_at, all_day: ev.all_day,
-            description: ev.description, location: ev.location, subject_id: ev.subject_id, ...place,
-          });
-          p.onSelect(copy.id);
+          try {
+            const copy = await createEvent({
+              title: ev.title, start_at: ev.start_at, end_at: ev.end_at, all_day: ev.all_day,
+              description: ev.description, location: ev.location, subject_id: ev.subject_id, ...place,
+            });
+            p.onSelect(copy.id);
+          } catch (err) {
+            console.error(err);
+            toast("Couldn't duplicate the event. Try again.");
+          }
         },
       },
       ...(p.canEdit(ev) ? [separator, {
         label: "Delete", icon: <Trash2 />, shortcut: "Del", danger: true,
         onSelect: async () => {
           p.onSelect(null);
-          await deleteEvent(ev.id);
+          try {
+            await deleteEvent(ev.id);
+          } catch (err) {
+            console.error(err);
+            p.onSelect(ev.id); // it is still there: keep it selected
+            toast("Couldn't delete the event. Try again.");
+            return;
+          }
           toast(`Deleted “${title}”`, { undo: () => void restoreEvent(ev.id) });
         },
       } satisfies MenuItem] : []),
     ];
   });
 }
+
+/** Last scroll-to-now request already served (module scope: survives the remount on view switch). */
+let handledNowScroll = 0;
 
 export function TimeGrid(props: CalViewProps) {
   const { days, events, tasks, subjectById, todoById, calendarById, canEdit, selectedId, draft, taskPreview, dropDateKey,
@@ -71,6 +87,20 @@ export function TimeGrid(props: CalViewProps) {
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 7 * HOUR_H - 12;
   }, []);
+
+  // Glide to the current time when the page asks (Today, or switching to Day/Week on today). Each request is
+  // handled once, even though switching views remounts the grid.
+  const reduce = useReduceMotion();
+  const scrollToNow = props.scrollToNow ?? 0;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !scrollToNow || scrollToNow === handledNowScroll) return;
+    handledNowScroll = scrollToNow;
+    const now = new Date();
+    if (!days.some((d) => isSameDay(d, now))) return;
+    const top = Math.max(0, (now.getHours() * 60 + now.getMinutes()) * HOUR_H / 60 - el.clientHeight / 3);
+    el.scrollTo({ top, behavior: reduce || props.scrollToNowInstant ? "auto" : "smooth" });
+  }, [scrollToNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bring a new draft (e.g. from the N shortcut) into view.
   useEffect(() => {

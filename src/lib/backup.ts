@@ -23,7 +23,9 @@ export const backupDefaultDir = () => invoke<string>("backup_default_dir");
 /** Backs up the current data, then stages `path` to replace it on the next start. Relaunch afterwards. */
 export const restoreBackup = (dir: string | null, path: string) => invoke<void>("backup_restore", { dir, path });
 /** The outcome of the last restore, reported once after the restart (then cleared). */
-export const takeRestoreResult = () => invoke<string | null>("backup_restore_result");
+// Rust hands the result over once; cache it so the startup toast and Settings > Backups both see it.
+let restoreResult: Promise<string | null> | null = null;
+export const takeRestoreResult = () => (restoreResult ??= invoke<string | null>("backup_restore_result").catch(() => null));
 /** Drops a staged restore, for when the restore or the relaunch after it failed. */
 export const cancelRestore = () => invoke<void>("backup_cancel_restore");
 export const openBackupDir = (dir: string | null) => invoke<void>("backup_open_dir", { dir });

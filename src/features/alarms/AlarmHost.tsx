@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { dur, ease, spring } from "../../lib/motion";
+import { dur, ease, spring, useReduceMotion } from "../../lib/motion";
 import { BellRing } from "lucide-react";
 import { Button } from "../../components/ui";
 import { alarmDismiss, alarmSnooze, onAlarmFired, soundPlay, soundStop, type AlarmDto } from "../../lib/native";
@@ -19,6 +19,7 @@ export function AlarmHost() {
   const queueRef = useRef<AlarmDto[]>([]);
   const busy = useRef(false);
   const dismissRef = useRef<HTMLButtonElement>(null);
+  const reduce = useReduceMotion();
 
   const update = (next: AlarmDto[]) => {
     queueRef.current = next;
@@ -97,7 +98,7 @@ export function AlarmHost() {
           transition={{ duration: dur.panel, ease: ease.out }}
         >
           <motion.div
-            animate={{ rotate: [0, -14, 12, -8, 6, 0] }}
+            animate={reduce ? { rotate: 0 } : { rotate: [0, -14, 12, -8, 6, 0] }}
             transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 0.9 }}
           >
             <BellRing className={s.ringIcon} />
@@ -105,7 +106,7 @@ export function AlarmHost() {
           <motion.div
             key={current.id}
             className={s.bigTime}
-            initial={{ scale: 0.92, opacity: 0 }}
+            initial={reduce ? { opacity: 0 } : { scale: 0.92, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={spring.momentum}
           >

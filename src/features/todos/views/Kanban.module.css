@@ -132,7 +132,7 @@
 .laneCounts { display: flex; gap: var(--space-3); margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
 .laneCounts > span { display: inline-flex; align-items: center; gap: 4px; }
 
-.laneBodyClip { overflow: hidden; }
+.laneBodyClip { overflow: hidden; contain: layout paint; }
 .panels3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 
 /* ---- Board ------------------------------------------------------------------------------------ */

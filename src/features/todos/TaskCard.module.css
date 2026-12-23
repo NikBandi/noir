@@ -117,3 +117,6 @@
   .dragging { transform: none; }
 }
 .repeatMark { color: var(--muted); flex: none; }
+
+/* Completion moment: the strike draws a touch faster than the shared default (see completing.ts). */
+.title :global(.m-strike) { transition-duration: 180ms, 220ms; }

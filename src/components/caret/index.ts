@@ -5,3 +5,4 @@ export {
   useCaretSmoothness, setCaretSmoothness, CARET_SMOOTHNESS_KEY, type CaretSmoothness,
 } from "./caretSetting";
 export { motionAllowed } from "./overlay";
+export { announceLayoutGlide, onLayoutGlide } from "./layoutGlide";

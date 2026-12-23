@@ -22,8 +22,9 @@ import { DoneView } from "./DoneView";
 import { isDragging } from "./dnd";
 import { SubjectManager } from "./SubjectManager";
 import { TagFilterBar } from "./TagFilterBar";
-import { motion } from "motion/react";
-import { dur, ease } from "../../lib/motion";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import type { ReactNode } from "react";
+import { dur, ease, useReduceMotion } from "../../lib/motion";
 import s from "./TodosPage.module.css";
 
 const VIEWS: { value: TodoView; label: string }[] = [
@@ -35,8 +36,15 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Focus is on a task card / row (or inside one, e.g. its stage buttons). */
 const onTaskCard = (el: EventTarget | null) => el instanceof Element && !!el.closest("[data-task-focus]");
 
+/** One view layer. While it exits it is inert (no focus, no Mod+N target) and lets clicks through. */
+function ViewLayer({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return <div inert={!present} style={{ height: "100%", pointerEvents: present ? undefined : "none" }}>{children}</div>;
+}
+
 export function TodosPage() {
   const data = useTaskData();
+  const reduce = useReduceMotion();
   const [view, setViewState] = useState<TodoView>("lanes");
   const [showTags, setShowTagsState] = useState(true);
   const [subject, setSubjectState] = useState<string | null>(null);
@@ -130,7 +138,10 @@ export function TodosPage() {
     <div className={s.page}>
       <header className={s.header}>
         <h1 className={s.title}>Todos</h1>
-        <nav className={s.subjects} aria-label="Subject">
+        {/* Subjects load after first paint: hold the row invisible until then and fade it in, so
+            "Manage" never jumps sideways when the pills arrive. */}
+        <motion.nav className={s.subjects} aria-label="Subject" initial={false}
+          animate={{ opacity: data.loading ? 0 : 1 }} transition={{ duration: reduce ? 0 : dur.base, ease: ease.out }}>
           <button type="button" className={cx(s.pill, !subjectFilter && s.pillOn)} aria-pressed={!subjectFilter} onClick={() => setSubject(null)}>
             All<span className={s.pillCount}>{activeTotal}</span>
           </button>
@@ -143,7 +154,7 @@ export function TodosPage() {
           <button type="button" className={cx(s.pill, s.manage)} onClick={() => setManaging(true)} aria-label="Manage subjects" title="Manage subjects">
             <Ellipsis size={15} />Manage
           </button>
-        </nav>
+        </motion.nav>
         <RubberSegment value={view} onChange={setView} label="View" options={VIEWS} className={s.viewSwitch} />
       </header>
 
@@ -161,13 +172,20 @@ export function TodosPage() {
 
       <div className={s.main}>
         <div className={s.viewArea}>
-          {/* View switch: new view fades in (no exit layer, so rapid switching never stacks). */}
-          <motion.div key={tab === "active" ? view : "done"} style={{ height: "100%" }}
-            initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: dur.base, ease: ease.out }}>
-            {tab === "active"
-              ? <View {...props} />
-              : <DoneView data={data} subjectFilter={subjectFilter} tagFilter={activeTagFilter} onOpen={setOpenId} />}
-          </motion.div>
+          {/* View switch: crossfade. popLayout lifts the exiting view out of flow (absolute, same spot), so
+              the new view takes its place at once and the two overlap instead of stacking vertically. */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div key={tab === "active" ? view : "done"} style={{ height: "100%" }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12, ease: ease.out } }}
+              transition={{ duration: reduce ? 0 : dur.base, ease: ease.out }}>
+              <ViewLayer>
+                {tab === "active"
+                  ? <View {...props} />
+                  : <DoneView data={data} subjectFilter={subjectFilter} tagFilter={activeTagFilter} onOpen={setOpenId} />}
+              </ViewLayer>
+            </motion.div>
+          </AnimatePresence>
         </div>
         <DetailPanel taskId={openId} data={data} onClose={() => setOpenId(null)} />
       </div>

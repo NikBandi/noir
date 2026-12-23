@@ -120,7 +120,7 @@ function ProviderPanel({ provider, accounts, calendars, status }: {
           </div>
         ) : (
           <Button size="sm" variant="primary" disabled={!canConnect || busyElsewhere} onClick={() => void connect()}
-            title={!clientId.trim() ? "Enter the client ID first" : needsSecret ? "Enter the client secret first" : undefined}>
+            title={useBuiltin ? undefined : !clientId.trim() ? "Enter the client ID first" : needsSecret ? "Enter the client secret first" : undefined}>
             {accounts.length ? "Connect another" : "Connect"}
           </Button>
         )}

@@ -19,6 +19,8 @@ import { useSelectionBubble } from "./SelectionBubble";
 import { MarkdownExtras, TabKeys } from "./extensions";
 import { richExtensions } from "./formatting";
 import { Folding, isFoldOnly, visibleEnd } from "./folding";
+import { insertSavedMedia, isMediaFile, saveMediaFile } from "./media";
+import { ImageCropModal } from "./ImageCropModal";
 import { useEditorCaret } from "../../components/caret";
 import { MetaRow } from "./MetaRow";
 import { cx } from "../../components/ui";
@@ -79,6 +81,16 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
   const [updatedAt, setUpdatedAt] = useState(note.updated_at);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [linkOpen, setLinkOpen] = useState(false);
+  const [embedOpen, setEmbedOpen] = useState(false);
+  const [cropTarget, setCropTarget] = useState<{ pos: number; src: string } | null>(null);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
+  const showMediaNotice = useCallback((msg: string) => {
+    setMediaNotice(msg);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setMediaNotice(null), 3200);
+  }, []);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   const [scrolled, setScrolled] = useState(false);
 
   const pending = useRef<NotePatch>({});
@@ -180,6 +192,32 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
       // Our own checker underlines (spellExtension); WebView2's would double up.
       attributes: { class: s.prose, spellcheck: "false", "aria-label": "Note body" },
       handleKeyDown: (_view, event) => keyRef.current(event),
+      handlePaste: (_view, event) => {
+        const files = Array.from(event.clipboardData?.files ?? []).filter(isMediaFile);
+        if (!files.length) return false;
+        event.preventDefault();
+        const ed = editorRef.current;
+        if (!ed) return true;
+        Promise.all(files.map(saveMediaFile))
+          .then((list) => { for (const saved of list) insertSavedMedia(ed, saved); })
+          .catch((err) => showMediaNotice(err instanceof Error ? err.message : String(err)));
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (moved) return false;
+        const files = Array.from(event.dataTransfer?.files ?? []).filter(isMediaFile);
+        if (!files.length) return false;
+        event.preventDefault();
+        const ed = editorRef.current;
+        if (!ed) return true;
+        const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        Promise.all(files.map(saveMediaFile))
+          .then((list) => {
+            list.forEach((saved, i) => insertSavedMedia(ed, saved, i === 0 ? coords?.pos : undefined));
+          })
+          .catch((err) => showMediaNotice(err instanceof Error ? err.message : String(err)));
+        return true;
+      },
     },
     onUpdate: ({ transaction, appendedTransactions }) => {
       bodyDirty.current = true;
@@ -212,7 +250,22 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
     ];
   });
 
-  const slash = useSlashMenu(editor);
+  // Listen for "Crop" clicks inside noteImage NodeViews.
+  useEffect(() => {
+    const root = wrapRef.current;
+    if (!root) return;
+    const onCrop = (e: Event) => {
+      const detail = (e as CustomEvent<{ pos: number; src: string }>).detail;
+      if (detail && detail.src) setCropTarget(detail);
+    };
+    root.addEventListener("noir:crop-image", onCrop);
+    return () => root.removeEventListener("noir:crop-image", onCrop);
+  }, []);
+
+  const slash = useSlashMenu(editor, {
+    onEmbed: () => setEmbedOpen(true),
+    onError: showMediaNotice,
+  });
   const bubble = useSelectionBubble(editor);
 
   const focusTitleEnd = () => {
@@ -281,6 +334,9 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
         editor={editor}
         linkOpen={linkOpen}
         setLinkOpen={setLinkOpen}
+        embedOpen={embedOpen}
+        setEmbedOpen={setEmbedOpen}
+        onMediaError={showMediaNotice}
         raised={scrolled}
         trailing={
           <>
@@ -340,6 +396,23 @@ export function NoteEditor({ note, subjects, folders, folderId, onOpenFolder, au
       </div>
       {slash.node}
       {bubble.node}
+      {cropTarget && (
+        <ImageCropModal
+          src={cropTarget.src}
+          onClose={() => setCropTarget(null)}
+          onApply={(newPath) => {
+            const ed = editorRef.current;
+            if (ed) {
+              const node = ed.state.doc.nodeAt(cropTarget.pos);
+              if (node && node.type.name === "noteImage") {
+                ed.view.dispatch(ed.state.tr.setNodeMarkup(cropTarget.pos, undefined, { ...node.attrs, src: newPath }));
+              }
+            }
+            setCropTarget(null);
+          }}
+        />
+      )}
+      {mediaNotice && <div className={s.mediaNotice} role="status">{mediaNotice}</div>}
     </div>
   );
 }

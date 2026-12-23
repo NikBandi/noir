@@ -9,7 +9,6 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
   border-radius: var(--radius-sm); border: 1px solid transparent; font-weight: 500;
   transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast); white-space: nowrap; }
-.btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .sm { height: 28px; padding: 0 var(--space-3); font-size: var(--text-sm); }
 .md { height: 34px; padding: 0 var(--space-4); }
@@ -57,7 +56,6 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 /* ---- motion (see styles/motion.css) ---- */
 .btn { transition-timing-function: var(--ease-standard); }
 .checkbox { transition: background var(--dur-quick) var(--ease-standard), transform var(--dur-instant) var(--ease-out-strong); }
-.checkbox:active { transform: scale(0.95); }
 /* Tick draws itself in when checked. */
 .checkbox svg path, .checkbox svg polyline { stroke-dasharray: 24; animation: tick var(--dur-base) var(--ease-out-strong) both; }
 @keyframes tick { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }

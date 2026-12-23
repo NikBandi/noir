@@ -51,6 +51,7 @@
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 5; min-width: 180px; max-height: 240px; overflow-y: auto;
   list-style: none; margin: 0; padding: var(--space-1);
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.3);
+  transform-origin: top left; animation: var(--m-pop, m-pop) var(--dur-quick) var(--ease-out-strong);
 }
 .menuItem {
   display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 30px; padding: 0 var(--space-2);
@@ -93,7 +94,7 @@
 .reminder { min-width: 0; }
 .reminderHead { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 .reminderText { color: var(--strong-muted); }
-.wheel { overflow: hidden; margin-top: var(--space-2); display: flex; justify-content: flex-start; }
+.wheel { overflow: hidden; contain: layout paint; padding-top: var(--space-2); display: flex; justify-content: flex-start; }
 .hint { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
 .hintStrong { color: var(--fg); font-weight: 600; }
 
@@ -110,6 +111,7 @@
 .colorPop {
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 6; padding: var(--space-2) var(--space-3);
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.3);
+  transform-origin: top left; animation: var(--m-pop, m-pop) var(--dur-quick) var(--ease-out-strong);
 }
 .colorPopLabel { display: block; font-size: var(--text-xs); color: var(--muted); margin-bottom: 6px; }
 .swatches { display: flex; gap: 6px; }

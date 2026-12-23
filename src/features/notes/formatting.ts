@@ -16,6 +16,7 @@ import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table
 import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import { CodeBlock } from "@tiptap/extension-code-block";
 import { COLOR_NAMES, type ColorName } from "../../lib/palette";
+import { NoteEmbed, NoteImage, NoteVideo } from "./mediaNodes";
 
 /** Palette names offered for highlight and text color (gray reads as "muted"). */
 export const MARK_COLORS: readonly ColorName[] = COLOR_NAMES;
@@ -226,6 +227,9 @@ export function richExtensions(): AnyExtension[] {
     DetailsSummary,
     DetailsContent,
     Callout,
+    NoteImage,
+    NoteVideo,
+    NoteEmbed,
     ClearFormatting,
   ];
 }

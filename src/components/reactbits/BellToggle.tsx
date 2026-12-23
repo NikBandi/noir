@@ -51,8 +51,7 @@ export function BellToggle({ checked, onChange, label, size = 22, disabled, clas
       className={`${styles.bell} ${className ?? ""}`}
       data-on={checked || undefined}
       style={{ "--bell-size": `${size}px` } as CSSProperties}
-      onClick={() => onChange(!checked)}
-      whileTap={reduce || disabled ? undefined : { scale: 0.94 }}
+      onClick={() => onChange(!checked)}
       transition={{ type: "spring", duration: 0.25, bounce: 0 }}
     >
       <svg

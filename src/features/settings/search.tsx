@@ -7,7 +7,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight } from "lucide-react";
 import { cx } from "../../components/ui";
-import { fade, spring, useReduceMotion } from "../../lib/motion";
+import { dur, ease, fade, useReduceMotion } from "../../lib/motion";
 import s from "./Settings.module.css";
 
 export type SectionId =
@@ -54,7 +54,7 @@ export const SETTINGS_INDEX = {
   "theme-system": { section: "appearance", label: "Follow Windows", keywords: "system theme light dark auto pair" },
   "themes": { section: "appearance", label: "Theme", keywords: "palette color colour dark light noir monkeytype editor" },
   "custom-themes": { section: "appearance", label: "Custom themes", keywords: "customize edit colors export import code share" },
-  "sidebar-mode": { section: "appearance", label: "Sidebar", keywords: "sidebar navigation nav auto-hide autohide hide collapse icons rail expanded peek edge panel" },
+  "sidebar-mode": { section: "appearance", label: "Compact sidebar", keywords: "sidebar navigation nav compact icons icon rail narrow collapse expand auto-hide peek edge panel" },
   "motion-level": { section: "motion", label: "Motion", keywords: "animation reduce reduced off instant spring accessibility" },
   "smooth-caret": { section: "editor", label: "Smooth caret", keywords: "cursor text typing glide" },
   "toolbar-autohide": { section: "editor", label: "Auto-hide formatting bar", keywords: "notes toolbar hide formatting minimal distraction" },
@@ -122,35 +122,48 @@ export function Highlight({ text }: { text: string }) {
 /** A labelled setting row (label on the left, control on the right); hidden when it doesn't match the search. */
 export function SettingRow({ id, label, children }: { id: SettingId; label?: string; children: ReactNode }) {
   const q = useSettingsQuery();
-  if (!settingMatches(id, q)) return null;
   return (
-    <div className={s.row} id={`setting-${id}`}>
-      <div className={s.rowText}>
-        <div className={s.rowLabel}><Highlight text={label ?? SETTINGS_INDEX[id].label} /></div>
+    <Collapse open={settingMatches(id, q)} className={s.rowWrap} clip="moving">
+      <div className={s.row} id={`setting-${id}`}>
+        <div className={s.rowText}>
+          <div className={s.rowLabel}><Highlight text={label ?? SETTINGS_INDEX[id].label} /></div>
+        </div>
+        <div className={s.rowControl}>{children}</div>
       </div>
-      <div className={s.rowControl}>{children}</div>
-    </div>
+    </Collapse>
   );
 }
 
 /** Free-form setting content (grids, lists, panels) that only filters with the search. */
 export function SettingBlock({ id, children }: { id: SettingId; children: ReactNode }) {
   const q = useSettingsQuery();
-  if (!settingMatches(id, q)) return null;
-  return <div id={`setting-${id}`} className={s.block}>{children}</div>;
+  return (
+    <Collapse open={settingMatches(id, q)} className={s.rowWrap} clip="moving">
+      <div id={`setting-${id}`} className={s.block}>{children}</div>
+    </Collapse>
+  );
 }
 
-/** Height-animated reveal (spring, no bounce; reduced motion → fade). */
-export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+/**
+ * Height reveal: overflow-hidden wrapper, opacity alongside; collapse is faster than expand. Reduced motion → fade.
+ * clip="moving" clips only while the height moves (search filtering), so popovers and hover tints inside aren't cut.
+ */
+export function Collapse({ open, className, clip = "always", children }: {
+  open: boolean; className?: string; clip?: "always" | "moving"; children: ReactNode;
+}) {
   const reduce = useReduceMotion();
+  const [moving, setMoving] = useState(false);
   return (
     <AnimatePresence initial={false}>
       {open && (
-        <motion.div className={s.collapse}
+        <motion.div className={cx(s.collapse, className)}
+          data-clip={clip === "moving" && !moving ? "settled" : undefined}
+          onAnimationStart={() => setMoving(true)}
+          onAnimationComplete={() => setMoving(false)}
           initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
           animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-          exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0 }}
-          transition={reduce ? fade : spring.default}>
+          exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, transition: { duration: dur.quick, ease: ease.out } }}
+          transition={reduce ? fade : { duration: dur.base, ease: ease.out }}>
           {children}
         </motion.div>
       )}
@@ -164,9 +177,9 @@ export function SubGroup({ id, title, summary, defaultOpen = false, children }: 
 }) {
   const q = useSettingsQuery();
   const [open, setOpen] = useState(defaultOpen);
-  if (!settingMatches(id, q)) return null;
   const shown = open || !!q;
   return (
+    <Collapse open={settingMatches(id, q)} className={s.rowWrap} clip="moving">
     <div className={s.sub} id={`setting-${id}`}>
       <button type="button" className={s.subHead} aria-expanded={shown} onClick={() => setOpen(!shown)} disabled={!!q}>
         <ChevronRight size={14} className={cx(s.chev, shown && s.chevOpen)} />
@@ -175,5 +188,6 @@ export function SubGroup({ id, title, summary, defaultOpen = false, children }: 
       </button>
       <Collapse open={shown}><div className={s.subBody}>{children}</div></Collapse>
     </div>
+    </Collapse>
   );
 }

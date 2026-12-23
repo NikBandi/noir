@@ -21,6 +21,7 @@ import { FocusHero } from "./FocusHero";
 import { TasksCard } from "./TasksCard";
 import { Timeline } from "./Timeline";
 import { InProgress, QuickNote, UpNext } from "./Side";
+import { useDayFade } from "./dayFade";
 import s from "./Today.module.css";
 
 const at = (i: number) => ({ ["--i" as string]: i });
@@ -79,8 +80,9 @@ export function TodayPage() {
     () => (selected === today ? [] : selected < today ? data.tasks.filter((t) => t.due_date === selected) : dayTasks),
     [data.tasks, selected, today, dayTasks]);
   const dayFocus = useFocusMinutes(otherDay && otherDay < today ? otherDay : null);
+  const summaryFadeRef = useDayFade<HTMLDivElement>("summary", selected);
   const daySummary = otherDay && (
-    <div className={s.dayInfo} aria-live="polite">
+    <div className={s.dayInfo} aria-live="polite" ref={summaryFadeRef}>
       <span className={s.dayInfoDate}>{format(parseISO(otherDay), "EEEE, d MMMM")}</span>
       <span className="mono">
         {dayTasks.length} {otherDay < today ? "done" : dayTasks.length === 1 ? "task" : "tasks"}

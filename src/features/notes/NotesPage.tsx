@@ -1,6 +1,8 @@
 /** Notes: drill-down navigation pane | editor, filling the whole window. */
+import { captureLefts, cancelGlides, glideFromLefts, type FlipSnapshot } from "../../lib/flip";
 import { comboParts, useShortcut } from "../../app/shortcuts";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { dur, ease, useReduceMotion } from "../../lib/motion";
 import { PanelLeftOpen, Plus } from "lucide-react";
 import { Button, EmptyState, Modal } from "../../components/ui";
 import { toast } from "../../app/contextMenu";
@@ -15,6 +17,7 @@ import {
 } from "./repo";
 import { uniqueName } from "./folders";
 import { NotesDnd } from "./dnd";
+import { announceLayoutGlide } from "../../components/caret";
 import { NotebookPane, type PaneView, type TreeActions } from "./NotebookPane";
 import { NoteEditor, flushOpenNote } from "./NoteEditor";
 import { TrashPreview } from "./Trash";
@@ -49,6 +52,8 @@ export function NotesPage() {
   const [focusTitle, setFocusTitle] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  /** The last open note has been looked up: until then the empty editor state stays hidden, so it never flashes. */
+  const [restored, setRestored] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [folderCounts, setFolderCounts] = useState<Record<string, number>>({});
   const [stubs, setStubs] = useState<NoteStub[]>([]);
@@ -119,7 +124,7 @@ export function NotesPage() {
         const n = await getNote(lastId);
         if (alive && n) setCurrent((c) => c ?? n);
       }
-    })().catch(console.error);
+    })().catch(console.error).finally(() => { if (alive) setRestored(true); });
     return () => { alive = false; };
   }, []);
 
@@ -246,9 +251,39 @@ export function NotesPage() {
     run: () => { emptyTrash().catch(console.error); },
   });
 
+  // Where each block of the editor pane sat before the column toggled; the layout effect glides them from there.
+  const paneBefore = useRef<FlipSnapshot | null>(null);
+  const paneGlides = useRef<Animation[]>([]);
   const toggleCollapsed = () => {
+    const pane = rootRef.current?.querySelector(`.${s.editorPane}`);
+    if (pane) { cancelGlides(paneGlides.current); paneBefore.current = captureLefts(pane); }
     setCollapsed((c) => !c);
   };
+
+  // Collapse / expand: the column's width changes once (CSS), then the editor pane FLIP-glides from where it was
+  // while the column's inner slides, both via WAAPI with one timing so they move in lockstep (as the app sidebar).
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduce = useReduceMotion();
+  const firstCollapse = useRef(true);
+  useLayoutEffect(() => {
+    if (firstCollapse.current) { firstCollapse.current = false; return; }
+    const root = rootRef.current;
+    const inner = root?.querySelector<HTMLElement>(`.${s.nbInner}`);
+    const pane = root?.querySelector<HTMLElement>(`.${s.editorPane}`);
+    if (!inner || !pane || reduce) { announceLayoutGlide(0); return; }
+    const w = inner.offsetWidth + 1; // the column plus its border
+    const timing = { duration: (collapsed ? dur.base : dur.panel) * 1000, easing: `cubic-bezier(${ease.drawer.join(",")})` };
+    inner.getAnimations().forEach((a) => { if (!(a instanceof CSSTransition)) a.cancel(); });
+    // Each block glides from where it was: centred content (the note) moves half as far as the pane's edge.
+    const before = paneBefore.current; paneBefore.current = null;
+    if (before) paneGlides.current = glideFromLefts(pane, before, timing);
+    announceLayoutGlide(timing.duration);
+    inner.animate(collapsed
+      ? [{ transform: "translateX(0)" }, { transform: `translateX(${-w}px)` }]
+      : [{ transform: `translateX(${-w}px)` }, { transform: "translateX(0)" }],
+      // Collapsing holds the off-screen end until the column hides (its fade outlasts the slide).
+      { ...timing, fill: collapsed ? "forwards" : "none" });
+  }, [collapsed, reduce]);
 
   // Leaving a note that never got a title or any body text: drop it silently instead of littering the list.
   const currentId = current?.id ?? null;
@@ -287,7 +322,7 @@ export function NotesPage() {
       autoFocusTitle={focusTitle}
       onDelete={(id) => { remove(id).catch(console.error); }}
     />
-  ) : (
+  ) : !restored ? null : (
     <div className={s.emptyWrap}>
       <EmptyState title="No note open">
         <Button onClick={() => create()}><Plus size={16} /> New note</Button>
@@ -306,7 +341,7 @@ export function NotesPage() {
   );
 
   return (
-    <div className={s.root}>
+    <div className={s.root} ref={rootRef}>
       <NotesDnd folders={folders} onSpring={(id) => setView(id ? { kind: "folder", id } : { kind: "main" })}>
         <NotebookPane
           collapsed={collapsed}

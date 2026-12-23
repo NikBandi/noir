@@ -4,7 +4,7 @@
  *   - hidden cards   (setting "today.hiddenCards") chosen in the toolbar's Cards menu.
  *   - layout         (setting "today.layout")      columns, count and widths; see layout.ts and CardGrid.tsx.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, RotateCcw } from "lucide-react";
 import { cx } from "../../components/ui";
@@ -107,7 +107,7 @@ export function CardToggle({ isOpen, onToggle, children }: { isOpen: boolean; on
 }
 
 /**
- * Everything below a card's header. Height springs between 0 and auto (interruptible), content fades and rises 4px.
+ * Everything below a card's header. Height tweens between 0 and auto (--dur-base open, --dur-quick close; interruptible), content fades and rises 4px.
  * Stays mounted while closed (inert) so scroll positions and drafts survive; overflow is clipped only while
  * closed or moving, so popovers inside an open card aren't cut off.
  */
@@ -115,25 +115,65 @@ export function CardBody({ id, open, children }: { id: string; open: boolean; ch
   const reduce = useReduceMotion();
   const [moving, setMoving] = useState(false);
   const delay = staggerFor(id);
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const live = useRef({ open, moving, reduce });
+  live.current = { open, moving, reduce };
+
+  // Content-driven height changes (a picked day, a task added, late data) glide instead of jumping: the new height is
+  // laid out once, then the body animates from the old height to it. The grid's span observer follows every frame,
+  // so neighbouring cards glide with it. Interruptible: a change mid-glide starts from the current height.
+  useLayoutEffect(() => {
+    const o = outer.current, i = inner.current;
+    if (!o || !i) return;
+    let last = i.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      const h = i.offsetHeight;
+      const prev = last;
+      last = h;
+      const { open: isOpen, moving: toggling, reduce: r } = live.current;
+      if (!isOpen || toggling || r || Math.abs(h - prev) < 2) return;
+      const running = o.getAnimations().find((a) => a.id === "body-glide");
+      const from = running ? o.getBoundingClientRect().height : prev;
+      running?.cancel();
+      o.style.overflow = "hidden";
+      // While gliding the body's size is pinned, so the content must keep its own height (no flex grow / shrink).
+      i.style.flex = "none";
+      const a = o.animate([{ height: `${from}px` }, { height: `${h}px` }], { duration: dur.base * 1000, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      a.id = "body-glide";
+      a.onfinish = a.oncancel = () => {
+        if (o.getAnimations().some((x) => x.id === "body-glide" && x !== a)) return;
+        i.style.flex = "";
+        o.style.overflow = live.current.open && !live.current.moving ? "visible" : "hidden";
+      };
+    });
+    ro.observe(i);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <motion.div
+      ref={outer}
       className={s.cardBody}
       initial={false}
-      animate={{ height: open ? "auto" : 0 }}
-      transition={reduce ? { duration: 0 } : { ...spring.default, delay }}
+      // The body fades with its height (it never appears at full opacity); the content also rises 4px.
+      animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+      transition={reduce
+        ? { height: { duration: 0 }, opacity: { duration: dur.quick, ease: ease.out } }
+        : { duration: open ? dur.base : dur.quick, ease: ease.out, delay }}
       onAnimationStart={() => setMoving(true)}
       onAnimationComplete={() => setMoving(false)}
-      style={{ overflow: open && !moving ? "visible" : "hidden" }}
+      // Contain only while moving: the height tween then relayouts just this card, not the page around it.
+      style={{ overflow: open && !moving ? "visible" : "hidden", contain: moving ? "layout paint" : undefined }}
       inert={!open}
       aria-hidden={!open || undefined}
     >
       <motion.div
+        ref={inner}
         className={s.cardBodyInner}
         initial={false}
-        animate={open ? { opacity: 1, y: 0 } : { opacity: 0, y: reduce ? 0 : 4 }}
-        transition={open
-          ? { opacity: { duration: dur.base, ease: ease.out, delay: delay + (reduce ? 0 : 0.05) }, y: { ...spring.default, delay } }
-          : { duration: dur.quick, ease: ease.out, delay }}
+        animate={open ? { y: 0 } : { y: reduce ? 0 : 4 }}
+        transition={{ duration: open ? dur.base : dur.quick, ease: ease.out, delay }}
       >
         {children}
       </motion.div>

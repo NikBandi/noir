@@ -11,6 +11,7 @@ import { Circle, CircleCheck, Contrast, type LucideProps } from "lucide-react";
 import { cx } from "../../components/ui";
 import { WarmTooltip, WarmTooltipGroup } from "../../components/reactbits";
 import { STAGES, updateTodo, type Stage, type Todo } from "./repo";
+import { cancelDone, completeInstantly, scheduleDone, usePendingDone } from "./completing";
 import s from "./StageActions.module.css";
 import { sfx } from "../../lib/sfx";
 
@@ -56,8 +57,14 @@ function refocusTask(id: string) {
 }
 
 export async function setStage(task: Todo, stage: Stage, viaKeyboard: boolean) {
+  // Any pick cancels a waiting "done" (picking To do mid-moment is the undo).
+  cancelDone(task.id);
   if (task.stage === stage) return;
-  if (stage === "done") sfx("tick");
+  if (stage === "done") {
+    sfx("tick");
+    // Pointer: let the strike draw before the card leaves its column. Keyboard / reduced motion: at once.
+    if (!viaKeyboard && !completeInstantly()) { scheduleDone(task.id, async () => { await updateTodo(task.id, { stage }); }); return; }
+  }
   await updateTodo(task.id, { stage });
   if (viaKeyboard) refocusTask(task.id);
 }
@@ -83,6 +90,7 @@ const stop = (e: PointerEvent | MouseEvent) => e.stopPropagation();
  * start a dnd-kit drag (listeners sit on the sortable wrapper) or start a SwipeRow swipe.
  */
 export function StageActions({ task, size = "md", className }: { task: Todo; size?: "sm" | "md"; className?: string }) {
+  const completing = usePendingDone(task.id);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Tab" || e.key === "Escape") return;
     // Space/Enter activate the focused button natively; don't let them reach the drag sensor.
@@ -94,7 +102,7 @@ export function StageActions({ task, size = "md", className }: { task: Todo; siz
       onPointerDown={stop} onClick={stop} onDoubleClick={stop} onKeyDown={onKeyDown}>
       <WarmTooltipGroup>
         {STAGES.map((st) => {
-          const on = task.stage === st.value;
+          const on = completing ? st.value === "done" : task.stage === st.value;
           return (
             <WarmTooltip key={st.value} size="sm" content={on ? `${st.label} (current)` : `Move to ${st.label}`} shortcut={SHORTCUT[st.value]}>
               <button type="button" className={cx(s.btn, on && s.on)} aria-pressed={on} aria-label={st.label}

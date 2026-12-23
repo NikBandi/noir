@@ -13,7 +13,7 @@ export function UpdateBanner() {
     return (
       <div className={s.banner} role="status" aria-live="polite">
         <div className={s.title}>Update available — v{status.version}</div>
-        {status.error && <div className={s.error} role="alert">{status.error}. Try again.</div>}
+        {status.error && <div className={s.error} role="alert">{status.error.replace(/\.$/, "")}. Try again.</div>}
         {status.notes && <button type="button" className={s.link} onClick={() => setNotesOpen(true)}>Release notes</button>}
         <div className={s.actions}>
           <Button size="sm" variant="ghost" onClick={dismissUpdate}>Later</Button>

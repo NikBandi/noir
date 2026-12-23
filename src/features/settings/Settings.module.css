@@ -8,6 +8,7 @@
 .searchClear { position: absolute; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
   border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .searchClear:hover { color: var(--fg); background: var(--surface); }
+.searchClear { animation: m-fade var(--dur-quick) var(--ease-out-strong); }
 .mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .noMatch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-5) var(--space-4);
   border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); }
@@ -18,13 +19,17 @@
   letter-spacing: var(--tracking-label); color: var(--muted); }
 .groupList { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .section + .section { border-top: 1px solid var(--line); }
+/* Search filtering wraps groups, sections and rows in height + fade wrappers (Collapse with `clip="moving"`). */
+.sectionWrap + .sectionWrap > .section { border-top: 1px solid var(--line); }
+.rowWrap { margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); }
+.rowWrap:has(> .row) + .rowWrap > .row { border-top: 1px solid var(--line); }
+.collapse[data-clip="settled"] { overflow: visible; }
 .sectionHead { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-4);
   border: 0; background: transparent; color: var(--fg); text-align: left; font: inherit; cursor: pointer;
   transition: background-color var(--dur-hover, 150ms) var(--ease-standard, ease); }
 .sectionHead:hover:not(:disabled) { background-color: color-mix(in srgb, var(--surface) 55%, transparent); }
 .sectionHead:disabled { cursor: default; opacity: 1; }
-/* Full-width bar: the app-wide press shrink reads as the whole box zooming in, so press darkens instead. */
-.sectionHead { scale: none; }
+/* Press darkens the bar (no shrink anywhere in the app). */
 .sectionHead:active:not(:disabled) { background-color: color-mix(in srgb, var(--surface) 85%, transparent); }
 .sectionIcon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); color: var(--fg); }
 .sectionTitle { flex: none; font-weight: 500; }
@@ -38,7 +43,7 @@
 
 /* Nested collapsible inside a long section. */
 .sub { border-top: 1px solid var(--line); }
-.sub:first-child { border-top: 0; }
+.sub:first-child, .rowWrap:first-child > .sub { border-top: 0; }
 .subHead { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-3) 0; border: 0; background: transparent;
   color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .subHead:disabled { cursor: default; }

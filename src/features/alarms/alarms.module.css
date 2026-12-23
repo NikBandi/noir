@@ -52,7 +52,6 @@
   transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
 }
 .day:hover { border-color: var(--fg); }
-.day:active { transform: scale(var(--press-scale)); }
 .day[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
 .sounds { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }

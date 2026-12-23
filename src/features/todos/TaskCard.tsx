@@ -10,6 +10,7 @@ import { todayKey } from "../../lib/dates";
 import { dueLabel, isOverdue } from "./due";
 import { deleteTodo, PRIORITIES, restoreTodos, STAGES, updateTodo, type Priority, type Todo } from "./repo";
 import type { TaskData } from "./useTaskData";
+import { usePendingDone } from "./completing";
 import { handleStageKey, setStage, StageActions, StageIcon, stageLabel } from "./StageActions";
 import { contextActions, copyText, separator, toast, type MenuItem } from "../../app/contextMenu";
 import { useFocus } from "../focus/FocusContext";
@@ -109,6 +110,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
   const showDue = !compact && !!task.due_date;
   const showSubject = !!subject && !hideSubject;
   const { lockIn } = useFocus();
+  const completing = usePendingDone(task.id);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -137,7 +139,7 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
         {dragging && <span className={s.handle} aria-hidden><GripVertical size={13} /></span>}
       </div>
       {!dragging && <StageActions task={task} size={compact ? "sm" : "md"} className={s.actions} />}
-      <div className={s.title}><span className="m-strike" data-done={task.done}>{task.title}</span></div>
+      <div className={s.title}><span className="m-strike" data-done={task.done || completing}>{task.title}</span></div>
       {(tags.length > 0 || showDue || hasSubs || focus > 0) && (
         <div className={s.foot}>
           {tags.map((t) => <Chip key={t.id} color={t.color} className={s.tag}>#{t.name}</Chip>)}

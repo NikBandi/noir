@@ -7,15 +7,15 @@ import {
   setBackupDir, setBackupEnabled, takeRestoreResult, cancelRestore, type BackupInfo,
 } from "../../lib/backup";
 import { formatBackupSize, parseRestoreResult, reasonLabel } from "../../lib/backupFormat";
-import { Highlight, SETTINGS_INDEX, settingMatches, useSettingsQuery, type SettingId } from "./search";
+import { Collapse, Highlight, SETTINGS_INDEX, settingMatches, useSettingsQuery, type SettingId } from "./search";
 import s from "./Settings.module.css";
 import b from "./BackupSettings.module.css";
 
 /** SettingRow with a hint line under the label (folder path, schedule). */
 function Row({ id, hint, children }: { id: SettingId; hint?: ReactNode; children: ReactNode }) {
   const q = useSettingsQuery();
-  if (!settingMatches(id, q)) return null;
   return (
+    <Collapse open={settingMatches(id, q)} className={s.rowWrap} clip="moving">
     <div className={s.row} id={`setting-${id}`}>
       <div className={s.rowText}>
         <div className={s.rowLabel}><Highlight text={SETTINGS_INDEX[id].label} /></div>
@@ -23,6 +23,7 @@ function Row({ id, hint, children }: { id: SettingId; hint?: ReactNode; children
       </div>
       <div className={cx(s.rowControl, b.inline)}>{children}</div>
     </div>
+    </Collapse>
   );
 }
 
@@ -37,6 +38,7 @@ export function BackupSettings() {
   const [defaultDir, setDefaultDir] = useState("");
   const [items, setItems] = useState<BackupInfo[]>([]);
   const [busy, setBusy] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState<BackupInfo | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -64,7 +66,7 @@ export function BackupSettings() {
     try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
 
-  const toggle = () => { const v = !enabled; setEnabled(v); void setBackupEnabled(v); };
+  const toggle = () => { const v = !enabled; setEnabled(v); setBackupEnabled(v).catch((e) => { setEnabled(!v); setError(message(e)); }); };
   const changeDir = () => run(async () => {
     const picked = await open({ directory: true, multiple: false, defaultPath: dir ?? defaultDir });
     if (typeof picked !== "string") return;
@@ -72,7 +74,7 @@ export function BackupSettings() {
     await setBackupDir(picked); setDir(picked); await refresh(picked);
   });
   const resetDir = () => run(async () => { await setBackupDir(null); setDir(null); await refresh(null); });
-  const backUp = () => run(async () => { await backupNow(dir, "manual"); await refresh(dir); });
+  const backUp = () => { setBackingUp(true); return run(async () => { await backupNow(dir, "manual"); await refresh(dir); }).finally(() => setBackingUp(false)); };
   // Once staged, relaunch at once: nothing may write to the database in between. The UI stays locked.
   const restore = async (it: BackupInfo) => {
     setRestoring(true); setBusy(true); setError("");
@@ -101,11 +103,11 @@ export function BackupSettings() {
         <Button size="sm" disabled={busy} onClick={() => void run(() => openBackupDir(dir))}>Open folder</Button>
       </Row>
       <Row id="backup-now">
-        <Button size="sm" disabled={busy} onClick={() => void backUp()}>{busy ? "Working…" : "Back up now"}</Button>
+        <Button size="sm" disabled={busy} onClick={() => void backUp()}>{backingUp ? "Backing up…" : "Back up now"}</Button>
       </Row>
       {notice && <div className={s.rowHint} role="status">{notice}</div>}
       {error && <div className={b.error} role="alert">{error}</div>}
-      {showList && <div id="setting-backup-list" className={s.block}>
+      <Collapse open={showList} className={s.rowWrap} clip="moving"><div id="setting-backup-list" className={s.block}>
         <div className={s.rowLabel}><Highlight text={SETTINGS_INDEX["backup-list"].label} /></div>
         {items.length === 0
           ? <div className={s.rowHint}>No backups yet</div>
@@ -118,7 +120,7 @@ export function BackupSettings() {
               </li>
             ))}
           </ul>}
-      </div>}
+      </div></Collapse>
       <Modal open={!!confirm} onClose={() => { if (!restoring) setConfirm(null); }} title="Restore backup"
         footer={<>
           <Button disabled={restoring} onClick={() => setConfirm(null)}>Cancel</Button>

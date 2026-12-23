@@ -20,7 +20,6 @@
 .card { display: flex; flex-direction: column; gap: 6px; padding: 5px; border-radius: var(--radius); border: 1px solid var(--line) !important;
   text-align: left; transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
 .card:hover { border-color: var(--muted) !important; }
-.card:active { transform: scale(0.98); }
 .cardOn, .cardOn:hover { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent); }
 .cardFoot { display: flex; align-items: center; gap: 6px; padding: 0 3px 1px; min-width: 0; }
 .cardName { flex: 1; min-width: 0; font-size: var(--text-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -102,6 +102,21 @@ function block(n: PMNode): string {
     case "blockquote": return quote(blocks(kids));
     case "callout": return quote(`[!${String(n.attrs?.kind ?? "note").toUpperCase()}]\n${blocks(kids)}`);
     case "horizontalRule": return "---";
+    case "noteImage": {
+      const src = typeof n.attrs?.src === "string" ? n.attrs.src : "";
+      const alt = typeof n.attrs?.alt === "string" ? n.attrs.alt : "";
+      return src ? `![${escapeText(alt)}](${href(src)})` : "";
+    }
+    case "noteVideo": {
+      const src = typeof n.attrs?.src === "string" ? n.attrs.src : "";
+      const title = typeof n.attrs?.title === "string" && n.attrs.title.trim() ? n.attrs.title.trim() : "Video";
+      return src ? `[${escapeText(title)}](${href(src)})` : "";
+    }
+    case "noteEmbed": {
+      const url = typeof n.attrs?.url === "string" ? n.attrs.url : (typeof n.attrs?.embedUrl === "string" ? n.attrs.embedUrl : "");
+      const title = typeof n.attrs?.title === "string" && n.attrs.title.trim() ? n.attrs.title.trim() : url;
+      return url ? `[${escapeText(title)}](${href(url)})` : "";
+    }
     case "table": {
       const rows = kids.map((r) => (r.content ?? []).map(cellText));
       if (!rows.length) return "";

@@ -63,5 +63,4 @@
 }
 .toastUndo { transition: opacity var(--dur-quick) var(--ease-standard), transform var(--dur-instant) var(--ease-out-strong); }
 .toastUndo:hover { opacity: 0.85; }
-.toastUndo:active { transform: scale(var(--press-scale)); }
 

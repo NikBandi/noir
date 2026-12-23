@@ -1,12 +1,12 @@
 /** Left panel: mini month navigator, subject filters, connected calendars, unscheduled tasks (drag onto the grid). */
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { useNow } from "../../lib/clock";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { addMonths, format, isSameDay, isSameMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Eye, EyeOff, GripVertical } from "lucide-react";
 import { ColorDot, IconButton, cx } from "../../components/ui";
 import { toDateKey } from "../../lib/dates";
-import { spring, useReduceMotion } from "../../lib/motion";
+import { dur, ease, spring, useMotionLevel, useReduceMotion } from "../../lib/motion";
 import type { Todo } from "../todos/repo";
 import type { Subject } from "../todos/subjects";
 import { monthGrid } from "./calUtils";
@@ -32,7 +32,17 @@ export interface SidePanelProps {
   draggingTaskId: string | null;
   accounts: AccountRow[];
   calendars: CalendarRow[];
+  /** False until subjects, tasks and accounts have loaded: the lower sections stay invisible until then, so they
+   *  fade in at their final place instead of jumping as each list arrives. */
+  ready: boolean;
 }
+
+// `custom` is the paging shift (px, signed): AnimatePresence hands the exiting grid the latest one.
+const miniVariants = {
+  enter: (x: number) => ({ opacity: 0, x }),
+  show: { opacity: 1, x: 0 },
+  leave: (x: number) => ({ opacity: 0, x: -x }),
+};
 
 export function SidePanel(p: SidePanelProps) {
   const today = useNow(60_000);
@@ -52,8 +62,20 @@ export function SidePanel(p: SidePanelProps) {
   const glide = !reduce && prev.current.weekKey !== "" && prev.current.weekKey !== weekKey && prev.current.monthKey === monthKey;
   useEffect(() => { prev.current = { weekKey, monthKey }; }, [weekKey, monthKey]);
 
+  // Month paging crossfades the 6-week grid: the old one fades out while the new one slides in a few px from the
+  // side it came from. Both sit in one grid cell, so nothing re-lays out mid-flight.
+  const { level } = useMotionLevel();
+  const monthDir = useRef(0);
+  const lastMonth = useRef(p.miniMonth.getTime());
+  if (lastMonth.current !== p.miniMonth.getTime()) {
+    monthDir.current = Math.sign(p.miniMonth.getTime() - lastMonth.current);
+    lastMonth.current = p.miniMonth.getTime();
+  }
+  const shift = reduce ? 0 : monthDir.current * 12;
+  const gridT = level === "off" ? { duration: 0 } : { duration: dur.quick, ease: ease.out };
+
   return (
-    <aside className={s.side} aria-label="Calendar navigation">
+    <aside className={s.side} aria-label="Calendar navigation" data-ready={p.ready ? "" : undefined}>
       <section className={s.mini}>
         <div className={s.miniHead}>
           <span className={s.miniTitle}>{format(p.miniMonth, "MMMM yyyy")}</span>
@@ -63,7 +85,11 @@ export function SidePanel(p: SidePanelProps) {
         <div className={s.miniDows} aria-hidden>
           {days.slice(0, 7).map((d) => <span key={`h${d.getTime()}`} className={s.miniDow}>{format(d, "EEEEE")}</span>)}
         </div>
-        <div className={s.miniGrid} role="grid">
+        <div className={s.miniStage}>
+        <AnimatePresence initial={false} custom={shift}>
+        <motion.div key={monthKey} className={s.miniGrid} role="grid"
+          custom={shift} variants={miniVariants} initial="enter" animate="show" exit="leave"
+          transition={gridT}>
           {row >= 0 && (
             <motion.span className={s.miniBand} aria-hidden initial={false}
               animate={{ y: row * 32 }} transition={glide ? spring.default : { duration: 0 }} />
@@ -82,6 +108,8 @@ export function SidePanel(p: SidePanelProps) {
               </button>
             );
           })}
+        </motion.div>
+        </AnimatePresence>
         </div>
       </section>
 

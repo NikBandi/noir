@@ -1,5 +1,9 @@
-.sidebar { width: var(--sidebar-w); flex: none; height: 100%; border-right: 1px solid var(--line); overflow: hidden;
+/* Layout placeholder: holds the width the main area gives up. Changes in one step (see Sidebar.tsx), never per frame. */
+.slot { flex: none; height: 100%; }
+/* Fixed so its own width/slide never re-lays out the page. Open: paints under the main area's positioned layers (DOM order). */
+.sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 232px; background: var(--bg); border-right: 1px solid var(--line); overflow: hidden;
   display: flex; flex-direction: column; padding: var(--space-5) var(--space-3) var(--space-4); }
+/* Only the sidebar's own subtree re-lays out during the full <-> rail change. */
 .ready { transition: width var(--dur-panel) var(--ease-drawer), padding var(--dur-panel) var(--ease-drawer); }
 .collapsed { width: 60px; padding-left: var(--space-2); padding-right: var(--space-2); }
 
@@ -15,6 +19,7 @@
 .collapseBtn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: var(--muted); transition: background var(--dur-fast), color var(--dur-fast); }
 .collapseBtn:hover { background: var(--surface); color: var(--fg); }
+/* The icon swaps on toggle: fade the new one in. */ .collapseBtn svg { animation: m-fade var(--dur-quick) var(--ease-out-strong); }
 
 /* ---- tooltip trigger wrapper: let the wrapped button fill its row ---- */
 .tip { display: flex; }
@@ -33,8 +38,7 @@
 .item { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 34px; padding: 0 var(--space-3);
   border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--strong-muted);
   white-space: nowrap; transition: background var(--dur-quick) var(--ease-standard), color var(--dur-quick) var(--ease-standard),
-  padding var(--dur-panel) var(--ease-drawer), transform var(--dur-instant) var(--ease-out-strong); }
-.item:active { transform: scale(var(--press-scale)); }
+  padding var(--dur-panel) var(--ease-drawer); }
 .item svg { width: 16px; height: 16px; flex: none; }
 .item:hover { background: var(--surface); color: var(--fg); }
 .active, .active:hover { background: transparent; color: var(--bg); font-weight: 600; }
@@ -43,9 +47,10 @@
 .item > :not(.pill) { position: relative; z-index: 2; }
 .collapsed .item { padding: 0 14px; }
 
-.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--dur-quick) var(--ease-out-strong); }
-.collapsed .label { transition-duration: var(--dur-instant); }
-.collapsed .label { opacity: 0; pointer-events: none; }
+/* Labels fade (never squeeze): clipped, not ellipsised, while the width moves. Fade out fast; fade in once the width has room. */
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap;
+  transition: opacity var(--dur-base) var(--ease-out-strong) var(--dur-instant); }
+.collapsed .label { opacity: 0; pointer-events: none; transition: opacity var(--dur-quick) var(--ease-out-strong); }
 
 /* Subtle grip: only on hover, only in the expanded sidebar. */
 .grip { display: inline-flex; flex: none; margin-right: -6px; opacity: 0; color: currentColor; cursor: grab; transition: opacity var(--dur-fast); }
@@ -79,8 +84,7 @@
 .collapsed .divider { margin: var(--space-3) var(--space-1); }
 .lockIn { margin: var(--space-3) var(--space-2) 0; height: 44px; border: 0; border-radius: var(--radius); background: var(--fg); color: var(--bg);
   font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
-  white-space: nowrap; overflow: hidden; transition: transform var(--dur-instant) var(--ease-out-strong), margin var(--dur-panel) var(--ease-drawer); }
-.lockIn:active { transform: scale(var(--press-scale)); }
+  white-space: nowrap; overflow: hidden; transition: margin var(--dur-panel) var(--ease-drawer); }
 .collapsed .lockIn { margin: var(--space-3) 0 0; padding: 0; }
 .timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .collapsed .timer { font-size: 11px; letter-spacing: -0.02em; }
@@ -95,14 +99,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ready, .item, .label, .grip, .lockIn, .restore, .collapseBtn, .showHidden { transition: none; }
-  .item:active { transform: none; }
   .menu { animation-name: m-fade; }
 }
 
 /* ---- auto-hide: overlay peek + edge hot-zone ---- */
 /* Full-width sidebar floating over content; takes no layout width. Motion (x / opacity) comes from motion/react. */
-.overlay { position: fixed; top: 0; left: 0; bottom: 0; z-index: 60; width: 232px; height: auto; background: var(--bg);
-  border-right: 1px solid var(--line); box-shadow: 10px 0 28px -18px rgb(0 0 0 / 0.35); pointer-events: none; }
+.overlay { z-index: 60; box-shadow: 10px 0 28px -18px rgb(0 0 0 / 0.35); pointer-events: none; }
 .overlayOpen { pointer-events: auto; }
 /* Invisible strip at the window's left edge; hovering it (after a short intent delay) opens the peek. */
 .edgeZone { position: fixed; top: 0; left: 0; bottom: 0; width: 8px; z-index: 59; }

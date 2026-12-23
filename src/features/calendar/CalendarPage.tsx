@@ -3,9 +3,9 @@
  * due dates. Layout: collapsible side panel (mini month, subject filters, accounts, unscheduled tasks)
  * + main grid. Google / Outlook sync lives in ./sync (started below, once per app run).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { fade, spring, useReduceMotion } from "../../lib/motion";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { AnimatePresence, motion, useAnimate } from "motion/react";
+import { dur, ease, fade, spring, useMotionLevel, useReduceMotion } from "../../lib/motion";
 import { addDays, isSameDay, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { Button, IconButton } from "../../components/ui";
@@ -40,6 +40,9 @@ const VIEW_OPTIONS: { value: CalView; label: string }[] = [
 ];
 
 interface Toast { id: number; message: string; undo?: () => void }
+
+/** Scroll-to-now request ids, unique for the app run: TimeGrid remembers the last one it served across remounts. */
+let nowScrollSeq = 0;
 interface TaskDrag { todo: Todo; x: number; y: number }
 
 export function CalendarPage() {
@@ -49,10 +52,13 @@ export function CalendarPage() {
   const [miniMonth, setMiniMonth] = useState(() => startOfMonth(new Date()));
   const [sideOpen, setSideOpenState] = useState(true);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  /** The persisted view just arrived from settings (not a switch the user made). */
+  const viewFromSettings = useRef(false);
 
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [todosLoaded, setTodosLoaded] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -89,7 +95,7 @@ export function CalendarPage() {
         getSetting<boolean>("calendar.sidebar", true),
         getSetting<string[]>("calendar.hiddenSubjects", []),
       ]);
-      if (v === "day" || v === "week" || v === "month") setViewState(v);
+      if (v === "day" || v === "week" || v === "month") setViewState((cur) => { if (cur !== v) viewFromSettings.current = true; return v; });
       setSideOpenState(side !== false);
       setHidden(new Set(Array.isArray(hid) ? hid : []));
     })().catch(() => {});
@@ -132,7 +138,7 @@ export function CalendarPage() {
     const load = async () => {
       try {
         const [t, sub] = await Promise.all([listTodos(), listSubjects()]);
-        if (alive) { setTodos(t); setSubjects(sub); }
+        if (alive) { setTodos(t); setSubjects(sub); setTodosLoaded(true); }
       } catch { /* db not ready */ }
     };
     void load();
@@ -195,7 +201,11 @@ export function CalendarPage() {
     setEvents((prev) => prev.filter((e) => e.id !== ev.id));
     setSelectedId((id) => (id === ev.id ? null : id));
     setEditTarget(null);
-    void deleteEvent(ev.id);
+    deleteEvent(ev.id).catch((err) => {
+      console.error(err);
+      setEvents((prev) => (prev.some((e) => e.id === ev.id) ? prev : [...prev, ev]));
+      showToast("Couldn't delete the event. Try again.");
+    });
     showToast(`Deleted “${ev.title || "(No title)"}”`, () => void restoreEvent(ev.id));
   }, [showToast]);
 
@@ -269,7 +279,9 @@ export function CalendarPage() {
   }, []);
 
   // ---- navigation ----
-  const goToday = useCallback(() => setAnchor(new Date()), []);
+  const [nowScroll, setNowScroll] = useState(0);
+  const [nowInstant, setNowInstant] = useState(false);
+  const goToday = useCallback(() => { setAnchor(new Date()); setNowInstant(false); setNowScroll(++nowScrollSeq); }, []);
   const go = useCallback((dir: 1 | -1) => setAnchor((a) => step(view, a, dir)), [view]);
   const pickDay = useCallback((d: Date) => { setAnchor(d); setView("day"); }, [setView]);
   const jumpTo = (d: Date) => setAnchor(d);
@@ -359,7 +371,7 @@ export function CalendarPage() {
           setSelectedId(ev.id);
         })().catch((err) => { console.error(err); showToast("Couldn't schedule that task. Try again."); });
       } else {
-        void updateTodo(todo.id, { due_date: t.key });
+        updateTodo(todo.id, { due_date: t.key }).catch((err) => { console.error(err); showToast("Couldn't schedule that task. Try again."); });
       }
     };
     const up = () => end(true);
@@ -371,8 +383,37 @@ export function CalendarPage() {
     window.addEventListener("keydown", esc, true);
   };
 
+  // Opening Day / Week on a range with today glides the grid to the current time (not on the page's first mount).
+  const viewSeen = useRef(false);
+  useEffect(() => {
+    if (!viewSeen.current) { viewSeen.current = true; return; }
+    // The saved view arriving as the page opens lands in place; a switch the user makes glides.
+    const instant = viewFromSettings.current;
+    viewFromSettings.current = false;
+    if (view !== "month" && range.days.some((d) => isSameDay(d, new Date()))) { setNowInstant(instant); setNowScroll(++nowScrollSeq); }
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Grid change: the new period fades in from the side it came from (next = right, prev = left); a view switch
+  // only fades. One element, restarted on every change, so held arrow keys never queue frames or extra grids.
+  const [gridScope, animateGrid] = useAnimate<HTMLDivElement>();
+  const { level } = useMotionLevel();
+  const lastGrid = useRef({ view, start: range.days[0]?.getTime() ?? 0 });
+  useLayoutEffect(() => {
+    const prev = lastGrid.current;
+    const start = range.days[0]?.getTime() ?? 0;
+    lastGrid.current = { view, start };
+    // A view switch is the keyed crossfade below; this only covers paging within one view.
+    if (!gridScope.current || prev.view !== view || prev.start === start || level === "off") return;
+    const dir = Math.sign(start - prev.start);
+    animateGrid(gridScope.current,
+      { opacity: [0.35, 1], x: reduce || !dir ? 0 : [dir * 10, 0] },
+      { duration: dur.quick, ease: ease.out });
+  }, [view, range]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const viewProps: CalViewProps = {
     days: range.days,
+    scrollToNow: nowScroll,
+    scrollToNowInstant: nowInstant,
     events: visibleEvents,
     tasks: dueTasks,
     subjectById,
@@ -391,6 +432,7 @@ export function CalendarPage() {
     onPickDay: pickDay,
   };
 
+  const title = rangeTitle(view, anchor);
   const closeDraft = useCallback(() => setDraft(null), []);
   const todayVisible = range.days.some((d) => isSameDay(d, new Date())) && (view !== "month" || isSameDay(startOfMonth(anchor), startOfMonth(new Date())));
 
@@ -412,6 +454,7 @@ export function CalendarPage() {
           draggingTaskId={taskDrag?.todo.id ?? null}
           accounts={cals.accounts}
           calendars={cals.calendars}
+          ready={todosLoaded && cals.loaded}
         />
       )}
 
@@ -425,7 +468,12 @@ export function CalendarPage() {
             <IconButton label="Previous (←)" onClick={() => go(-1)}><ChevronLeft size={17} /></IconButton>
             <IconButton label="Next (→)" onClick={() => go(1)}><ChevronRight size={17} /></IconButton>
           </div>
-          <h1 className={s.rangeTitle}>{rangeTitle(view, anchor)}</h1>
+          <h1 className={s.rangeTitle}>
+            <AnimatePresence initial={false}>
+              <motion.span key={title} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                transition={level === "off" ? { duration: 0 } : { duration: dur.quick, ease: ease.out }}>{title}</motion.span>
+            </AnimatePresence>
+          </h1>
           <span className={s.grow} />
           <SyncControls hasAccounts={cals.accounts.length > 0} />
           <IconButton label="New event (N)" onClick={newEventAtNextHalfHour}><Plus size={17} /></IconButton>
@@ -433,9 +481,18 @@ export function CalendarPage() {
         </header>
 
         <div className={s.body}>
-          {view === "month"
-            ? <MonthGrid {...viewProps} month={startOfMonth(anchor)} />
-            : <TimeGrid key={view} {...viewProps} />}
+          {/* Week/Day/Month switch: the old view fades out under the new one fading in (both absolutely placed). */}
+          <AnimatePresence initial={false}>
+            <motion.div key={view} className={s.gridMotion}
+              // Keep the paging scope on the live view: the exiting one unmounting later must not null it.
+              ref={(el: HTMLDivElement | null) => { if (el) (gridScope as { current: HTMLDivElement }).current = el; }}
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, pointerEvents: "none" }}
+              transition={level === "off" ? { duration: 0 } : { duration: dur.base, ease: ease.out }}>
+              {view === "month"
+                ? <MonthGrid {...viewProps} month={startOfMonth(anchor)} />
+                : <TimeGrid {...viewProps} />}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </section>
 

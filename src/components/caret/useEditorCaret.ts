@@ -3,6 +3,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import { CaretOverlay, HOST_CLASS } from "./overlay";
 import { useSmoothCaretEnabled } from "./caretSetting";
+import { onLayoutGlide } from "./layoutGlide";
 
 /**
  * Gliding caret for a TipTap editor. Positions come from ProseMirror's coordsAtPos, which already
@@ -49,6 +50,8 @@ export function useEditorCaret(editor: Editor | null, clipSelector?: string) {
     const onCompStart = () => { composing = true; dom.classList.remove(HOST_CLASS); overlay.hide(); };
     const onCompEnd = () => { composing = false; dom.classList.add(HOST_CLASS); schedule(true); };
     const ro = new ResizeObserver(() => schedule(true));
+    // A column toggling beside the editor glides the text sideways: follow it frame by frame, without the spring.
+    const offGlide = onLayoutGlide(() => { instant = true; update(); });
 
     editor.on("transaction", onTx);
     editor.on("focus", onFocus);
@@ -70,6 +73,7 @@ export function useEditorCaret(editor: Editor | null, clipSelector?: string) {
       dom.removeEventListener("compositionstart", onCompStart);
       dom.removeEventListener("compositionend", onCompEnd);
       ro.disconnect();
+      offGlide();
       dom.classList.remove(HOST_CLASS);
       overlay.destroy();
     };

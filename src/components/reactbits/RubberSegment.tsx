@@ -151,8 +151,7 @@ export function RubberSegment<T extends string>({
           tabIndex={i === (active < 0 ? 0 : active) ? 0 : -1}
           className={styles.item}
           data-active={i === active || undefined}
-          onClick={() => onChange(o.value)}
-          whileTap={reduce ? undefined : { scale: 0.98 }}
+          onClick={() => onChange(o.value)}
           transition={{ type: "spring", duration: 0.2, bounce: 0 }}
         >
           {o.label}

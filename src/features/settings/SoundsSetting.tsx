@@ -30,7 +30,7 @@ export function SoundsSetting() {
             <div className={s.rowLabel}><Highlight text="UI sound volume" /></div>
             <div className={s.sfxPreviews}>
               {PREVIEWS.map((p) => (
-                <button key={p.name} type="button" className={cx(s.typeBtn, "m-press")} onClick={() => sfx(p.name, { force: true })}
+                <button key={p.name} type="button" className={s.typeBtn} onClick={() => sfx(p.name, { force: true })}
                   aria-label={`Preview ${p.label.toLowerCase()} sound`}>
                   <Play size={11} /> {p.label}
                 </button>

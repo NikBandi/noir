@@ -4,6 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { onLayoutGlide } from "../../components/caret";
 import { posToDOMRect, useEditorState, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { Bold, Code, Heading1, Heading2, Italic, Link2, Quote, Strikethrough, Underline } from "lucide-react";
@@ -55,7 +56,8 @@ export function useSelectionBubble(editor: Editor) {
     const bump = () => setTick((t) => t + 1);
     window.addEventListener("scroll", bump, true);
     window.addEventListener("resize", bump);
-    return () => { window.removeEventListener("scroll", bump, true); window.removeEventListener("resize", bump); };
+    const offGlide = onLayoutGlide(bump);
+    return () => { window.removeEventListener("scroll", bump, true); window.removeEventListener("resize", bump); offGlide(); };
   }, [visible]);
 
   useLayoutEffect(() => {

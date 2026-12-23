@@ -12,6 +12,7 @@ import { startOfDayMs } from "../../lib/dates";
 import type { CalEvent } from "../calendar/events";
 import type { Todo } from "../todos/repo";
 import type { TaskData } from "../todos/useTaskData";
+import { useDayFade } from "./dayFade";
 import s from "./Today.module.css";
 
 const HOUR_PX = 40;
@@ -60,6 +61,8 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   const open_timeline = useCardOpen("timeline");
   const { go } = useNav();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fadeRef = useDayFade<HTMLDivElement>("timeline", day);
+  const allDayFadeRef = useDayFade<HTMLDivElement>("timelineAllDay", day);
   const date = parseISO(day);
   const dayStart = startOfDayMs(date);
 
@@ -87,9 +90,13 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || events === null || scrolledFor.current === day) return;
+    const first = scrolledFor.current === null;
     scrolledFor.current = day;
     const anchor = nowTop ?? placed[0]?.top ?? (9 - startHour) * HOUR_PX;
-    el.scrollTop = Math.max(0, anchor - el.clientHeight / 4);
+    const top = Math.max(0, anchor - el.clientHeight / 4);
+    // First paint lands in place; a day change glides there instead of jumping (instant under reduced motion).
+    if (first || document.documentElement.dataset.motion === "off" || document.documentElement.dataset.motion === "reduced") el.scrollTop = top;
+    else el.scrollTo({ top, behavior: "smooth" });
   }, [day, events, nowTop, placed, startHour]);
 
   return (
@@ -110,7 +117,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
         )}
 
         {(allDay.length > 0 || dueTasks.length > 0) && (
-          <div className={s.allDay}>
+          <div className={s.allDay} ref={allDayFadeRef}>
             {allDay.map((e) => (
               <button key={e.id} type="button" className={cx(s.allDayItem, s[`src_${e.source}`])} onClick={() => go("calendar")} title={e.title}>
                 {e.subject_id && data.subjectById[e.subject_id] && <ColorDot color={data.subjectById[e.subject_id].color} />}
@@ -127,7 +134,7 @@ export function Timeline({ day, isToday, now, events, dueTasks, data, onBackToTo
         )}
 
         <div className={s.tlScroll} ref={scrollRef}>
-          <div className={s.tl} style={{ height: (endHour - startHour) * HOUR_PX }}>
+          <div className={s.tl} ref={fadeRef} style={{ height: (endHour - startHour) * HOUR_PX }}>
             {Array.from({ length: endHour - startHour }, (_, i) => (
               <div key={i} className={s.tlHour} style={{ top: i * HOUR_PX }}>
                 <span className={cx(s.tlLabel, "mono", nowTop !== null && Math.abs(nowTop - i * HOUR_PX) < 16 && s.tlLabelHidden)}>{String(startHour + i).padStart(2, "0")}</span>

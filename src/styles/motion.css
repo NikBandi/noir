@@ -10,13 +10,11 @@
   --ease-standard: ease;                              /* hover / color */
 
   /* Durations */
-  --dur-instant: 80ms;   /* press feedback */
+  --dur-instant: 80ms;   /* tiny state flips (still used by a few modules) */
   --dur-quick: 150ms;    /* hover, small popovers, exits */
   --dur-base: 200ms;     /* menus, toasts, list items */
   --dur-panel: 280ms;    /* drawers, modals, screens */
 
-  /* Press */
-  --press-scale: 0.98;
   --dur-hover: 120ms;  /* hover tints */
 }
 
@@ -30,15 +28,7 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
   scroll-behavior: auto !important;
 }
-html[data-motion="reduced"] .m-press:active, html[data-motion="off"] .m-press:active { transform: none !important; }
 
-/* Reusable press feedback for ad-hoc buttons. */
-.m-press { transition: transform var(--dur-instant) var(--ease-out-strong); }
-.m-press:active:not(:disabled) { transform: scale(var(--press-scale)); }
-
-@media (prefers-reduced-motion: reduce) {
-  .m-press:active:not(:disabled) { transform: none; }
-}
 
 /* Shared entrance keyframes (CSS-only popovers). Pair with transform-origin at the trigger. */
 @keyframes m-pop { from { opacity: 0; transform: scale(0.96); } }
@@ -54,17 +44,6 @@ html[data-motion="reduced"] { --m-pop: m-fade; }
  * Cozy micro-interactions. Quiet by design: small distances, no shadows, no loops.
  */
 
-/* Cards: lift 1px and brighten the surface a touch on hover. No shadow pop. */
-.m-lift {
-  transition: transform 180ms var(--ease-out-strong), background-color var(--dur-hover) var(--ease-standard), border-color var(--dur-hover) var(--ease-standard);
-}
-@media (hover: hover) {
-  .m-lift:hover { transform: translateY(-1px); background-color: color-mix(in srgb, var(--surface) 96%, var(--fg)); }
-}
-.m-lift:active { transform: translateY(0); transition-duration: var(--dur-instant); }
-html[data-motion="reduced"] .m-lift:hover { transform: none; }
-@media (prefers-reduced-motion: reduce) { .m-lift:hover { transform: none; } }
-
 /* List rows: hover tint fades in. Pair with the row's own :hover background. */
 .m-row { transition: background-color var(--dur-hover) var(--ease-standard); }
 
@@ -79,22 +58,15 @@ html[data-motion="reduced"] .m-lift:hover { transform: none; }
 }
 .m-strike[data-done="true"] { background-size: 100% 1.5px; }
 
-/* Quiet entrance for empty states and "All clear" lines. */
-.m-enter { animation: m-rise 240ms var(--ease-out-strong) both; }
-html[data-motion="reduced"] .m-enter { animation-name: m-fade; }
-
 /*
  * Soft baseline, app-wide. Zero specificity (:where), so any component's own transition wins; everything else
- * gets gentle color/fill changes and a light press instead of snapping. The motion setting above still applies.
+ * gets gentle color/fill changes instead of snapping. The motion setting above still applies.
  */
 :where(button, a, input, textarea, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="switch"]) {
   transition: color var(--dur-hover) var(--ease-standard), background-color 180ms var(--ease-standard),
-    border-color 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard), opacity 180ms var(--ease-standard),
-    scale var(--dur-instant) var(--ease-out-strong);
+    border-color 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard), opacity 180ms var(--ease-standard);
 }
-/* Fully inside :where so it never beats a component that positions its button with transform. */
-/* Real <button>s only: dnd-kit gives draggable cards role="button", and a press scale would shrink them for the whole drag. */
-:where(button:active:not(:disabled):not([aria-roledescription])) { scale: var(--press-scale); }
+
 :where(svg.lucide) { transition: color var(--dur-hover) var(--ease-standard), opacity var(--dur-hover) var(--ease-standard); }
-html[data-motion="reduced"] :where(button:active) { scale: none; }
-@media (prefers-reduced-motion: reduce) { :where(button:active) { scale: none; } }
+
+

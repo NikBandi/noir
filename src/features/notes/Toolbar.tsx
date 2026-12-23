@@ -9,15 +9,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
   Ban, Baseline, BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Bold, Check,
-  ChevronDown, Code, Code2, Ellipsis, Heading1, Heading2, Heading3, Highlighter, Info, Italic, Link2, List, ListChecks,
-  ListCollapse, ListIndentDecrease, ListIndentIncrease, ListOrdered, Minus, PanelTop, Quote, RemoveFormatting,
-  Strikethrough, Subscript, Superscript, Table, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash, Underline,
+  ChevronDown, Code, Code2, Ellipsis, Globe, Heading1, Heading2, Heading3, Highlighter, Image, Info, Italic, Link2, List, ListChecks,
+  ListCollapse, ListIndentDecrease, ListIndentIncrease, ListOrdered, Minus, PanelTop, Plus, Quote, RemoveFormatting,
+  Strikethrough, Subscript, Superscript, Table, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash, Underline, Video,
 } from "lucide-react";
 import { cx } from "../../components/ui";
 import { WarmTooltip, WarmTooltipGroup } from "../../components/reactbits";
 import type { ColorName } from "../../lib/palette";
 import { Popover } from "./Popover";
 import { MARK_COLORS } from "./formatting";
+import { insertParsedEmbed, insertSavedMedia, parseEmbedInput, pickAndImportMedia } from "./media";
 import { loadSpellSettings, onSpellSettings, setSpellSetting, spellSettings, type SpellSettings } from "./spell";
 import s from "./editor.module.css";
 
@@ -177,10 +178,13 @@ export function ColorTools({ editor, a, side, up }: { editor: Editor; a: FormatS
   );
 }
 
-export function Toolbar({ editor, linkOpen, setLinkOpen, raised, trailing }: {
+export function Toolbar({ editor, linkOpen, setLinkOpen, embedOpen, setEmbedOpen, onMediaError, raised, trailing }: {
   editor: Editor;
   linkOpen: boolean;
   setLinkOpen: (v: boolean) => void;
+  embedOpen: boolean;
+  setEmbedOpen: (v: boolean) => void;
+  onMediaError?: (msg: string) => void;
   /** The canvas is scrolled: show a hairline under the strip. */
   raised?: boolean;
   trailing?: ReactNode;
@@ -190,6 +194,11 @@ export function Toolbar({ editor, linkOpen, setLinkOpen, raised, trailing }: {
   const c = () => editor.chain().focus();
   const I = ICON;
   const S = 15;
+  const insertMedia = (kind: "image" | "video") => {
+    pickAndImportMedia(kind)
+      .then((saved) => { if (saved) insertSavedMedia(editor, saved); })
+      .catch((err) => onMediaError?.(err instanceof Error ? err.message : String(err)));
+  };
 
   return (
     <div className={cx(s.toolbar, raised && s.toolbarRaised, autoHide && s.toolbarAutoHide)}>
@@ -220,6 +229,26 @@ export function Toolbar({ editor, linkOpen, setLinkOpen, raised, trailing }: {
             }
           >
             <LinkForm editor={editor} onDone={() => { setLinkOpen(false); editor.commands.focus(); }} />
+          </Popover>
+          <Popover
+            open={embedOpen}
+            onClose={() => setEmbedOpen(false)}
+            trigger={
+              <span style={{ display: "contents" }}>
+                <Drop label="Insert" icon={<Plus size={I} />} active={embedOpen}>
+                  {(close) => (
+                    <>
+                      <MenuHead>Media & embed</MenuHead>
+                      <MenuRow icon={<Image size={S} />} label="Image…" onClick={() => { close(); insertMedia("image"); }} />
+                      <MenuRow icon={<Video size={S} />} label="Video…" onClick={() => { close(); insertMedia("video"); }} />
+                      <MenuRow icon={<Globe size={S} />} label="Embed URL…" onClick={() => { close(); setEmbedOpen(true); }} />
+                    </>
+                  )}
+                </Drop>
+              </span>
+            }
+          >
+            <EmbedForm editor={editor} onDone={() => { setEmbedOpen(false); editor.commands.focus(); }} />
           </Popover>
           <Drop label="More formatting" icon={<Ellipsis size={I} />} active={a.codeBlock || a.callout || a.details || a.sub || a.sup}>
             {(close) => {
@@ -310,6 +339,44 @@ export function LinkForm({ editor, onDone, className }: { editor: Editor; onDone
         aria-label="Link URL"
       />
       <button type="submit" className={s.linkBtn}>{url.trim() ? "Apply" : current ? "Remove" : "Apply"}</button>
+    </form>
+  );
+}
+
+/** Paste a YouTube, Vimeo, Loom, Figma, Spotify, CodePen, direct media, or any HTTPS URL to embed it. */
+export function EmbedForm({ editor, onDone, className }: { editor: Editor; onDone: () => void; className?: string }) {
+  const [url, setUrl] = useState("");
+  const [err, setErr] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+
+  const apply = () => {
+    const parsed = parseEmbedInput(url);
+    if (!parsed) {
+      setErr("Enter a valid https:// URL or iframe snippet.");
+      return;
+    }
+    insertParsedEmbed(editor, parsed);
+    onDone();
+  };
+
+  return (
+    <form className={cx(s.embedForm, className)} onSubmit={(e) => { e.preventDefault(); apply(); }}>
+      <div className={s.embedRow}>
+        <input
+          ref={ref}
+          className={s.linkInput}
+          placeholder="YouTube, Figma, Spotify, or any URL…"
+          value={url}
+          onChange={(e) => { setUrl(e.target.value); if (err) setErr(""); }}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(); } }}
+          aria-label="Embed URL"
+        />
+        <button type="submit" className={s.linkBtn}>Embed</button>
+      </div>
+      {err
+        ? <div className={s.embedErr}>{err}</div>
+        : <div className={s.embedHint}>Supports YouTube, Vimeo, Loom, Figma, Spotify, CodePen, image/video links, and HTTPS pages.</div>}
     </form>
   );
 }

@@ -8,6 +8,20 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [react()],
 
+  // CSS modules scope class AND keyframe names per file. The shared motion vocabulary in src/styles/motion.css
+  // (m-fade, m-pop, m-rise, m-strike, m-row, m-origin) must stay global, or `animation: m-fade` inside a module
+  // silently points at a renamed keyframe that doesn't exist and the element pops in instead of fading.
+  css: {
+    modules: {
+      generateScopedName: (name: string, filename: string) => {
+        if (/^m-[a-z]+$/.test(name)) return name;
+        let h = 0;
+        for (const c of filename.replace(/\\/g, "/").replace(/\?.*$/, "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+        return `_${name}_${h.toString(36).slice(0, 6)}`;
+      },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

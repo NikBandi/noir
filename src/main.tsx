@@ -8,7 +8,9 @@ import { installInputCaret } from "./components/caret";
 import { applyCachedTheme } from "./app/theme";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { launchedMinimized } from "./lib/native";
-import { runDailyBackup } from "./lib/backup";
+import { runDailyBackup, takeRestoreResult } from "./lib/backup";
+import { parseRestoreResult } from "./lib/backupFormat";
+import { toast } from "./app/contextMenu";
 import { playIntro, skipIntro } from "./app/intro";
 import { IS_MAC } from "./app/shortcuts";
 
@@ -71,6 +73,13 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 
 // Daily backup: shortly after launch (off the startup path), then re-checked hourly so a Noir left open for days
 // still backs up each day. runDailyBackup does nothing if today's backup exists, and never throws.
+// A restore applied (or failed) at startup: say so right away, not only when Settings > Backups is opened.
+window.setTimeout(() => {
+  void takeRestoreResult().then((raw) => {
+    const r = parseRestoreResult(raw);
+    if (r) toast(r.ok ? "Restored your backup" : "Couldn't restore the backup. Details in Settings > Backups.");
+  });
+}, 2_500);
 window.setTimeout(() => { void runDailyBackup(); window.setInterval(() => void runDailyBackup(), 3_600_000); }, 20_000);
 
 // Any key or click during the intro skips straight to the app, so it can never stand in the way.

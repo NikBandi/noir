@@ -13,6 +13,12 @@
   padding: var(--space-4) var(--space-3); border-right: 1px solid var(--line); overflow: hidden;
 }
 .mini { flex: none; }
+/* Month paging: outgoing and incoming grids share one cell and crossfade (SidePanel). */
+.miniStage { display: grid; }
+.miniStage > * { grid-area: 1 / 1; }
+/* Until the lists load, everything below the mini month is invisible, then fades in at its final place. */
+.side > :not(.mini) { transition: opacity var(--dur-base) var(--ease-out-strong); }
+.side:not([data-ready]) > :not(.mini) { opacity: 0; }
 .miniHead { display: flex; align-items: center; gap: 2px; margin-bottom: var(--space-2); padding-left: var(--space-1); }
 .miniTitle { flex: 1; font-weight: 600; font-size: var(--text-sm); }
 .miniDows, .miniGrid { display: grid; grid-template-columns: repeat(7, 1fr); }
@@ -72,8 +78,13 @@
   border-bottom: 1px solid var(--line);
 }
 .navArrows { display: flex; }
-.rangeTitle { margin: 0 0 0 var(--space-2); font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
-.body { flex: 1; min-height: 0; position: relative; }
+.rangeTitle { display: grid; margin: 0 0 0 var(--space-2); font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+.body { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* Wrapper the grid's period/view change animates (opacity + small x); see CalendarPage. */
+/* Absolute so the outgoing view (exit fade) and the incoming one overlap without moving each other. */
+.gridMotion { position: absolute; inset: 0; }
+/* Title texts crossfade in one cell; the spacer after the title absorbs its width change. */
+.rangeTitle > span { grid-area: 1 / 1; }
 
 /* ---------------------------------------------------------------- time grid */
 .tg { height: 100%; display: flex; flex-direction: column; }

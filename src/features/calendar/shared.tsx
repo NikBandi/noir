@@ -27,6 +27,10 @@ export interface TaskPreview { start_at: number; end_at: number; title?: string 
 
 export interface CalViewProps {
   days: Date[];
+  /** Bumped by the page to ask the time grid to glide to the current time (0 = never asked). */
+  scrollToNow?: number;
+  /** Land on the current time without gliding (the saved view arriving as the page opens). */
+  scrollToNowInstant?: boolean;
   events: CalEvent[];
   /** Todos with a due date (already filtered by subject). */
   tasks: Todo[];

@@ -1,44 +1,62 @@
 import { useSyncExternalStore } from "react";
 import { getSetting, setSetting } from "../lib/settings";
 
-/** expanded: full sidebar. icons: 60px rail. hidden: no layout width; peeks in as an overlay from the left edge. */
+/**
+ * Two independent settings:
+ * - open: the sidebar takes layout width. Collapsed: no width; it peeks in as an overlay from the left edge.
+ * - compact: when open, show the 60px icon rail instead of the full sidebar.
+ */
+const K_OPEN = "sidebar.open";
+const K_COMPACT = "sidebar.compact";
+const K_MODE = "sidebar.mode"; // legacy: "expanded" | "icons" | "hidden"
+const K_LEGACY = "sidebar.collapsed"; // older legacy boolean: true = icon rail
+
+/** Derived view of the two settings, for summaries. */
 export type SidebarMode = "expanded" | "icons" | "hidden";
-export const SIDEBAR_MODES: SidebarMode[] = ["expanded", "icons", "hidden"];
 
-const K_MODE = "sidebar.mode";
-const K_LEGACY = "sidebar.collapsed";
-
-let mode: SidebarMode = "expanded";
+let state = { open: true, compact: false };
 let loaded = false;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
-const isMode = (v: unknown): v is SidebarMode => v === "expanded" || v === "icons" || v === "hidden";
-
-/** Loads once; migrates the old boolean `sidebar.collapsed` into `sidebar.mode`. */
+/** Loads once; migrates `sidebar.mode` (and the older `sidebar.collapsed`) into `sidebar.open` + `sidebar.compact`. */
 export const sidebarModeReady: Promise<void> = (async () => {
   try {
-    const saved = await getSetting<unknown>(K_MODE, null);
-    if (isMode(saved)) mode = saved;
-    else {
-      const legacy = await getSetting<unknown>(K_LEGACY, false);
-      mode = legacy === true ? "icons" : "expanded";
-      if (legacy === true) await setSetting(K_MODE, mode);
+    const [open, compact] = await Promise.all([getSetting<unknown>(K_OPEN, null), getSetting<unknown>(K_COMPACT, null)]);
+    if (typeof open === "boolean" || typeof compact === "boolean") {
+      state = { open: open !== false, compact: compact === true };
+    } else {
+      const mode = await getSetting<unknown>(K_MODE, null);
+      const legacy = mode == null ? await getSetting<unknown>(K_LEGACY, false) : null;
+      const m = mode === "icons" || mode === "hidden" || mode === "expanded" ? mode : legacy === true ? "icons" : "expanded";
+      state = { open: m !== "hidden", compact: m === "icons" };
+      if (mode != null || legacy === true) {
+        await Promise.all([setSetting(K_OPEN, state.open), setSetting(K_COMPACT, state.compact)]);
+      }
     }
   } catch (e) { console.error(e); }
   loaded = true;
   emit();
 })();
 
-export function setSidebarMode(next: SidebarMode) {
-  if (next === mode) return;
-  mode = next;
+export function setSidebarOpen(open: boolean) {
+  if (open === state.open) return;
+  state = { ...state, open };
   emit();
-  setSetting(K_MODE, next).catch((e) => console.error(e));
+  setSetting(K_OPEN, open).catch((e) => console.error(e));
 }
 
-export const nextSidebarMode = (m: SidebarMode): SidebarMode => SIDEBAR_MODES[(SIDEBAR_MODES.indexOf(m) + 1) % SIDEBAR_MODES.length];
+export function setSidebarCompact(compact: boolean) {
+  if (compact === state.compact) return;
+  state = { ...state, compact };
+  emit();
+  setSetting(K_COMPACT, compact).catch((e) => console.error(e));
+}
 
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-export const useSidebarMode = () => useSyncExternalStore(subscribe, () => mode);
+export const useSidebarOpen = () => useSyncExternalStore(subscribe, () => state.open);
+export const useSidebarCompact = () => useSyncExternalStore(subscribe, () => state.compact);
+/** "hidden" when collapsed, else "icons" / "expanded" by the compact setting. */
+export const useSidebarMode = (): SidebarMode =>
+  useSyncExternalStore(subscribe, () => (!state.open ? "hidden" : state.compact ? "icons" : "expanded"));
 export const useSidebarModeLoaded = () => useSyncExternalStore(subscribe, () => loaded);
