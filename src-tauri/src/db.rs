@@ -255,5 +255,37 @@ CREATE INDEX idx_todos_repeat ON todos(repeat_id, due_date);
 ALTER TABLE todos ADD COLUMN repeat_day TEXT;
 UPDATE todos SET repeat_day = due_date WHERE repeat_id IS NOT NULL;
 "#,
+    },
+    Migration {
+        version: 7,
+        description: "todo time estimates and notes FTS5 search",
+        kind: MigrationKind::Up,
+        sql: r#"
+ALTER TABLE todos ADD COLUMN estimate_min INTEGER;
+
+CREATE VIRTUAL TABLE notes_fts USING fts5(
+  note_id UNINDEXED,
+  title,
+  plain_text,
+  tokenize = 'unicode61'
+);
+
+INSERT INTO notes_fts (note_id, title, plain_text)
+SELECT id, title, plain_text FROM notes WHERE deleted_at IS NULL;
+
+CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes WHEN new.deleted_at IS NULL BEGIN
+  INSERT INTO notes_fts (note_id, title, plain_text) VALUES (new.id, new.title, new.plain_text);
+END;
+
+CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes BEGIN
+  DELETE FROM notes_fts WHERE note_id = old.id;
+END;
+
+CREATE TRIGGER notes_fts_au AFTER UPDATE OF title, plain_text, deleted_at ON notes BEGIN
+  DELETE FROM notes_fts WHERE note_id = old.id;
+  INSERT INTO notes_fts (note_id, title, plain_text)
+  SELECT new.id, new.title, new.plain_text WHERE new.deleted_at IS NULL;
+END;
+"#,
     }]
 }

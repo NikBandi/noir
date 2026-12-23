@@ -71,9 +71,9 @@ export async function everythingFiles(): Promise<ExportFile[]> {
 export const saveExportFile = (kind: "csv" | "ics" | "md" | "json", defaultName: string, contents: string) =>
   invoke<string | null>("export_save_file", { kind, defaultName, contents });
 
-/** Save `files` as one .zip holding a dated folder. */
-export const saveExportZip = (defaultName: string, files: ExportFile[]) =>
-  invoke<string | null>("export_save_zip", { defaultName, files });
+/** Save `files` as one .zip holding a dated folder, optionally bundling local note media. */
+export const saveExportZip = (defaultName: string, files: ExportFile[], includeNoteMedia = true) =>
+  invoke<string | null>("export_save_zip", { defaultName, files, includeNoteMedia });
 
 /** Write `files` into a new dated folder inside a folder the user picks. */
 export const saveExportFolder = (files: ExportFile[]) => invoke<string | null>("export_save_folder", { files });

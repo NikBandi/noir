@@ -140,12 +140,19 @@ export function TaskCard({ task, data, showTags, onOpen, hideSubject, compact, d
       </div>
       {!dragging && <StageActions task={task} size={compact ? "sm" : "md"} className={s.actions} />}
       <div className={s.title}><span className="m-strike" data-done={task.done || completing}>{task.title}</span></div>
-      {(tags.length > 0 || showDue || hasSubs || focus > 0) && (
+      {(tags.length > 0 || showDue || hasSubs || focus > 0 || (task.estimate_min ?? 0) > 0) && (
         <div className={s.foot}>
           {tags.map((t) => <Chip key={t.id} color={t.color} className={s.tag}>#{t.name}</Chip>)}
           {showDue && (
             <span className={cx(s.due, overdue && s.overdue, dueToday && s.today)} title={overdue ? "Overdue" : "Due"}>
               {dueLabel(task.due_date!, today)}
+            </span>
+          )}
+          {(task.estimate_min ?? 0) > 0 && (
+            <span className={s.stat} title={`Estimated ${task.estimate_min} min`}>
+              {task.estimate_min! >= 60
+                ? `${Math.floor(task.estimate_min! / 60)}h${task.estimate_min! % 60 ? ` ${task.estimate_min! % 60}m` : ""}`
+                : `${task.estimate_min}m`}
             </span>
           )}
           {hasSubs && (

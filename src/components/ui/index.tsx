@@ -56,7 +56,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 /** Modal built on native <dialog>. Scales/fades in from 0.96 and plays the same path out before closing. */
-export function Modal({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   // Keep content rendered during the exit animation.
   const [shown, setShown] = useState(open);
@@ -79,7 +79,7 @@ export function Modal({ open, onClose, title, children, footer }: { open: boolea
     return () => { window.clearTimeout(t); d.removeEventListener("animationend", onEnd); };
   }, [open]);
   return (
-    <dialog ref={ref} className={s.dialog}
+    <dialog ref={ref} className={cx(s.dialog, wide && s.dialogWide)}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClose={() => { if (open) onClose(); }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}>

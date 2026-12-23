@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, useReducer } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring, useReduceMotion } from "../../lib/motion";
-import { Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square } from "lucide-react";
+import { BarChart2, Check, Keyboard, ListOrdered, Lock, Maximize2, Minimize2, Pause, Play, SkipForward, Square } from "lucide-react";
 import { Button, EmptyState, IconButton, Input, Modal, Page, cx } from "../../components/ui";
 import { HoldButton, RubberSegment, WarmTooltip, WheelPicker } from "../../components/reactbits";
 import { db } from "../../lib/db";
@@ -9,6 +9,7 @@ import { PHASE_LABEL, formatClock, onFocusPhaseComplete, useFocus, type BlockerM
 import { useBlockerState } from "./blocker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isLockInViewOpen, setLockInView, useAutoFullscreen, useLockInView, zoomOrigin, type Origin } from "./autoFullscreen";
+import { FocusInsightsModal } from "./FocusInsights";
 import s from "./Focus.module.css";
 
 const PHASE_OPTIONS: { value: FocusPhase; label: string }[] = [
@@ -66,6 +67,7 @@ export function FocusPage() {
 /** Header row: today's stats · blocker mode · auto full screen toggle · full screen. */
 function FocusHeaderActions() {
   const f = useFocus();
+  const [insightsOpen, setInsightsOpen] = useState(false);
   // One line under the selector describes the selected mode. (A single tooltip on the whole group described the
   // selected mode too, so hovering another option showed the wrong text.)
   const hint = f.blockerMode === "strict" ? "Ending early takes a 3-second hold" : f.blockerMode === "soft" ? "You can turn blocking off at any time" : null;
@@ -78,7 +80,9 @@ function FocusHeaderActions() {
         </div>
         {hint && !f.locked && <span key={f.blockerMode} className={s.modeHint}>{hint}</span>}
       </div>
+      <Button variant="ghost" onClick={() => setInsightsOpen(true)}><BarChart2 size={15} /> Insights</Button>
       <Button variant="ghost" onClick={() => setLockInView(true)}><Maximize2 size={15} /> Full screen</Button>
+      <FocusInsightsModal open={insightsOpen} onClose={() => setInsightsOpen(false)} />
     </div>
   );
 }

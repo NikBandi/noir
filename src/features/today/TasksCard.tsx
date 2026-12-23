@@ -45,6 +45,15 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
     }, [open, held]);
     const shownDone = useMemo(() => doneToday.filter((t) => !settling.has(t.id)), [doneToday, settling]);
     const total = open.length + doneToday.length;
+    const plannedMin = useMemo(
+      () => open.reduce((sum, t) => sum + (t.estimate_min && t.estimate_min > 0 ? t.estimate_min : 0), 0),
+      [open],
+    );
+    const plannedLabel = plannedMin > 0
+      ? plannedMin >= 60
+        ? `${Math.floor(plannedMin / 60)}h${plannedMin % 60 ? ` ${plannedMin % 60}m` : ""}`
+        : `${plannedMin}m`
+      : null;
     const fadeRef = useDayFade<HTMLDivElement>("tasks", day ?? today);
 
     const groups = useMemo<Group[]>(() => {
@@ -72,6 +81,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
           <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}>{!day ? "Today's tasks" : past ? `Done on ${dayLabel}` : `Tasks for ${dayLabel}`}</CardToggle>
           {!day && (
             <div className={s.headTools}>
+              {plannedLabel && <span className={cx(s.groupCount, "mono")} title="Estimated time for open tasks today">{plannedLabel} est</span>}
               {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
               <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
             </div>
@@ -147,6 +157,13 @@ function TaskRow({ task, data, today, onComplete = noop }: { task: Todo; data: T
       <PriorityBars priority={task.priority} />
       <span className={s.taskTitle} title={task.title}><span className="m-strike" data-done={task.done || completing}>{task.title}</span></span>
       {task.repeat_id && <Repeat size={11} className={s.taskMeta} aria-label="Repeats" />}
+      {(task.estimate_min ?? 0) > 0 && (
+        <span className={cx(s.taskMeta, "mono")} title={`Estimated ${task.estimate_min} min`}>
+          {task.estimate_min! >= 60
+            ? `${Math.floor(task.estimate_min! / 60)}h${task.estimate_min! % 60 ? ` ${task.estimate_min! % 60}m` : ""}`
+            : `${task.estimate_min}m`}
+        </span>
+      )}
       {subs && subs.length > 0 && (
         <span className={cx(s.taskMeta, "mono")} title="Subtasks done">{subs.filter((x) => x.done).length}/{subs.length}</span>
       )}

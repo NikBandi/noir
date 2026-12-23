@@ -180,6 +180,23 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
             </dd>
           </div>
 
+          <div className={s.row}>
+            <dt className={s.rowLabel}>Estimate</dt>
+            <dd className={s.rowValue}>
+              <div className={s.dueRow}>
+                {([15, 30, 45, 60, 120] as const).map((m) => (
+                  <button key={m} type="button" className={cx(s.pill, task.estimate_min === m && s.pillOn)}
+                    onClick={() => void updateTodo(task.id, { estimate_min: task.estimate_min === m ? null : m })}>
+                    {m >= 60 ? `${m / 60}h` : `${m}m`}
+                  </button>
+                ))}
+                {task.estimate_min != null && (
+                  <button type="button" className={s.link} onClick={() => void updateTodo(task.id, { estimate_min: null })}>Clear</button>
+                )}
+              </div>
+            </dd>
+          </div>
+
           {!task.parent_id && (
             <div className={s.row}>
               <dt className={s.rowLabel}>Repeat</dt>

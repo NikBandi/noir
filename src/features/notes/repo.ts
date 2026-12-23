@@ -68,39 +68,68 @@ export function emitNotesChanged() { listeners.forEach((fn) => fn()); }
 /** Escape LIKE wildcards; pair with `ESCAPE '\'`. */
 const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
+/** Turn free-text input into safe FTS5 prefix tokens (e.g. `"foo"* "bar"*`), or null if empty. */
+function toFtsQuery(q: string): string | null {
+  const tokens = q.match(/[\p{L}\p{N}]+/gu);
+  if (!tokens?.length) return null;
+  return tokens.map((t) => `"${t}"*`).join(" ");
+}
+
 /**
  * Live notes matching a view filter AND (optionally) a folder (that folder and everything nested under it),
- * optionally narrowed by a search over title + plain_text. Pinned first, then most recent.
+ * optionally narrowed by a search over title + plain_text (FTS5-ranked with LIKE fallback). Pinned first.
  */
 export function listNotes(filter: NoteFilter = { kind: "all" }, search = "", folderId: string | null = null): Promise<NoteSummary[]> {
   return serial(async () => {
-    const where = ["deleted_at IS NULL"];
-    const args: unknown[] = [];
+    const baseWhere = ["n.deleted_at IS NULL"];
+    const baseArgs: unknown[] = [];
     let cte = "";
     if (folderId) {
-      args.push(folderId);
+      baseArgs.push(folderId);
       cte = `WITH RECURSIVE sub(id) AS (SELECT $1 UNION SELECT f.id FROM note_folders f JOIN sub ON f.parent_id = sub.id WHERE f.deleted_at IS NULL) `;
-      where.push("folder_id IN (SELECT id FROM sub)");
+      baseWhere.push("n.folder_id IN (SELECT id FROM sub)");
     }
-    if (filter.kind === "pinned") where.push("pinned = 1");
-    else if (filter.kind === "unfiled") where.push(`(subject_id IS NULL OR subject_id NOT IN (${LIVE_SUBJECTS}))`);
-    else if (filter.kind === "subject") { args.push(filter.id); where.push(`subject_id = $${args.length}`); }
+    if (filter.kind === "pinned") baseWhere.push("n.pinned = 1");
+    else if (filter.kind === "unfiled") baseWhere.push(`(n.subject_id IS NULL OR n.subject_id NOT IN (${LIVE_SUBJECTS}))`);
+    else if (filter.kind === "subject") { baseArgs.push(filter.id); baseWhere.push(`n.subject_id = $${baseArgs.length}`); }
     const q = search.trim();
+    const d = await db();
+    // Try ranked FTS5 search first for word queries.
+    const fts = q ? toFtsQuery(q) : null;
+    if (fts) {
+      try {
+        const ftsArgs = [...baseArgs, fts, q.toLowerCase()];
+        const ftsParam = `$${baseArgs.length + 1}`;
+        const instrParam = `$${baseArgs.length + 2}`;
+        const at = `instr(lower(n.plain_text), ${instrParam})`;
+        const excerpt = `CASE WHEN ${at} > 60 THEN '…' || substr(n.plain_text, ${at} - 30, ${EXCERPT}) ELSE substr(n.plain_text, 1, ${EXCERPT}) END`;
+        const cols = SUMMARY_COLS.split(", ").map((c) => (c === "plain_text" ? `${excerpt} AS plain_text` : `n.${c}`)).join(", ");
+        const rows = await d.select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
+          `${cte}SELECT ${cols} FROM notes_fts JOIN notes n ON n.id = notes_fts.note_id WHERE notes_fts MATCH ${ftsParam} AND ${baseWhere.join(" AND ")} ORDER BY n.pinned DESC, bm25(notes_fts), n.updated_at DESC`,
+          ftsArgs,
+        );
+        return rows.map(toNote);
+      } catch {
+        // Fall through to LIKE/JS substring search below if FTS5 is unavailable or rejects a query.
+      }
+    }
+    const where = [...baseWhere];
+    const args = [...baseArgs];
     // The list only shows a snippet: don't ship every note's whole body across IPC.
-    let excerpt = `substr(plain_text, 1, ${EXCERPT})`;
+    let excerpt = `substr(n.plain_text, 1, ${EXCERPT})`;
     // SQLite's LIKE / lower() fold ASCII only, so a query with non-ASCII letters ("É", "Ж") is matched in JS instead.
     const inJs = /[^\x00-\x7f]/.test(q);
-    if (inJs) excerpt = "plain_text";
+    if (inJs) excerpt = "n.plain_text";
     else if (q) {
       args.push(likeArg(q));
-      where.push(`(title LIKE $${args.length} ESCAPE '\\' OR plain_text LIKE $${args.length} ESCAPE '\\')`);
+      where.push(`(n.title LIKE $${args.length} ESCAPE '\\' OR n.plain_text LIKE $${args.length} ESCAPE '\\')`);
       args.push(q.toLowerCase());
-      const at = `instr(lower(plain_text), $${args.length})`;
-      excerpt = `CASE WHEN ${at} > 60 THEN '…' || substr(plain_text, ${at} - 30, ${EXCERPT}) ELSE ${excerpt} END`;
+      const at = `instr(lower(n.plain_text), $${args.length})`;
+      excerpt = `CASE WHEN ${at} > 60 THEN '…' || substr(n.plain_text, ${at} - 30, ${EXCERPT}) ELSE ${excerpt} END`;
     }
-    const cols = SUMMARY_COLS.replace("plain_text", `${excerpt} AS plain_text`);
-    const rows = await (await db()).select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
-      `${cte}SELECT ${cols} FROM notes WHERE ${where.join(" AND ")} ORDER BY pinned DESC, updated_at DESC`, args);
+    const cols = SUMMARY_COLS.split(", ").map((c) => (c === "plain_text" ? `${excerpt} AS plain_text` : `n.${c}`)).join(", ");
+    const rows = await d.select<(Omit<NoteSummary, "pinned"> & { pinned: number })[]>(
+      `${cte}SELECT ${cols} FROM notes n WHERE ${where.join(" AND ")} ORDER BY n.pinned DESC, n.updated_at DESC`, args);
     if (!inJs) return rows.map(toNote);
     const lq = q.toLocaleLowerCase();
     const out: NoteSummary[] = [];

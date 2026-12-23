@@ -34,6 +34,8 @@ textarea.input { height: auto; min-height: 80px; padding: var(--space-2) var(--s
 
 .dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--bg); color: var(--fg);
   width: min(480px, 90vw); box-shadow: 0 24px 64px rgba(0,0,0,0.18); }
+/* Content-heavy dialogs (charts, lists): wider, but never past the window. */
+.dialogWide { width: min(680px, calc(100vw - 48px)); margin: 10vh auto auto; } /* top-anchored: content that grows (a list opening) extends down instead of re-centring the dialog */
 .dialog::backdrop { background: rgba(0,0,0,0.35); }
 .dialogBody { padding: var(--space-5); }
 .dialogTitle { margin: 0 0 var(--space-4); font-size: var(--text-xl); font-weight: 600; }

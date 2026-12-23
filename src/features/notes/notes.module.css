@@ -135,6 +135,7 @@ button.crumb:hover { background: var(--surface); color: var(--fg); }
   background: transparent;
   display: inline-flex; align-items: center; justify-content: center; color: var(--muted);
 }
+.searchClear { animation: m-fade var(--dur-quick) var(--ease-out-strong); }
 .searchClear:hover { background: var(--line); color: var(--fg); }
 
 .rowsEmpty {

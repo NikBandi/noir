@@ -1,0 +1,329 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  max-height: 70vh;
+  overflow-x: hidden;
+  scrollbar-gutter: stable; /* the scrollbar appearing (recent list open) must not narrow the content */
+  overflow-y: auto;
+  padding-top: var(--space-1);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.cardValue {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.2;
+}
+
+.cardLabel {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.cardSub {
+  font-size: 11px;
+  color: var(--strong-muted);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sectionTitle {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+
+.chart {
+  display: grid;
+  align-items: end;
+  gap: 6px;
+  height: 112px;
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.barCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+
+.barTrack {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bar {
+  width: min(100%, 18px);
+  min-height: 2px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--fg);
+  opacity: 0.25;
+  /* Bars keep their identity across range switches (keyed by position), so they morph to the new heights. */
+  transition: opacity var(--dur-hover) var(--ease-out-strong), height var(--dur-base) var(--ease-out-strong);
+}
+
+.barActive {
+  opacity: 0.78;
+}
+
+.barToday {
+  opacity: 1;
+}
+
+.barCol:hover .bar {
+  opacity: 1;
+}
+
+.barLabel {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.barLabelToday {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.subjectList {
+  display: flex;
+  flex-direction: column;
+}
+/* Gap lives inside each row's wrapper so a row folding to 0 height takes its gap with it. */
+.subjectRowWrap { overflow: hidden; }
+.subjectRowWrap > .subjectRow { padding-bottom: var(--space-2); }
+.subjectNone { margin: 0; padding-bottom: var(--space-2); overflow: hidden; font-size: var(--text-sm); color: var(--muted); }
+
+.subjectRow {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.subjectName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.subjectTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.subjectFill {
+  height: 100%;
+  background: var(--fg);
+  border-radius: 999px;
+}
+
+.subjectMeta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.recentList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.recentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.recentLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.recentTitle {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recentWhen {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.recentRight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--strong-muted);
+}
+
+.badge {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.badgeDone {
+  color: var(--fg);
+  border-color: var(--fg);
+}
+
+.empty {
+  padding: var(--space-5) 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+
+.recentToggle {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  height: 28px; padding: 0 var(--space-2) 0 4px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
+  transition: color var(--dur-hover) var(--ease-out-strong), background var(--dur-hover) var(--ease-out-strong);
+}
+.recentToggle:hover { color: var(--fg); background: var(--surface); }
+.chev { transition: transform var(--dur-base) var(--ease-out-strong); }
+.chevOpen { transform: rotate(90deg); }
+.recentClip { overflow: hidden; }
+
+/* Overview and day views swap in place (one replaces the other with a short slide). */
+.view { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.weekNav { display: inline-flex; align-items: center; gap: 2px; }
+.weekTitle { display: grid; min-width: 168px; text-align: center; font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.weekTitle > span { grid-area: 1 / 1; }
+
+/* Week bars are buttons: open the day. */
+.barBtn { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+.barCol { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; }
+.barCol:disabled { cursor: default; }
+.barBtn:disabled { opacity: 0.45; }
+.barBtn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.barBtn:not(:disabled):hover .barLabel { color: var(--fg); }
+
+/* ---------------------------------------------------------------- day view */
+.dayHead { display: flex; align-items: center; gap: var(--space-3); }
+.backBtn {
+  display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 var(--space-2) 0 4px; border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: var(--text-sm); cursor: pointer;
+  transition: color var(--dur-hover) var(--ease-out-strong), background var(--dur-hover) var(--ease-out-strong);
+}
+.backBtn:hover { color: var(--fg); background: var(--surface); }
+.dayTitle { display: grid; flex: 1; margin: 0; font-size: var(--text-md); font-weight: 600; }
+.dayTitle > span { grid-area: 1 / 1; }
+.daySummary { margin: calc(-1 * var(--space-3)) 0 0; font-size: var(--text-sm); color: var(--muted); }
+
+.nowLine { position: absolute; left: 56px; right: 0; height: 0; border-top: 1.5px solid var(--fg); z-index: 2; }
+.nowLine::before { content: ""; position: absolute; left: -4px; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
+
+.block {
+  position: absolute; left: 60px; right: 4px; border-radius: 6px; overflow: hidden; z-index: 1;
+  display: flex; align-items: flex-start; padding: 2px 8px; font-size: 12px;
+  animation: m-fade var(--dur-base) var(--ease-out-strong);
+}
+.blockDone { background: var(--fg); color: var(--bg); }
+.blockStopped { background: var(--bg); border: 1.5px solid var(--fg); color: var(--fg); }
+.blockBreak { left: 96px; background: var(--surface); border: 1px dashed var(--line); color: var(--muted); }
+.blockText { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; line-height: 16px; }
+.blockIcon { flex: none; }
+.blockTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; min-width: 0; }
+.dayLayer { position: absolute; inset: 0; }
+.dayLayer > .block { pointer-events: auto; }
+/* overflow hidden, not scrollbar-width: none: the stable gutter stays reserved, so nothing shifts sideways. */
+.rootSwapping { overflow-y: hidden; }
+/* No visible scrollbars anywhere in Insights (wheel, trackpad and keys still scroll). */
+.root, .root * { scrollbar-width: none; }
+.root::-webkit-scrollbar, .root *::-webkit-scrollbar { display: none; }
+
+.autoHeight { overflow: hidden; }
+.autoInner { position: relative; display: flow-root; }
+
+/* Whole day in view: hour lines solid, 15-minute lines faint (drawn as backgrounds, no extra elements). */
+.dayFrame { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 6px var(--space-3) 6px 0; }
+.dayGrid {
+  position: relative;
+  background-image:
+    linear-gradient(to bottom, color-mix(in srgb, var(--fg) 22%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--line) 30%, transparent) 1px, transparent 1px);
+  background-size: 100% var(--hour), 100% calc(var(--hour) / 4);
+  background-position: 56px 0, 56px 0;
+  background-repeat: repeat-y;
+  background-origin: content-box;
+}
+.hourLabel {
+  position: absolute; left: var(--space-2); transform: translateY(-50%); font-family: var(--font-mono);
+  font-size: 10px; line-height: 1; color: var(--muted); background: var(--bg); padding: 1px 2px;
+}
+.hourLabel:first-child { transform: none; }
+
+.hoverCard {
+  position: absolute; left: 64px; z-index: 5; display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25); font-size: 12px; color: var(--strong-muted); pointer-events: none; white-space: nowrap;
+}
+.hoverTitle { display: inline-flex; align-items: center; gap: 5px; color: var(--fg); font-weight: 600; }

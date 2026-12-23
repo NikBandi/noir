@@ -38,18 +38,22 @@ export interface Todo {
   repeat_id: string | null;
   /** The day a repeat copy was made for; stays put when the copy is moved, so that day isn't made twice. */
   repeat_day?: string | null;
+  /** Estimated minutes to complete this task, or null. */
+  estimate_min?: number | null;
   sort_order: number;
   created_at: number;
   updated_at: number;
 }
 
-export type TodoPatch = Partial<Pick<Todo, "title" | "notes" | "due_date" | "parent_id" | "sort_order" | "stage" | "priority" | "subject_id">>;
+export type TodoPatch = Partial<Pick<Todo, "title" | "notes" | "due_date" | "parent_id" | "sort_order" | "stage" | "priority" | "subject_id" | "estimate_min">>;
 
 interface TodoDbRow extends Omit<Todo, "done" | "tag_ids"> { done: number }
 
-const COLS = "id, title, notes, done, done_at, due_date, parent_id, repeat_id, repeat_day, sort_order, stage, priority, subject_id, created_at, updated_at";
+const COLS = "id, title, notes, done, done_at, due_date, parent_id, repeat_id, repeat_day, estimate_min, sort_order, stage, priority, subject_id, created_at, updated_at";
 const toTodo = (r: TodoDbRow, tags: Record<string, string[]> = {}): Todo => ({
-  ...r, done: bool(r.done), notes: r.notes ?? "", priority: Number(r.priority) as Priority, tag_ids: tags[r.id] ?? [],
+  ...r, done: bool(r.done), notes: r.notes ?? "", priority: Number(r.priority) as Priority,
+  estimate_min: r.estimate_min == null ? null : Number(r.estimate_min),
+  tag_ids: tags[r.id] ?? [],
 });
 
 async function tagMap(): Promise<Record<string, string[]>> {
@@ -116,6 +120,7 @@ export async function focusCounts(): Promise<Record<string, number>> {
 export interface TodoInput {
   title: string; parentId?: string | null; dueDate?: string | null; notes?: string;
   stage?: Stage; priority?: Priority; subjectId?: string | null; tagIds?: string[];
+  estimateMin?: number | null;
   /** Links a repeating task's daily copy to its template (repeats.ts). */
   repeatId?: string | null;
 }
@@ -132,14 +137,16 @@ export async function createTodo(input: TodoInput): Promise<Todo> {
   const stage = input.stage ?? "todo";
   const todo: Todo = {
     id: newId(), title: input.title.trim(), notes: input.notes ?? "", done: stage === "done", done_at: stage === "done" ? t : null,
-    due_date: input.dueDate ?? null, parent_id: parentId, repeat_id: input.repeatId ?? null, repeat_day: input.repeatId ? input.dueDate ?? null : null, sort_order: (max[0]?.m ?? 0) + 1, created_at: t, updated_at: t,
+    due_date: input.dueDate ?? null, parent_id: parentId, repeat_id: input.repeatId ?? null, repeat_day: input.repeatId ? input.dueDate ?? null : null,
+    estimate_min: input.estimateMin ?? null,
+    sort_order: (max[0]?.m ?? 0) + 1, created_at: t, updated_at: t,
     stage, priority: input.priority ?? 2, subject_id: input.subjectId ?? null, tag_ids: input.tagIds ?? [],
   };
   await d.execute(
-    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at, repeat_id, repeat_day)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14)`,
+    `INSERT INTO todos (id, title, notes, done, done_at, due_date, parent_id, sort_order, stage, priority, subject_id, created_at, updated_at, repeat_id, repeat_day, estimate_min)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, $14, $15)`,
     [todo.id, todo.title, todo.notes, todo.done ? 1 : 0, todo.done_at, todo.due_date, todo.parent_id, todo.sort_order,
-     todo.stage, todo.priority, todo.subject_id, t, todo.repeat_id, todo.repeat_day ?? null]);
+     todo.stage, todo.priority, todo.subject_id, t, todo.repeat_id, todo.repeat_day ?? null, todo.estimate_min ?? null]);
   for (const tag of todo.tag_ids) await d.execute("INSERT OR IGNORE INTO todo_tags (todo_id, tag_id) VALUES ($1, $2)", [todo.id, tag]);
   if (!parentId) await logActivity(todo.id, "created");
   emitTodosChanged();

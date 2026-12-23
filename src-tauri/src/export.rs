@@ -17,8 +17,10 @@ pub struct ExportFile {
 /// Single-file kinds `export_save_file` may write, with their dialog filter names.
 const KINDS: [(&str, &str); 4] = [("csv", "CSV"), ("ics", "iCalendar"), ("md", "Markdown"), ("json", "JSON")];
 
-/// The most an export may hold in all, in bytes of file contents.
+/// The most an export may hold in all, in bytes of file contents (text).
 const MAX_TOTAL: usize = 200 * 1024 * 1024;
+/// The most bundled note-media bytes a .zip export may include.
+const MAX_MEDIA_TOTAL: u64 = 500 * 1024 * 1024;
 
 fn too_big() -> String {
     "The export is too large (over 200 MB).".into()
@@ -180,7 +182,7 @@ fn write_entries(root: &Path, files: &[ExportFile]) -> Result<(), String> {
     Ok(())
 }
 
-fn zip_bytes(files: &[ExportFile]) -> Result<Vec<u8>, String> {
+fn zip_bytes(files: &[ExportFile], media_dir: Option<&Path>) -> Result<Vec<u8>, String> {
     use ::zip::write::SimpleFileOptions;
     let base = export_folder_name();
     let mut w = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -193,6 +195,33 @@ fn zip_bytes(files: &[ExportFile]) -> Result<Vec<u8>, String> {
         }
         w.start_file(format!("{base}/{}", f.path), opts).map_err(|e| e.to_string())?;
         w.write_all(f.contents.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    if let Some(dir) = media_dir.filter(|d| d.is_dir()) {
+        // Store already-compressed images/videos without wasting CPU re-deflating them.
+        let store_opts = SimpleFileOptions::default().compression_method(::zip::CompressionMethod::Stored);
+        let mut media_total = 0u64;
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+                if !meta.file_type().is_file() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+                let rel = format!("note-media/{name}");
+                if check_rel(&rel).is_err() || !seen.insert(rel.to_lowercase()) {
+                    continue;
+                }
+                let next = media_total.saturating_add(meta.len());
+                if next > MAX_MEDIA_TOTAL {
+                    return Err("Note media exceeds the 500 MB export limit.".into());
+                }
+                media_total = next;
+                let mut src = fs::File::open(&path).map_err(|e| e.to_string())?;
+                w.start_file(format!("{base}/{rel}"), store_opts).map_err(|e| e.to_string())?;
+                std::io::copy(&mut src, &mut w).map_err(|e| e.to_string())?;
+            }
+        }
     }
     Ok(w.finish().map_err(|e| e.to_string())?.into_inner())
 }
@@ -214,13 +243,13 @@ fn write_single(dest: &str, kind: &str, contents: &str) -> Result<String, String
 }
 
 /// Writes `files` as one .zip at `dest`, holding a `Noir export YYYY-MM-DD` folder.
-fn write_zip(dest: &str, files: &[ExportFile]) -> Result<String, String> {
+fn write_zip(dest: &str, files: &[ExportFile], media_dir: Option<&Path>) -> Result<String, String> {
     let dest = check_dest(dest)?;
     check_files(files)?;
     if !dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
         return Err("The file name must end in .zip.".into());
     }
-    replace_file(&dest, &zip_bytes(files)?)?;
+    replace_file(&dest, &zip_bytes(files, media_dir)?)?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
@@ -271,9 +300,20 @@ pub async fn export_save_file(app: tauri::AppHandle, kind: String, default_name:
 
 /// Asks where to save a .zip of `files`, then writes it. Returns the path written, or null when cancelled.
 #[tauri::command]
-pub async fn export_save_zip(app: tauri::AppHandle, default_name: String, files: Vec<ExportFile>) -> Result<Option<String>, String> {
+pub async fn export_save_zip(
+    app: tauri::AppHandle,
+    default_name: String,
+    files: Vec<ExportFile>,
+    include_note_media: Option<bool>,
+) -> Result<Option<String>, String> {
+    use tauri::Manager;
     use tauri_plugin_dialog::DialogExt;
     check_files(&files)?;
+    let media_dir = if include_note_media.unwrap_or(false) {
+        app.path().app_data_dir().ok().map(|d| d.join("note-media"))
+    } else {
+        None
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let dest = app
             .dialog()
@@ -283,7 +323,7 @@ pub async fn export_save_zip(app: tauri::AppHandle, default_name: String, files:
             .blocking_save_file();
         match picked(dest)? {
             None => Ok(None),
-            Some(d) => write_zip(&d, &files).map(Some),
+            Some(d) => write_zip(&d, &files, media_dir.as_deref()).map(Some),
         }
     })
     .await
@@ -415,11 +455,24 @@ mod tests {
     fn writes_zip_and_single_files() {
         let d = tmp_dir();
         let z = d.join("noir-export.zip");
-        write_zip(&z.to_string_lossy(), &[file("a/b.md", "hello")]).unwrap();
+        write_zip(&z.to_string_lossy(), &[file("a/b.md", "hello")], None).unwrap();
         let mut ar = ::zip::ZipArchive::new(File::open(&z).unwrap()).unwrap();
         assert_eq!(ar.len(), 1);
         assert!(ar.by_index(0).unwrap().name().unwrap().ends_with("/a/b.md"));
-        assert!(write_zip(&d.join("x.exe").to_string_lossy(), &[]).is_err());
+        assert!(write_zip(&d.join("x.exe").to_string_lossy(), &[], None).is_err());
+
+        let media = d.join("media");
+        fs::create_dir(&media).unwrap();
+        fs::write(media.join("pic.png"), b"\x89PNGdata").unwrap();
+        fs::create_dir(media.join("nested")).unwrap();
+        fs::write(media.join("nested").join("skip.png"), b"nope").unwrap();
+        let zm = d.join("with-media.zip");
+        write_zip(&zm.to_string_lossy(), &[file("noir.json", "{}")], Some(&media)).unwrap();
+        let mut arm = ::zip::ZipArchive::new(File::open(&zm).unwrap()).unwrap();
+        assert_eq!(arm.len(), 2);
+        let names: Vec<String> = (0..arm.len()).map(|i| arm.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        assert!(names.iter().any(|n| n.ends_with("/note-media/pic.png")));
+        assert!(!names.iter().any(|n| n.contains("skip.png")));
 
         let csv = d.join("tasks.csv");
         write_single(&csv.to_string_lossy(), "csv", "a,b").unwrap();
