@@ -93,7 +93,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
           <div className={s.taskScroll} ref={fadeRef}>
             {day ? (
               dayTasks.length === 0
-                ? <div className={s.empty}><div className={s.emptyTitle}>{past ? "Nothing finished that day" : "Nothing due"}</div></div>
+                ? <p className={s.emptyDay}>{past ? "Nothing finished that day." : "Nothing due that day."}</p>
                 : <ul className={s.taskList}>{dayTasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}</ul>
             ) : total === 0 ? (
               <div className={s.empty}>

@@ -155,7 +155,8 @@
 .rowLock:hover { background: var(--line); color: var(--fg); }
 .allDone { margin: 6px 10px 2px; font-size: var(--text-sm); color: var(--strong-muted); }
 
-.empty { display: flex; flex-direction: column; gap: 4px; padding: 16px 0 6px; }
+.empty { display: flex; flex-direction: column; gap: 4px; padding: 16px 10px 6px; }
+.emptyDay { margin: 8px 10px 2px; font-size: var(--text-sm); line-height: 1.5; color: var(--muted); }
 .emptyTitle { font-weight: 500; }
 .emptyText { font-size: var(--text-sm); color: var(--muted); display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .emptyInline { margin: 4px 0 0; font-size: var(--text-sm); line-height: 1.5; color: var(--muted); }

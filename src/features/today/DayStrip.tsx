@@ -186,11 +186,17 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
   const fromMs = startOfDayMs(dayAt(chunk));
   const toMs = startOfDayMs(dayAt(chunk + 42));
   const events = useEventsRange(fromMs, toMs);
-  const openByDay = useMemo(() => {
+  // A day's dots match what picking it shows: past days list what was finished then, today and later what is due.
+  // An unfinished task from a past day is overdue and shows on today's list, so it doesn't mark its old date.
+  const tasksByDay = useMemo(() => {
     const m = new Map<string, number>();
-    for (const t of tasks) if (!t.done && t.due_date) m.set(t.due_date, (m.get(t.due_date) ?? 0) + 1);
+    const bump = (k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+    for (const t of tasks) {
+      if (t.done) { if (t.done_at) { const k = toDateKey(new Date(t.done_at)); if (k < today) bump(k); } }
+      else if (t.due_date && t.due_date >= today) bump(t.due_date);
+    }
     return m;
-  }, [tasks]);
+  }, [tasks, today]);
 
   const centerIdx = base + Math.floor(VISIBLE / 2);
   const month = format(dayAt(centerIdx), "MMM yyyy");
@@ -242,10 +248,11 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
             const i = first + k;
             const d = dayAt(i);
             const key = toDateKey(d);
-            const open = openByDay.get(key) ?? 0;
+            const open = tasksByDay.get(key) ?? 0;
             const evs = events ? eventsOnDay(events, d).length : 0;
             const isSel = key === selected;
-            const label = `${format(d, "EEEE, MMMM d")}: ${open} open ${open === 1 ? "task" : "tasks"}, ${evs} ${evs === 1 ? "event" : "events"}`;
+            const taskText = key < today ? `${open} done` : `${open} open ${open === 1 ? "task" : "tasks"}`;
+            const label = `${format(d, "EEEE, MMMM d")}: ${taskText}, ${evs} ${evs === 1 ? "event" : "events"}`;
             return (
               <button key={i} type="button" data-day={key} aria-pressed={isSel} aria-label={label} title={label}
                 tabIndex={isSel ? 0 : -1} style={{ left: `${(i * 100) / VISIBLE}%`, width: `${100 / VISIBLE}%` }}
