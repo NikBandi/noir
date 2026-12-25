@@ -37,7 +37,8 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, [c
 /* Softer, rounder icons everywhere (lucide already uses round caps and joins). */
 svg.lucide[stroke-width="2"] { stroke-width: 1.75; }
 
-.mono { font-family: var(--font-mono); font-feature-settings: normal; font-variant-numeric: tabular-nums; }
+/* Even-width digits in the app font, for times, counts and anything that ticks. Monospace is kept for keys and code. */
+.num { font-variant-numeric: tabular-nums; }
 /* Large display text (>= 24px): tighter tracking. */
 .display { letter-spacing: var(--tracking-display); }
 

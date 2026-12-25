@@ -143,6 +143,7 @@ function TaskPicker({ todos, subjects, onPick }: { todos: Todo[]; subjects: Subj
           aria-label="Find an open task"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "ArrowDown") { e.preventDefault(); setIndex((i) => Math.min(open.length - 1, i + 1)); }
             else if (e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => Math.max(0, i - 1)); }
             else if (e.key === "Enter" && open[index]) { e.preventDefault(); onPick(open[index].id); }

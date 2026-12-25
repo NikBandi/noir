@@ -240,10 +240,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       if (isSfxEnabled()) sfx("chime");
       else soundPlay("builtin:soft").catch(logErr);
       completeSubs.forEach((fn) => { try { fn(e.phase); } catch (err) { logErr(err); } });
-      const title = e.phase === "focus" ? "Focus session complete" : "Break's over";
-      const body = e.phase === "focus"
-        ? `${next === "long" ? "Long" : "Short"} break — ${c.durations[next]} min.`
-        : "Ready to lock in again?";
+      const title = e.phase === "focus" ? "Focus session complete" : "Break over";
+      const body = `Next: ${next === "focus" ? "focus" : next === "long" ? "long break" : "short break"}, ${c.durations[next]} min.`;
       notify(title, body);
 
       const base = { ...e, cycle, sessionId: null };

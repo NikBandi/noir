@@ -44,13 +44,19 @@ Add `--skip-build` to regenerate `latest.json` from an existing build.
 ## macOS build (beta)
 
 There is no Mac in the release loop, so macOS is built on GitHub Actions by `.github/workflows/macos.yml`.
-With `--publish` (and unless you pass `--no-mac`), once the Windows release is live the script:
+With `--publish` (and unless you pass `--no-mac`), the script:
 
-1. starts the workflow with `gh workflow run macos.yml -f tag=vX.Y.Z` and waits for it with `gh run watch`.
-   The job checks out the tag and runs `tauri build --target universal-apple-darwin --bundles app,dmg` with
-   `createUpdaterArtifacts` off and an ad-hoc code signature (`signingIdentity: "-"`). It then tars `Noir.app`
-   itself into `Noir_X.Y.Z_universal.app.tar.gz`, the same format the updater expects. **The private key is
-   never sent to GitHub**; no secret is configured there.
+1. before building Windows, pushes `HEAD` and starts the workflow with
+   `gh workflow run macos.yml -f ref=<sha> -f version=X.Y.Z`, so the Mac build runs while Windows builds locally.
+   The workflow stamps the version itself (`scripts/stamp-version.mjs`, the same edits the release commit makes).
+   If the Windows build fails, the run is cancelled. Once the Windows release is live, the script waits for the
+   run with `gh run watch`.
+   The workflow compiles each architecture on its own runner in parallel (`tauri build --no-bundle --target …`,
+   which builds the app and the blocker helper together), then one job joins them with `lipo` and runs
+   `tauri bundle --target universal-apple-darwin --bundles app,dmg` with `createUpdaterArtifacts` off and an
+   ad-hoc code signature (`signingIdentity: "-"`). It then tars `Noir.app` itself into
+   `Noir_X.Y.Z_universal.app.tar.gz`, the same format the updater expects. **The private key is never sent to
+   GitHub**; no secret is configured there.
 2. downloads the `noir-macos` artifact into `release/vX.Y.Z/mac/` with `gh run download`.
 3. signs the tarball locally with the same key as Windows (`tauri signer sign --app-version X.Y.Z`).
 4. downloads the published `latest.json`, adds `darwin-aarch64` and `darwin-x86_64` (both pointing at the one
@@ -62,9 +68,12 @@ mac part with:
 
     npm run release -- --mac-only vX.Y.Z
 
+which starts a new run from the tag (`gh workflow run macos.yml -f tag=vX.Y.Z`).
+
 The app is not notarized (no paid Apple developer account), so users approve it once in
 System Settings → Privacy & Security; see the README. Updates installed by the updater replace the app in place
-and are not blocked again. The workflow also runs as a compile check on pushes to `main` that touch `src-tauri/`.
+and are not blocked again. The workflow also runs as a compile check on pushes to `main` that touch `src-tauri/`,
+except `Release vX.Y.Z` commits, which the release already builds.
 
 ## Requirements and alternatives
 

@@ -133,7 +133,6 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
   return (
     <>
       <header className={s.head}>
-        <span className={cx(s.id, "mono")} title={task.id}>#{task.id.slice(0, 4).toUpperCase()}</span>
         <span className={cx(s.stageChip, task.stage === "done" && s.stageDone, task.stage === "doing" && s.stageDoing)}>{stageLabel}</span>
         <span className={s.headSpacer} />
         <IconButton label="Close details" onClick={onClose}><X size={16} /></IconButton>
@@ -144,7 +143,7 @@ function PanelContent({ task, data, onClose }: { task: Todo; data: TaskData; onC
         <textarea className={cx(s.title, task.done && s.titleDone)} value={title} rows={1} aria-label="Title"
           onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
           onBlur={saveTitle}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
 
         <dl className={s.rows}>
           <div className={s.row}>

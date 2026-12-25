@@ -21,7 +21,7 @@
 .list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .listHead { display: flex; align-items: baseline; gap: var(--space-2); }
 .listTitle { font-weight: 500; }
-.count { color: var(--muted); font-size: var(--text-xs); font-family: var(--font-mono); }
+.count { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .addRow { display: flex; gap: var(--space-2); }
 .addRow > input { flex: 1; min-width: 0; }
 
@@ -34,7 +34,7 @@
 .empty { animation: m-fade 240ms var(--ease-out-strong) both; margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; }
 .chip { display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 2px 0 var(--space-2);
-  border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-xs); font-family: var(--font-mono); }
+  border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .chipText { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chipX { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 .chipX:hover { color: var(--fg); background: var(--surface); }

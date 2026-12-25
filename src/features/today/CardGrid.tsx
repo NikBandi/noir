@@ -34,17 +34,18 @@ import { GripVertical } from "lucide-react";
 import { dur, ease, spring, useReduceMotion, useScreenSettled } from "../../lib/motion";
 import { cx } from "../../components/ui";
 import { CARDS, useCardOpen, useHiddenCards, useTodayPrefsReady } from "./collapse";
-import { baseColumns, equalWidths, liveView, moveCard, saveLayout, stackInto, toSaved, useLayout } from "./layout";
+import { baseColumns, DEFAULT_COUNT, equalWidths, liveView, moveCard, saveLayout, stackInto, toSaved, useLayout } from "./layout";
 import s from "./Today.module.css";
 
-const GAP = 14;
+/** Sections have no boxes, so whitespace does the separating: wide between columns, a little less between stacked sections. */
+const COL_GAP = 40;
+const ROW_GAP = 32;
 const ZONE_H = 96;
 const label = (id: string) => CARDS.find((c) => c.id === id)?.label ?? id;
 const noCollisions = () => [];
 const ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 
 /** Auto: 1 / 2 / 3 at ≥760 / ≥1360. A chosen count is honoured down to ~300px per column, then stacks. */
-const fitAuto = (w: number) => (w >= 1360 ? 3 : w >= 760 ? 2 : 1);
 const fitMax = (w: number) => (w >= 960 ? 3 : w >= 620 ? 2 : 1);
 
 // Last measured grid width, kept across visits: Today then lays out its real columns in its very first
@@ -71,7 +72,7 @@ function useSpanObserver() {
     ro.current = new ResizeObserver((entries) => {
       for (const e of entries) {
         const h = e.borderBoxSize?.[0]?.blockSize ?? (e.target as HTMLElement).offsetHeight;
-        (e.target as HTMLElement).style.gridRowEnd = `span ${Math.max(1, Math.ceil(h) + GAP)}`;
+        (e.target as HTMLElement).style.gridRowEnd = `span ${Math.max(1, Math.ceil(h) + ROW_GAP)}`;
       }
     });
   }
@@ -98,8 +99,8 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
   const width = useWidth(gridRef);
   const spans = useSpanObserver();
 
-  const count = layout?.count ?? "auto";
-  const d = width ? (count === "auto" ? fitAuto(width) : Math.min(count, fitMax(width))) : 1;
+  const count = layout?.count ?? DEFAULT_COUNT;
+  const d = width ? Math.min(count, fitMax(width)) : 1;
   const base = useMemo(() => baseColumns(layout, d), [layout, d]);
   const { cols: shown, groups } = useMemo(() => stackInto(base, d), [base, d]);
   useEffect(() => { liveView.base = base; }, [base]);
@@ -138,8 +139,8 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
     const tracks = getComputedStyle(grid).gridTemplateColumns.split(" ").map(parseFloat).filter((n) => !Number.isNaN(n));
     let col = 0, acc = 0;
     for (; col < tracks.length - 1; col++) {
-      if (x < acc + tracks[col] + GAP / 2) break;
-      acc += tracks[col] + GAP;
+      if (x < acc + tracks[col] + COL_GAP / 2) break;
+      acc += tracks[col] + COL_GAP;
     }
     col = Math.min(col, cur.length - 1);
     let before: string | null = null;
@@ -236,7 +237,7 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     const w0 = [...widths], sum = w0.reduce((a, b) => a + b, 0);
-    const space = grid.clientWidth - GAP * (d - 1);
+    const space = grid.clientWidth - COL_GAP * (d - 1);
     const min = (sum / d) * 0.5, pair = w0[j] + w0[j + 1];
     let next = w0;
     const x0 = e.clientX;
@@ -288,7 +289,7 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
         ref={gridRef}
         className={s.grid}
         data-dragging={activeId ? "" : undefined}
-        style={{ ...gridVars(widths), ["--cols" as string]: d }}
+        style={{ ...gridVars(widths), ["--cols" as string]: d, ["--col-gap" as string]: `${COL_GAP}px` }}
         initial={fadeIn ? { opacity: 0 } : false}
         animate={{ opacity: ready ? 1 : 0 }}
         transition={{ duration: dur.panel, ease: ease.out }}
@@ -303,14 +304,14 @@ export function CardGrid({ cards }: { cards: Record<string, ReactNode> }) {
             ))}
           </AnimatePresence>
         )}
-        {ready && emptyCols.map((j) => (
+        {ready && activeId && emptyCols.map((j) => (
           <div key={`zone${j}`} className={s.dropZone} style={{ gridColumn: j + 1, gridRow: `1 / span ${ZONE_H}` }} aria-hidden>
             Drag a card here
           </div>
         ))}
         {ready && ownWidths && !activeId && widths.slice(0, -1).map((_, j) => (
           <div key={`gut${j}`} className={s.gutter} role="separator" aria-orientation="vertical" title="Drag to resize columns · double-click to even out"
-            style={{ left: `calc((100% - ${GAP * (d - 1)}px) * var(--g${j}) + ${GAP * j}px)` }}
+            style={{ left: `calc((100% - ${COL_GAP * (d - 1)}px) * var(--g${j}) + ${COL_GAP * j}px)` }}
             onPointerDown={(e) => startResize(e, j)} onDoubleClick={resetWidths} />
         ))}
       </motion.div>

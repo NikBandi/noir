@@ -1,83 +1,18 @@
-/** Smaller Today modules: Up next (3 days), In progress (stage 'doing'), Quick note. */
+/** Smaller Today modules: In progress (stage 'doing'), Quick note. */
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { addDays, format } from "date-fns";
-import { ArrowUpRight, Contrast, CornerDownLeft } from "lucide-react";
 import { ColorDot, cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
-import { toDateKey } from "../../lib/dates";
+import { contextActions } from "../../app/contextMenu";
 import { getSetting, setSetting } from "../../lib/settings";
-import type { CalEvent } from "../calendar/events";
+import { useFocus } from "../focus/FocusContext";
 import { setTodoDone, type Todo } from "../todos/repo";
 import type { TaskData } from "../todos/useTaskData";
-import { TaskCard } from "../todos/TaskCard";
+import { PriorityBars, taskContextItems } from "../todos/TaskCard";
+import { StageActions } from "../todos/StageActions";
+import { usePendingDone } from "../todos/completing";
 import { createNote, getNote, listNotes, onNotesChanged, updateNote, type Note } from "../notes/repo";
-import { eventsOnDay } from "./data";
 import s from "./Today.module.css";
-
-// ---- Up next -----------------------------------------------------------------------------------------
-
-export function UpNext({ now, data, events, onPreview, style }: {
-  now: Date; data: TaskData; events: CalEvent[]; onPreview: (key: string) => void; style?: CSSProperties;
-}) {
-  const open_upnext = useCardOpen("upnext");
-  const { go } = useNav();
-  const days = [1, 2, 3].map((n) => {
-    const d = addDays(now, n);
-    const key = toDateKey(d);
-    const tasks = data.tasks.filter((t) => !t.done && t.due_date === key);
-    const evs = eventsOnDay(events, d);
-    return { d, key, tasks, evs };
-  });
-  return (
-    <section data-collapsed={!open_upnext[0] || undefined} onClick={(e) => cardClick(e, open_upnext)} className={cx(s.card)} style={style} aria-label="Up next">
-      <div className={s.cardHead} data-card-head>
-        <CardToggle isOpen={open_upnext[0]} onToggle={open_upnext[1]}>Up next</CardToggle>
-        <span className={cx(s.count, "mono")}>3 days</span>
-      </div>
-      <CardBody id="upnext" open={open_upnext[0]}>
-        <div className={s.upList}>
-          {days.map(({ d, key, tasks, evs }, i) => (
-            <div key={key} className={s.upDay}>
-              <button type="button" className={s.upHead} onClick={() => onPreview(key)} title="Preview this day in the timeline">
-                <span className={s.upName}>{i === 0 ? "Tomorrow" : format(d, "EEEE")}</span>
-                <span className={cx(s.upDate, "mono")}>{format(d, "MMM d")}</span>
-              </button>
-              {tasks.length + evs.length === 0 ? (
-                <div className={s.upFree}>Free</div>
-              ) : (
-                <ul className={s.upItems}>
-                  {evs.slice(0, 4).map((e) => (
-                    <li key={e.id}>
-                      <button type="button" className={s.upItem} onClick={() => go("calendar")}>
-                        <span className={cx(s.upTime, "mono")}>{e.all_day ? "all day" : format(e.start_at, "H:mm")}</span>
-                        <span className={s.upEv} aria-hidden />
-                        <span className={s.upTitle}>{e.title || "Untitled"}</span>
-                      </button>
-                    </li>
-                  ))}
-                  {tasks.slice(0, 4).map((t) => {
-                    const sub = t.subject_id ? data.subjectById[t.subject_id] : undefined;
-                    return (
-                      <li key={t.id}>
-                        <button type="button" className={s.upItem} onClick={() => go("todos")}>
-                          <span className={cx(s.upTime, "mono")}>P{t.priority}</span>
-                          {sub ? <ColorDot color={sub.color} /> : <span className={s.upTask} aria-hidden />}
-                          <span className={s.upTitle}>{t.title}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                  {evs.length + tasks.length > 8 && <li className={s.upMore}>+{evs.length + tasks.length - 8} more</li>}
-                </ul>
-              )}
-            </div>
-          ))}
-        </div>
-      </CardBody>
-    </section>
-  );
-}
 
 // ---- In progress -------------------------------------------------------------------------------------
 
@@ -89,18 +24,15 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
     <section data-collapsed={!open_doing[0] || undefined} onClick={(e) => cardClick(e, open_doing)} className={cx(s.card)} style={style} aria-label="In progress">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_doing[0]} onToggle={open_doing[1]}>In progress</CardToggle>
-        <span className={cx(s.count, "mono")}>{tasks.length}</span>
+        {tasks.length > 0 && <span className={s.count}>{tasks.length}</span>}
       </div>
       <CardBody id="doing" open={open_doing[0]}>
         {tasks.length === 0 ? (
-          <div className={s.emptyInline}>
-            <Contrast size={16} aria-hidden />
-            <span>Nothing in progress. Use the half-circle on a task to start it.</span>
-          </div>
+          <p className={s.emptyInline}>Nothing in progress. Use the half-circle on a task to start it.</p>
         ) : (
-          <div className={s.doingList}>
+          <ul className={s.doingList}>
             {shown.map((t) => <DoingItem key={t.id} task={t} data={data} onOpen={() => go("todos")} />)}
-          </div>
+          </ul>
         )}
         {tasks.length > shown.length && (
           <button type="button" className={cx(s.linkBtn, s.moreLink)} onClick={() => go("todos")}>+{tasks.length - shown.length} more in Todos</button>
@@ -110,35 +42,48 @@ export function InProgress({ data, tasks, style }: { data: TaskData; tasks: Todo
   );
 }
 
-/** A task in progress plus its next open subtasks (checkable in place). */
+/** A task in progress as a row (same vocabulary as Today's tasks), plus its next open subtasks, checkable in place. */
 function DoingItem({ task, data, onOpen }: { task: Todo; data: TaskData; onOpen: () => void }) {
+  const { lockIn } = useFocus();
+  const completing = usePendingDone(task.id);
+  const subject = task.subject_id ? data.subjectById[task.subject_id] : undefined;
   const subs = data.subtasks[task.id] ?? [];
   const next = subs.filter((x) => !x.done);
-  const done = subs.length - next.length;
   return (
-    <div className={s.doingItem}>
-      <TaskCard task={task} data={data} showTags onOpen={onOpen} compact />
+    <li>
+      <div className={s.taskRow} {...contextActions(() => taskContextItems(task, { onOpen, lockIn }))}>
+        <PriorityBars priority={task.priority} />
+        <button type="button" className={s.doingTitle} onClick={onOpen} title={`Open "${task.title}" in Todos`}>
+          <span className="m-strike" data-done={task.done || completing}>{task.title}</span>
+        </button>
+        {subject && (
+          <span className={s.doingSubject} title={subject.name}>
+            <ColorDot color={subject.color} />
+            <span>{subject.name}</span>
+          </span>
+        )}
+        {subs.length > 0 && (
+          <span className={s.taskMeta} title={`${subs.length - next.length} of ${subs.length} subtasks done`}>
+            {subs.length - next.length}/{subs.length}
+          </span>
+        )}
+        <span className={s.rowTools}><StageActions task={task} size="sm" /></span>
+      </div>
       {next.length > 0 && (
-        <div className={s.steps}>
-          <div className={s.stepsHead}>
-            <span>Next steps</span>
-            <span className="mono">{done}/{subs.length}</span>
-          </div>
-          <ul className={s.stepList}>
-            {next.slice(0, 3).map((st) => (
-              <li key={st.id}>
-                <button type="button" className={s.step} title="Mark done"
-                  onClick={() => void setTodoDone(st.id, true).catch(console.error)}>
-                  <span className={s.stepBox} aria-hidden />
-                  <span className={s.stepTitle}>{st.title}</span>
-                </button>
-              </li>
-            ))}
-            {next.length > 3 && <li className={s.upMore}>+{next.length - 3} more</li>}
-          </ul>
-        </div>
+        <ul className={s.steps} aria-label={`Next steps for ${task.title}`}>
+          {next.slice(0, 3).map((st) => (
+            <li key={st.id}>
+              <button type="button" className={s.step} title="Mark done"
+                onClick={() => void setTodoDone(st.id, true).catch(console.error)}>
+                <span className={s.stepBox} aria-hidden />
+                <span className={s.stepTitle}>{st.title}</span>
+              </button>
+            </li>
+          ))}
+          {next.length > 3 && <li className={s.stepMore}>{next.length - 3} more</li>}
+        </ul>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -228,28 +173,23 @@ export function QuickNote({ style }: { style?: CSSProperties }) {
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return; // Enter that confirms an IME composition is not a submit
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void save(); }
     if (e.key === "Escape") e.currentTarget.blur();
   };
 
   return (
-    <section data-collapsed={!open_note[0] || undefined} onClick={(e) => cardClick(e, open_note)} className={cx(s.card, s.noteCard)} style={style} aria-label="Quick note">
+    <section data-collapsed={!open_note[0] || undefined} onClick={(e) => cardClick(e, open_note)} className={s.card} style={style} aria-label="Quick note">
       <div className={s.cardHead} data-card-head>
         <CardToggle isOpen={open_note[0]} onToggle={open_note[1]}>Quick note</CardToggle>
-        <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes <ArrowUpRight size={12} /></button>
+        <button type="button" className={s.linkBtn} onClick={() => void openInNotes()}>Open in Notes</button>
       </div>
       <CardBody id="note" open={open_note[0]}>
-        <div className={s.noteBox}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={3}
-            placeholder="Capture a thought…" aria-label="Quick note" className={s.noteInput} />
-          <div className={s.noteBar}>
-            <span className={s.noteState} aria-live="polite">
-              {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : text.includes("\n") || !text ? "" : "Shift+Enter for a new line"}
-            </span>
-            <button type="button" className={s.noteSave} onClick={() => void save()} disabled={!text.trim()}>
-              Save <CornerDownLeft size={12} aria-hidden />
-            </button>
-          </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} rows={2}
+          placeholder="Add to Quick notes…" aria-label="Quick note" aria-describedby="quick-note-state" className={s.noteInput} />
+        {/* Always one line tall, so the hint coming and going never moves the cards below. */}
+        <div id="quick-note-state" className={s.noteState} aria-live="polite">
+          {state === "saving" ? "Saving…" : state === "saved" ? "Saved to Quick notes" : text.trim() ? "Enter to save, Shift+Enter for a new line" : ""}
         </div>
         {recent.length > 0 && (
           <ul className={s.noteRecent} aria-label="Recent quick notes">

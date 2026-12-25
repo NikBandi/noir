@@ -5,6 +5,11 @@
 //! that pattern are ever listed, pruned or restored. A restore is staged as `noir.db.restore`
 //! next to the live database and swapped in by `apply_pending_restore` on the next start,
 //! before the SQL plugin opens the file.
+//!
+//! Note images and videos live outside the database, as write-once files `<app data>/note-media/<uuid>.<ext>`.
+//! Each backup copies the ones the backup folder lacks into `<backup folder>/note-media/` and stamps every live
+//! file's copy with the backup time (its modified time). A copy older than the oldest kept backup belongs to no
+//! kept backup, so it is removed. A restore copies back any media the live folder is missing.
 
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use serde::Serialize;
@@ -343,6 +348,120 @@ fn prune(dir: &Path, now: NaiveDateTime, just_made: &str) {
     }
 }
 
+// ---- note media ----
+
+/// `<uuid>.<ext>`: the only names note media is saved under, so nothing else is copied or deleted.
+pub fn is_media_name(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    stem.len() == 36
+        && uuid::Uuid::parse_str(stem).is_ok()
+        && (2..=5).contains(&ext.len())
+        && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn is_plain_dir(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) && !crate::winpaths::is_reparse_point(p)
+}
+
+/// Copies `src` to `dest` through a temporary file, stamped `now` (a plain copy keeps the source's old time).
+fn copy_stamped(src: &Path, dest: &Path, now: std::time::SystemTime) -> std::io::Result<()> {
+    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = dest.with_file_name(format!(".{name}.partial"));
+    let res = (|| {
+        fs::copy(src, &tmp)?;
+        fs::File::options().write(true).open(&tmp)?.set_modified(now)?;
+        fs::rename(&tmp, dest)
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
+}
+
+/// Copies live note media missing from `<dir>/note-media` and stamps every live file's copy `now`.
+/// Returns how many files couldn't be copied.
+pub fn sync_media(live: &Path, dir: &Path, now: std::time::SystemTime) -> Result<usize, String> {
+    if !is_plain_dir(live) {
+        return Ok(0);
+    }
+    let dest = dir.join(crate::note_media::MEDIA_DIR);
+    if fs::symlink_metadata(&dest).is_err() {
+        fs::create_dir(&dest).map_err(|e| format!("Couldn't create the media backup folder: {e}"))?;
+    }
+    if !is_plain_dir(&dest) {
+        return Err("The backup folder's note-media isn't a plain folder.".into());
+    }
+    let mut failed = 0;
+    for e in fs::read_dir(live).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !is_media_name(&name) || !is_plain_file(&e.path()) {
+            continue;
+        }
+        let copy = dest.join(&name);
+        let ok = match fs::symlink_metadata(&copy) {
+            Ok(m) if m.is_file() => fs::File::options().write(true).open(&copy).and_then(|f| f.set_modified(now)).is_ok(),
+            Ok(_) => true, // something else sits under that name: leave it alone
+            Err(_) => copy_stamped(&e.path(), &copy, now).is_ok(),
+        };
+        failed += usize::from(!ok);
+    }
+    Ok(failed)
+}
+
+/// Removes media copies (and leftover partial copies) last stamped before `oldest_kept`, less a day of slack.
+pub fn prune_media(dir: &Path, oldest_kept: std::time::SystemTime) {
+    let media = dir.join(crate::note_media::MEDIA_DIR);
+    if !is_plain_dir(&media) {
+        return;
+    }
+    let cutoff = oldest_kept - std::time::Duration::from_secs(24 * 3600);
+    let Ok(rd) = fs::read_dir(&media) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let ours = is_media_name(&name) || name.strip_prefix('.').and_then(|n| n.strip_suffix(".partial")).is_some_and(is_media_name);
+        let stale = fs::symlink_metadata(e.path()).ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).is_some_and(|t| t < cutoff);
+        if ours && stale {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Copies media from `<dir>/note-media` that the live folder is missing (a restored note may need it).
+pub fn restore_media(dir: &Path, live: &Path) -> usize {
+    let from = dir.join(crate::note_media::MEDIA_DIR);
+    if !is_plain_dir(&from) || (fs::symlink_metadata(live).is_err() && fs::create_dir_all(live).is_err()) || !is_plain_dir(live) {
+        return 0;
+    }
+    let now = std::time::SystemTime::now();
+    let mut copied = 0;
+    for e in fs::read_dir(&from).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let target = live.join(&name);
+        if is_media_name(&name) && is_plain_file(&e.path()) && fs::symlink_metadata(&target).is_err() && copy_stamped(&e.path(), &target, now).is_ok() {
+            copied += 1;
+        }
+    }
+    copied
+}
+
+fn live_media_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join(crate::note_media::MEDIA_DIR))
+}
+
+/// After a backup: bring the media copies up to date, then drop copies no kept backup can need.
+fn backup_media(live: &Path, dir: &Path) {
+    match sync_media(live, dir, std::time::SystemTime::now()) {
+        Ok(0) => {}
+        Ok(n) => eprintln!("backup: {n} note media file(s) couldn't be copied"),
+        Err(e) => eprintln!("backup: note media not copied: {e}"),
+    }
+    if let Some(oldest) = list_in(dir).ok().and_then(|l| l.iter().map(|b| b.created_ms).min()) {
+        if let Ok(ms) = u64::try_from(oldest) {
+            prune_media(dir, std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms));
+        }
+    }
+}
+
 // ---- sqlite ----
 
 async fn open(path: &Path, read_only: bool) -> Result<sqlx::SqliteConnection, String> {
@@ -503,6 +622,10 @@ pub async fn backup_now(app: AppHandle, dir: Option<String>, reason: String) -> 
     let now = Local::now().naive_local();
     let path = snapshot(&src, &dir, reason, now).await?;
     prune(&dir, now, &backup_name(now, reason));
+    if let Some(live) = live_media_dir(&app) {
+        let d = dir.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || backup_media(&live, &d)).await;
+    }
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     Ok(BackupInfo { path: path.to_string_lossy().into_owned(), created_ms: to_ms(now), size, reason })
 }
@@ -558,6 +681,10 @@ pub async fn backup_restore(app: AppHandle, dir: Option<String>, path: String) -
         let _ = fs::remove_file(&partial);
         format!("Couldn't stage the backup: {e}")
     })?;
+    // Extra files are harmless (they're pruned once no note uses them), so this runs before the restart.
+    if let Some(live) = live_media_dir(&app) {
+        let _ = tauri::async_runtime::spawn_blocking(move || restore_media(&dir, &live)).await;
+    }
     Ok(())
 }
 
@@ -914,4 +1041,62 @@ mod tests {
         assert!(!d.join(RESTORE_FROM_FILE).exists());
         let _ = fs::remove_dir_all(d);
     }
+
+    const PNG: &str = "0f8fad5b-d9cb-469f-a165-70867728950e.png";
+    const MP4: &str = "7c9e6679-7425-40de-944b-e07fc1f90ae7.mp4";
+    fn mtime(p: &Path) -> std::time::SystemTime {
+        fs::metadata(p).unwrap().modified().unwrap()
+    }
+
+    #[test]
+    fn media_names() {
+        assert!(is_media_name(PNG));
+        assert!(!is_media_name("notes.png"));
+        assert!(!is_media_name("0f8fad5b-d9cb-469f-a165-70867728950e"));
+        assert!(!is_media_name("0f8fad5b-d9cb-469f-a165-70867728950e.p/g"));
+    }
+
+    #[test]
+    fn media_is_copied_stamped_and_pruned() {
+        let (live, dir) = (tmpdir(), tmpdir());
+        fs::write(live.join(PNG), b"png").unwrap();
+        fs::write(live.join("stray.txt"), b"x").unwrap();
+        let t1 = std::time::UNIX_EPOCH + std::time::Duration::from_secs(2_000_000_000);
+        assert_eq!(sync_media(&live, &dir, t1).unwrap(), 0);
+        let copy = dir.join("note-media").join(PNG);
+        assert_eq!(fs::read(&copy).unwrap(), b"png");
+        assert_eq!(mtime(&copy), t1, "a fresh copy carries the backup time, not the source's");
+        assert!(!dir.join("note-media").join("stray.txt").exists());
+
+        // The image is deleted from notes; a later backup keeps the copy but no longer stamps it.
+        fs::remove_file(live.join(PNG)).unwrap();
+        fs::write(live.join(MP4), b"mp4").unwrap();
+        let t2 = t1 + std::time::Duration::from_secs(40 * 24 * 3600);
+        sync_media(&live, &dir, t2).unwrap();
+        assert_eq!(mtime(&copy), t1);
+        assert_eq!(mtime(&dir.join("note-media").join(MP4)), t2);
+
+        // A backup from t1 is still kept: nothing goes.
+        prune_media(&dir, t1);
+        assert!(copy.exists());
+        // Every backup that could reference the image is gone: the copy goes, the live video's copy stays.
+        prune_media(&dir, t2);
+        assert!(!copy.exists());
+        assert!(dir.join("note-media").join(MP4).exists());
+    }
+
+    #[test]
+    fn restore_brings_back_only_missing_media() {
+        let (live, dir) = (tmpdir(), tmpdir());
+        fs::create_dir(dir.join("note-media")).unwrap();
+        fs::write(dir.join("note-media").join(PNG), b"old").unwrap();
+        fs::write(dir.join("note-media").join(MP4), b"backup").unwrap();
+        fs::write(dir.join("note-media").join("evil.exe"), b"x").unwrap();
+        fs::write(live.join(MP4), b"live").unwrap();
+        assert_eq!(restore_media(&dir, &live), 1);
+        assert_eq!(fs::read(live.join(PNG)).unwrap(), b"old");
+        assert_eq!(fs::read(live.join(MP4)).unwrap(), b"live", "a live file is never overwritten");
+        assert!(!live.join("evil.exe").exists());
+    }
+
 }

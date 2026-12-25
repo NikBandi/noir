@@ -71,7 +71,7 @@
 .pickItem:hover { background: var(--surface); }
 .pickItemOn, .pickItemOn:hover { background: var(--accent); color: var(--accent-fg); }
 .pickTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pickDue { flex: none; font-size: var(--text-xs); color: var(--muted); font-family: var(--font-mono); }
+.pickDue { flex: none; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .pickItemOn .pickDue { color: inherit; opacity: 0.7; }
 
 /* ---- full-screen lock-in ---- */

@@ -10,15 +10,13 @@ import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, RotateCcw
 import { cx } from "../../components/ui";
 import { getSetting, setSetting } from "../../lib/settings";
 import { dur, ease, spring, useReduceMotion } from "../../lib/motion";
-import { resetLayout, setColumnCount, useLayout, type ColumnCount } from "./layout";
+import { DEFAULT_COUNT, resetLayout, setColumnCount, useLayout, type ColumnCount } from "./layout";
 import s from "./Today.module.css";
 
 export const CARDS = [
-  { id: "focus", label: "Focus" },
   { id: "doing", label: "In progress" },
   { id: "note", label: "Quick note" },
   { id: "tasks", label: "Today's tasks" },
-  { id: "upnext", label: "Up next" },
   { id: "timeline", label: "Timeline" },
 ] as const;
 export type CardId = (typeof CARDS)[number]["id"];
@@ -123,11 +121,16 @@ export function CardBody({ id, open, children }: { id: string; open: boolean; ch
   // Content-driven height changes (a picked day, a task added, late data) glide instead of jumping: the new height is
   // laid out once, then the body animates from the old height to it. The grid's span observer follows every frame,
   // so neighbouring cards glide with it. Interruptible: a change mid-glide starts from the current height.
+  // The check runs in a layout effect after every render, before the browser lays out and paints: the grid's own
+  // ResizeObserver is notified first, and if it saw the unpinned height its rows would jump for one painted frame.
+  // The ResizeObserver below catches changes that don't re-render this card.
+  const check = useRef<() => void>(() => {});
+  useLayoutEffect(() => check.current());
   useLayoutEffect(() => {
     const o = outer.current, i = inner.current;
     if (!o || !i) return;
     let last = i.offsetHeight;
-    const ro = new ResizeObserver(() => {
+    check.current = () => {
       const h = i.offsetHeight;
       const prev = last;
       last = h;
@@ -146,9 +149,10 @@ export function CardBody({ id, open, children }: { id: string; open: boolean; ch
         i.style.flex = "";
         o.style.overflow = live.current.open && !live.current.moving ? "visible" : "hidden";
       };
-    });
+    };
+    const ro = new ResizeObserver(() => check.current());
     ro.observe(i);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); check.current = () => {}; };
   }, []);
 
   return (
@@ -203,12 +207,12 @@ function toggleHidden(id: string) {
   hiddenStore.set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
 }
 
-const COUNTS: { v: ColumnCount; label: string }[] = [{ v: "auto", label: "Auto" }, { v: 1, label: "1" }, { v: 2, label: "2" }, { v: 3, label: "3" }];
+const COUNTS: { v: ColumnCount; label: string }[] = [{ v: 2, label: "2" }, { v: 3, label: "3" }];
 
 /** Layout menu row. `lead` sits on the left of the same row (the picked day's summary), so it never moves the cards. */
 export function TodayToolbar({ lead }: { lead?: ReactNode }) {
   const { layout } = useLayout();
-  const count = layout?.count ?? "auto";
+  const count = layout?.count ?? DEFAULT_COUNT;
   const hiddenNow = useHiddenCards();
   const openIds = openStore.useValue();
   const reduce = useReduceMotion();
@@ -247,7 +251,7 @@ export function TodayToolbar({ lead }: { lead?: ReactNode }) {
                 <span className={s.segLabel} aria-hidden>Columns</span>
                 {COUNTS.map((c) => (
                   <button key={c.v} type="button" role="radio" aria-checked={count === c.v} className={s.segBtn}
-                    title={c.v === "auto" ? "Columns: fit to width" : `${c.v} column${c.v === 1 ? "" : "s"}`}
+                    title={`${c.v} columns`}
                     onClick={() => count !== c.v && setColumnCount(c.v)}>
                     {count === c.v && (
                       <motion.span layoutId="todayColSeg" className={s.segPill} aria-hidden

@@ -19,8 +19,9 @@ const KINDS: [(&str, &str); 4] = [("csv", "CSV"), ("ics", "iCalendar"), ("md", "
 
 /// The most an export may hold in all, in bytes of file contents (text).
 const MAX_TOTAL: usize = 200 * 1024 * 1024;
-/// The most bundled note-media bytes a .zip export may include.
-const MAX_MEDIA_TOTAL: u64 = 500 * 1024 * 1024;
+/// The most bundled note-media bytes a .zip export may include. The zip is streamed to disk, so this only
+/// keeps the archive inside classic (non-Zip64) limits that every unzip tool opens.
+const MAX_MEDIA_TOTAL: u64 = 3 * 1024 * 1024 * 1024;
 
 fn too_big() -> String {
     "The export is too large (over 200 MB).".into()
@@ -118,6 +119,11 @@ fn export_folder_name() -> String {
 /// Writes `bytes` to `dest` through a new temp file in the same folder, then renames it into place: an
 /// existing link at `dest` is replaced, never followed.
 fn replace_file(dest: &Path, bytes: &[u8]) -> Result<(), String> {
+    replace_file_with(dest, |f| f.write_all(bytes).map_err(|e| e.to_string()))
+}
+
+/// Writes a new file next to `dest` with `write`, then renames it over `dest`; nothing is left behind on failure.
+fn replace_file_with(dest: &Path, write: impl FnOnce(&mut fs::File) -> Result<(), String>) -> Result<(), String> {
     not_link(dest)?;
     let dir = dest.parent().ok_or("Choose a folder on this computer.")?;
     if !dir.is_dir() {
@@ -127,7 +133,7 @@ fn replace_file(dest: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = dir.join(format!(".noir-export-{}.tmp", uuid::Uuid::new_v4()));
     let res = (|| {
         let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| e.to_string())?;
-        f.write_all(bytes).map_err(|e| e.to_string())?;
+        write(&mut f)?;
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);
         fs::rename(&tmp, dest).map_err(|e| e.to_string())
@@ -182,10 +188,10 @@ fn write_entries(root: &Path, files: &[ExportFile]) -> Result<(), String> {
     Ok(())
 }
 
-fn zip_bytes(files: &[ExportFile], media_dir: Option<&Path>) -> Result<Vec<u8>, String> {
+fn zip_into(out: &mut fs::File, files: &[ExportFile], media_dir: Option<&Path>) -> Result<(), String> {
     use ::zip::write::SimpleFileOptions;
     let base = export_folder_name();
-    let mut w = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut w = ::zip::ZipWriter::new(std::io::BufWriter::new(out));
     let opts = SimpleFileOptions::default().compression_method(::zip::CompressionMethod::Deflated);
     let mut seen = std::collections::HashSet::new();
     for f in files {
@@ -214,7 +220,7 @@ fn zip_bytes(files: &[ExportFile], media_dir: Option<&Path>) -> Result<Vec<u8>, 
                 }
                 let next = media_total.saturating_add(meta.len());
                 if next > MAX_MEDIA_TOTAL {
-                    return Err("Note media exceeds the 500 MB export limit.".into());
+                    return Err("Note images and videos add up to more than 3 GB, too much for one .zip.".into());
                 }
                 media_total = next;
                 let mut src = fs::File::open(&path).map_err(|e| e.to_string())?;
@@ -223,7 +229,7 @@ fn zip_bytes(files: &[ExportFile], media_dir: Option<&Path>) -> Result<Vec<u8>, 
             }
         }
     }
-    Ok(w.finish().map_err(|e| e.to_string())?.into_inner())
+    w.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())
 }
 
 fn check_files(files: &[ExportFile]) -> Result<(), String> {
@@ -249,7 +255,7 @@ fn write_zip(dest: &str, files: &[ExportFile], media_dir: Option<&Path>) -> Resu
     if !dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
         return Err("The file name must end in .zip.".into());
     }
-    replace_file(&dest, &zip_bytes(files, media_dir)?)?;
+    replace_file_with(&dest, |f| zip_into(f, files, media_dir))?;
     Ok(dest.to_string_lossy().into_owned())
 }
 

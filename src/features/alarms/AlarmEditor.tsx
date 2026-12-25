@@ -166,7 +166,7 @@ export function AlarmEditor({ open, alarm, onClose, onSave, onDelete }: AlarmEdi
 
       <Field label="Label">
         <Input value={label} placeholder="Wake up" maxLength={80} onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") void save(); }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void save(); }} />
       </Field>
 
       <Field label="Repeat">

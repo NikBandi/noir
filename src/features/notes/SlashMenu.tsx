@@ -128,7 +128,7 @@ export function useSlashMenu(editor: Editor, actions: SlashActions) {
   /** Call from the editor's handleKeyDown. Returns true when the menu consumed the key. */
   const onKeyDown = (e: KeyboardEvent): boolean => {
     const st = state.current;
-    if (!st.open || !st.match) return false;
+    if (!st.open || !st.match || e.isComposing) return false;
     if (e.key === "ArrowDown") { setIndex((st.index + 1) % st.items.length); return true; }
     if (e.key === "ArrowUp") { setIndex((st.index - 1 + st.items.length) % st.items.length); return true; }
     if (e.key === "Enter" || e.key === "Tab") { choose(st.items[Math.min(st.index, st.items.length - 1)]); return true; }

@@ -43,6 +43,9 @@ function href(url: string): string {
   return `<${url.replace(/[<>\r\n]/g, (c) => encodeURIComponent(c))}>`;
 }
 
+/** Rewrites a local media path while one document is converted (see docToMarkdown). */
+let mediaSrc: (src: string) => string = (src) => src;
+
 const escapeText = (s: string) => s.replace(/[\\`*_[\]<>~]/g, (c) => `\\${c}`);
 
 function inline(nodes: PMNode[] = []): string {
@@ -105,12 +108,12 @@ function block(n: PMNode): string {
     case "noteImage": {
       const src = typeof n.attrs?.src === "string" ? n.attrs.src : "";
       const alt = typeof n.attrs?.alt === "string" ? n.attrs.alt : "";
-      return src ? `![${escapeText(alt)}](${href(src)})` : "";
+      return src ? `![${escapeText(alt)}](${href(mediaSrc(src))})` : "";
     }
     case "noteVideo": {
       const src = typeof n.attrs?.src === "string" ? n.attrs.src : "";
       const title = typeof n.attrs?.title === "string" && n.attrs.title.trim() ? n.attrs.title.trim() : "Video";
-      return src ? `[${escapeText(title)}](${href(src)})` : "";
+      return src ? `[${escapeText(title)}](${href(mediaSrc(src))})` : "";
     }
     case "noteEmbed": {
       const url = typeof n.attrs?.url === "string" ? n.attrs.url : (typeof n.attrs?.embedUrl === "string" ? n.attrs.embedUrl : "");
@@ -133,10 +136,24 @@ function block(n: PMNode): string {
 
 const blocks = (nodes: PMNode[]) => nodes.map(block).filter((s) => s.trim() !== "").join("\n\n");
 
-/** A TipTap document as Markdown, ending in one newline (empty string for an empty document). */
-export function docToMarkdown(doc: PMNode): string {
-  const md = block(doc);
-  return md ? `${md}\n` : "";
+/**
+ * A TipTap document as Markdown, ending in one newline (empty string for an empty document).
+ * `mapMedia` rewrites the src of local images and videos, e.g. to a relative link into an export's media folder.
+ */
+export function docToMarkdown(doc: PMNode, mapMedia?: (src: string) => string): string {
+  mediaSrc = mapMedia ?? ((src) => src);
+  try {
+    const md = block(doc);
+    return md ? `${md}\n` : "";
+  } finally {
+    mediaSrc = (src) => src;
+  }
+}
+
+/** The file name of a stored note-media path (`…/note-media/<uuid>.<ext>`), or null for any other link. */
+export function noteMediaFile(src: string): string | null {
+  const m = /[\\/]note-media[\\/]([0-9a-f-]{36}\.[a-z0-9]{2,5})$/i.exec(src);
+  return m ? m[1] : null;
 }
 
 // ---- file names --------------------------------------------------------------------------------------
@@ -178,8 +195,12 @@ function parseDoc(content: string): PMNode | null {
   } catch { return null; }
 }
 
-/** One Markdown file per note, under its folder path, with YAML front matter. Names are unique per folder. */
-export function notesToMarkdown(notes: MdNote[], folders: MdFolder[]): ExportFile[] {
+/**
+ * One Markdown file per note, under its folder path, with YAML front matter. Names are unique per folder.
+ * With `media`, the notes will sit under `media.under` in an export that also holds `note-media/` at its root,
+ * so local images and videos link there relatively instead of to this computer's app data folder.
+ */
+export function notesToMarkdown(notes: MdNote[], folders: MdFolder[], media?: { under: string }): ExportFile[] {
   const paths = folderPaths(folders);
   const used = new Set<string>();
   return notes.map((n) => {
@@ -193,7 +214,9 @@ export function notesToMarkdown(notes: MdNote[], folders: MdFolder[]): ExportFil
     }
     used.add(path.toLowerCase());
     const d = parseDoc(n.content);
-    const body = d ? docToMarkdown(d) : `${n.content}\n`;
+    const up = media ? "../".repeat(`${media.under}/${path}`.split("/").length - 1) : "";
+    const toBundled = media ? (src: string) => { const f = noteMediaFile(src); return f ? `${up}note-media/${f}` : src; } : undefined;
+    const body = d ? docToMarkdown(d, toBundled) : `${n.content}\n`;
     const front = `---\ntitle: ${JSON.stringify(n.title)}\ncreated: ${iso(n.created_at)}\nupdated: ${iso(n.updated_at)}\npinned: ${n.pinned}\n---\n`;
     return { path, contents: body ? `${front}\n${body}` : front };
   });

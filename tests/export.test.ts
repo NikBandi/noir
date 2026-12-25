@@ -205,3 +205,16 @@ test("toJson carries a format version and strips secrets from calendars", () => 
   assert.deepEqual(out.calendars, [{ id: "c", name: "Work" }]);
   assert.ok(Array.isArray(out.subtasks));
 });
+
+test("zip export links note media to the bundled note-media folder", () => {
+  const img = "C:\\Users\\me\\AppData\\Roaming\\com.noir.app\\note-media\\0f8fad5b-d9cb-469f-a165-70867728950e.png";
+  const content = JSON.stringify(doc({ type: "noteImage", attrs: { src: img, alt: "chart" } },
+    { type: "noteImage", attrs: { src: "https://example.com/a.png", alt: "web" } }));
+  const notes = [{ id: "n1", title: "Plan", content, folder_id: "f1", created_at: 0, updated_at: 0, pinned: 0 }];
+  const folders = [{ id: "f1", name: "Work", parent_id: null }];
+  const [bundled] = notesToMarkdown(notes, folders, { under: "notes" });
+  assert.match(bundled.contents, /!\[chart\]\(\.\.\/\.\.\/note-media\/0f8fad5b-d9cb-469f-a165-70867728950e\.png\)/);
+  assert.match(bundled.contents, /!\[web\]\(https:\/\/example\.com\/a\.png\)/);
+  const [plain] = notesToMarkdown(notes, folders);
+  assert.ok(plain.contents.includes("AppData"), "a folder export keeps the original path");
+});

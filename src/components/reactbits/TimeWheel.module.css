@@ -11,7 +11,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   color: var(--fg);
-  font-family: var(--font-mono);
   font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
   line-height: 1;

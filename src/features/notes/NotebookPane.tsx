@@ -561,6 +561,7 @@ function RenameInput({ initial, onDone, label = "Folder name" }: { initial: stri
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") { e.preventDefault(); finish(v); }
         else if (e.key === "Escape") { e.preventDefault(); finish(null); }
       }}

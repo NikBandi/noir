@@ -300,9 +300,10 @@ export function TimeGrid(props: CalViewProps) {
                   const linked = ev.todo_id ? todoById[ev.todo_id] : undefined;
                   return (
                     <div key={ev.id}
-                      className={cx(s.ev, short && s.evShort, selectedId === ev.id && s.selected, dragging === ev.id && s.evDragging)}
+                      className={cx(s.ev, color && s.tinted, short && s.evShort, selectedId === ev.id && s.selected, dragging === ev.id && s.evDragging)}
                       data-source={ev.source} data-readonly={editable ? undefined : ""}
                       style={{
+                        ...(color ? chipStyle(color) : undefined),
                         top: (p.top / 60) * HOUR_H + 1,
                         height: h - 2,
                         left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
@@ -312,7 +313,6 @@ export function TimeGrid(props: CalViewProps) {
                       onDoubleClick={(e) => { e.stopPropagation(); onOpen(ev); }}
                       {...eventContextActions(ev, props)}
                       title={`${ev.title || "(No title)"}\n${fmtRange(ev.start_at, ev.end_at)}`}>
-                      <span className={s.evBar} style={chipStyle(color)} data-none={!color || undefined} />
                       {short ? (
                         <div className={s.evLine}>
                           <span className={s.evTitle}>{ev.title || "(No title)"}</span>

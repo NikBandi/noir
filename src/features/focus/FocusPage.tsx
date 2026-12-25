@@ -108,13 +108,13 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
             if (minutes !== null && minutes !== f.durations[f.phase]) f.setPhaseMinutes(f.phase, minutes);
           }} />
       ) : editable ? (
-        <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "mono")}
+        <button type="button" className={cx(s.timer, s.timerEditable, big && s.timerBig, "num")}
           onClick={() => setEditing(true)}
           aria-label={`${clock}. Set ${phaseName} length`} title="Click to set time">
           <RollingClock value={clock} />
         </button>
       ) : (
-        <div className={cx(s.timer, big && s.timerBig, f.status === "paused" && s.timerPaused, "mono")} role="timer" aria-live="off" aria-label={clock}><RollingClock value={clock} /></div>
+        <div className={cx(s.timer, big && s.timerBig, f.status === "paused" && s.timerPaused, "num")} role="timer" aria-live="off" aria-label={clock}><RollingClock value={clock} /></div>
       )}
       <div className={s.track} aria-hidden>
         <div className={cx(s.fill, reduce && s.noAnim)} style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
@@ -125,7 +125,7 @@ function TimerDisplay({ editable: canEdit, big }: { editable?: boolean; big?: bo
             <motion.div key={justDone} className={cx(s.phaseCaption, s.captionDone)}
               initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.24, ease: "easeOut" }}>
-              {justDone === "focus" ? "Focus complete" : "Break's over"}
+              {justDone === "focus" ? "Focus complete" : "Break over"}
             </motion.div>
           )}
         </AnimatePresence>
@@ -243,7 +243,7 @@ function DurationEditor({ phase, current, onDone }: { phase: FocusPhase; current
         </div>
       ) : (
         <form className={s.editorBody} onSubmit={(e) => { e.preventDefault(); if (typedValid) finish(n); }}>
-          <div className={cx(s.timer, s.timerEditing, "mono")}>
+          <div className={cx(s.timer, s.timerEditing, "num")}>
             <input ref={inputRef} className={s.minutesInput} value={typed} inputMode="numeric" maxLength={3}
               aria-label={`${label} (${MIN_MINUTES}–${MAX_MINUTES})`} aria-invalid={typedInvalid || undefined}
               aria-describedby="focus-minutes-hint" style={{ width: `${Math.max(2, typed.length)}ch` }}

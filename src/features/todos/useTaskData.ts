@@ -24,7 +24,7 @@ export function useTaskData(): TaskData {
       listTodos(), listSubjects(), listTags(), focusCounts().catch(() => ({}) as Record<string, number>),
     ]);
     return { todos, subjects, tags, counts };
-  });
+  }, [], "taskData");
   return useMemo(() => {
     const todos = q.data?.todos ?? [];
     const tasks = todos.filter((t) => !t.parent_id).sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order);

@@ -129,7 +129,7 @@ export function QuickEditor({ draft, subjects, calendars = [], defaultCalendarId
       <div className={s.popHead}>
         <Input autoFocus placeholder="New event" value={draft.title ?? ""} className={s.popTitle}
           onChange={(e) => change({ ...draft, title: e.target.value })}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } }} />
         <IconButton label="Close" onClick={onClose}><X size={15} /></IconButton>
       </div>
       <div className={s.popWhen}>{when}</div>

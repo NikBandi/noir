@@ -95,7 +95,7 @@ function SubjectRow({ subject }: { subject: Subject }) {
         <input className={s.name} value={name} aria-label="Subject name"
           onChange={(e) => setName(e.target.value)} onBlur={saveName}
           onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
             if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setName(subject.name); }
           }} />
         <IconButton label={`Delete ${subject.name}`} aria-expanded={confirming} className={s.del}

@@ -1,6 +1,6 @@
 /**
  * Today's tasks: overdue + due today, grouped by subject, priority-sorted, with stage quick actions,
- * a progress ring, continuous inline add (due today) and a "Done today" tail struck through.
+ * a done count, continuous inline add (due today) and a "Done today" tail struck through.
  */
 import { CardBody, CardToggle, cardClick, useCardOpen } from "./collapse";
 import { forwardRef, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
@@ -81,8 +81,8 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
           <CardToggle isOpen={open_tasks[0]} onToggle={open_tasks[1]}>{!day ? "Today's tasks" : past ? `Done on ${dayLabel}` : `Tasks for ${dayLabel}`}</CardToggle>
           {!day && (
             <div className={s.headTools}>
-              {plannedLabel && <span className={cx(s.groupCount, "mono")} title="Estimated time for open tasks today">{plannedLabel} est</span>}
-              {total > 0 && <ProgressRing done={doneToday.length} total={total} />}
+              {plannedLabel && <span className={s.count} title="Estimated time for open tasks today">{plannedLabel} est</span>}
+              {total > 0 && <span className={s.count}>{doneToday.length} of {total} done</span>}
               <button type="button" className={s.linkBtn} onClick={() => go("todos")}>All tasks</button>
             </div>
           )}
@@ -97,9 +97,8 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
                 : <ul className={s.taskList}>{dayTasks.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}</ul>
             ) : total === 0 ? (
               <div className={s.empty}>
-                <div className={s.emptyArt} aria-hidden><span /><span /><span /></div>
                 <div className={s.emptyTitle}>No tasks due today</div>
-                <div className={s.emptyText}>Add one above or press <kbd className={s.kbd}>N</kbd>.</div>
+                <div className={s.emptyText}>Type one above, or press <kbd className={s.kbd}>N</kbd> from anywhere on Today.</div>
               </div>
             ) : (
               <>
@@ -112,7 +111,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
                       <div className={s.groupHead}>
                         {g.color ? <ColorDot color={g.color} /> : <span className={s.dotBlank} />}
                         <span>{g.name}</span>
-                        <span className={cx(s.groupCount, "mono")}>{g.tasks.length}</span>
+                        <span className={s.groupCount}>{g.tasks.length}</span>
                       </div>
                     )}
                     <ul className={s.taskList}>
@@ -122,7 +121,7 @@ export const TasksCard = forwardRef<HTMLInputElement, Props>(
                 ))}
                 {shownDone.length > 0 && (
                   <div className={s.group}>
-                    <div className={s.groupHead}><span>Done today</span><span className={cx(s.groupCount, "mono")}>{shownDone.length}</span></div>
+                    <div className={s.groupHead}><span>Done today</span><span className={s.groupCount}>{shownDone.length}</span></div>
                     <ul className={s.taskList}>
                       {shownDone.map((t) => <TaskRow key={t.id} task={t} data={data} today={today} />)}
                     </ul>
@@ -158,14 +157,14 @@ function TaskRow({ task, data, today, onComplete = noop }: { task: Todo; data: T
       <span className={s.taskTitle} title={task.title}><span className="m-strike" data-done={task.done || completing}>{task.title}</span></span>
       {task.repeat_id && <Repeat size={11} className={s.taskMeta} aria-label="Repeats" />}
       {(task.estimate_min ?? 0) > 0 && (
-        <span className={cx(s.taskMeta, "mono")} title={`Estimated ${task.estimate_min} min`}>
+        <span className={s.taskMeta} title={`Estimated ${task.estimate_min} min`}>
           {task.estimate_min! >= 60
             ? `${Math.floor(task.estimate_min! / 60)}h${task.estimate_min! % 60 ? ` ${task.estimate_min! % 60}m` : ""}`
             : `${task.estimate_min}m`}
         </span>
       )}
       {subs && subs.length > 0 && (
-        <span className={cx(s.taskMeta, "mono")} title="Subtasks done">{subs.filter((x) => x.done).length}/{subs.length}</span>
+        <span className={s.taskMeta} title="Subtasks done">{subs.filter((x) => x.done).length}/{subs.length}</span>
       )}
       {tags.map((t) => <Chip key={t.id} color={t.color} className={s.taskTag}>#{t.name}</Chip>)}
       {overdue && <span className={s.overdue} title="Overdue">{format(parseISO(task.due_date!), "MMM d")}</span>}
@@ -181,20 +180,6 @@ function TaskRow({ task, data, today, onComplete = noop }: { task: Todo; data: T
         </span>
       )}
     </li>
-  );
-}
-
-function ProgressRing({ done, total }: { done: number; total: number }) {
-  const r = 9, c = 2 * Math.PI * r;
-  const pct = total ? done / total : 0;
-  return (
-    <span className={s.ring} role="img" aria-label={`${done} of ${total} done`}>
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r={r} className={s.ringTrack} />
-        <circle cx="12" cy="12" r={r} className={s.ringFill} strokeDasharray={c} strokeDashoffset={c * (1 - pct)} />
-      </svg>
-      <span className="mono">{done}/{total} done</span>
-    </span>
   );
 }
 
@@ -219,6 +204,7 @@ const AddTask = forwardRef<HTMLInputElement, { day?: string }>(function AddTask(
   };
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return; // Enter that confirms an IME composition is not a submit
     if (e.key === "Enter") { e.preventDefault(); void submit(); }
     if (e.key === "Escape") { setTitle(""); e.currentTarget.blur(); }
   };
@@ -229,7 +215,6 @@ const AddTask = forwardRef<HTMLInputElement, { day?: string }>(function AddTask(
       <input ref={ref} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={onKey}
         placeholder={day ? `Add to ${format(parseISO(day), "EEE d")}…` : "Add a task for today…"}
         aria-label={day ? `Add a task due ${format(parseISO(day), "EEEE d MMMM")}` : "Add a task due today"} aria-keyshortcuts={day ? undefined : "N"} />
-      {!title.trim() && !day && <kbd className={s.kbd}>N</kbd>}
     </label>
   );
 });

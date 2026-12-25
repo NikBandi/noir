@@ -21,8 +21,8 @@
 .card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cardOff .time, .cardOff .meta { color: var(--muted); }
 
-.time { font-family: var(--font-mono); font-size: 44px; font-weight: 500; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
-.meridiem { font-family: var(--font-mono); font-size: var(--text-md); margin-left: var(--space-1); letter-spacing: 0; }
+.time { font-size: 44px; font-weight: 500; letter-spacing: -0.025em; line-height: 1; font-variant-numeric: tabular-nums; }
+.meridiem { font-variant-numeric: tabular-nums; font-size: var(--text-md); margin-left: var(--space-1); letter-spacing: 0.02em; font-weight: 500; }
 
 .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -89,7 +89,7 @@
   padding: var(--space-7); text-align: center;
 }
 .ringIcon { width: 28px; height: 28px; }
-.bigTime { font-family: var(--font-mono); font-weight: 500; font-size: clamp(96px, 20vw, 220px); line-height: 0.9;
+.bigTime { font-weight: 500; font-size: clamp(96px, 20vw, 220px); line-height: 0.9;
   letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
 .bigMeridiem { font-size: 0.22em; letter-spacing: 0; margin-left: 0.15em; }
 .ringLabel { font-size: var(--text-2xl); font-weight: 600; max-width: 80vw; overflow-wrap: anywhere; }

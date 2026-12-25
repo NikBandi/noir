@@ -1,56 +1,41 @@
-/** Greeting and date on the left; live clock and next-alarm pill on the right. */
+/** The date as the page title; the time and the next alarm, if one is set, on the right. */
 import { format, isToday, isTomorrow } from "date-fns";
 import { AlarmClock } from "lucide-react";
-import { cx } from "../../components/ui";
 import { useNav } from "../../app/nav";
-import { greeting } from "../../lib/voice";
 import { formatIn, useNextAlarm, useNow } from "./data";
 import s from "./Today.module.css";
 
 export function Header({ now }: { now: Date }) {
   return (
-    <header className={cx(s.header, s.enter)} style={{ ["--i" as string]: 0 }}>
-      <div className={s.headLeft}>
-        <div className={s.greeting}>{greeting(now)}</div>
-        <h1 className={s.date}>{format(now, "EEEE, MMMM d")}</h1>
-      </div>
+    <header className={s.header}>
+      <h1 className={s.date}>{format(now, "EEEE, MMMM d")}</h1>
       <div className={s.headRight}>
+        <NextAlarm now={now} />
         <Clock />
-        <AlarmPill now={now} />
       </div>
     </header>
   );
 }
 
-/** Own component so the per-second tick re-renders only this. */
+/** Own component so its tick re-renders only this. Minutes only: a ticking seconds digit pulls the eye all day. */
 function Clock() {
-  const t = useNow(1000);
-  return (
-    <div className={cx(s.clock, "mono")} role="timer" aria-label={format(t, "h:mm a")}>
-      {format(t, "HH:mm")}<span className={s.clockSec}>{format(t, ":ss")}</span>
-    </div>
-  );
+  const t = useNow(60_000);
+  return <time className={s.clock} dateTime={t.toISOString()}>{format(t, "HH:mm")}</time>;
 }
 
-function AlarmPill({ now }: { now: Date }) {
+/** Nothing when no alarm is set: an empty state up here is noise, and Alarms is one click away in the sidebar. */
+function NextAlarm({ now }: { now: Date }) {
   const { go } = useNav();
   const next = useNextAlarm(Math.floor(now.getTime() / 60_000));
-  if (!next) {
-    return (
-      <button type="button" className={cx(s.pill, s.pillQuiet)} onClick={() => go("alarms")} title="Open Alarms">
-        <AlarmClock size={13} aria-hidden /> No alarms set
-      </button>
-    );
-  }
+  if (!next) return null;
   const at = new Date(next.at);
   const day = isToday(at) ? "" : isTomorrow(at) ? "Tomorrow " : `${format(at, "EEE")} `;
   return (
-    <button type="button" className={s.pill} onClick={() => go("alarms")}
-      title={next.alarm.label ? `${next.alarm.label} · open Alarms` : "Open Alarms"}>
+    <button type="button" className={s.alarm} onClick={() => go("alarms")}
+      title={next.alarm.label ? `${next.alarm.label}. Open Alarms` : "Open Alarms"}>
       <AlarmClock size={13} aria-hidden />
-      <span className="mono">{day}{format(at, "H:mm")}</span>
-      <span className={s.pillSep}>·</span>
-      <span>{formatIn(next.at - now.getTime())}</span>
+      <span>{day}{format(at, "H:mm")}</span>
+      <span className={s.alarmIn}>{formatIn(next.at - now.getTime())}</span>
     </button>
   );
 }

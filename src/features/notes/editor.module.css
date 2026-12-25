@@ -680,7 +680,7 @@ li.foldCollapsed > div > p:first-of-type::after {
   border-bottom: 1px solid var(--line);
 }
 .cropTitle { font-size: var(--text-sm); font-weight: 600; }
-.cropDims { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.cropDims { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--muted); }
 .cropClose {
   margin-left: auto; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px;
   display: inline-flex; align-items: center; justify-content: center;

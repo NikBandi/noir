@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Cut a Noir release: bump version, build signed installers, write latest.json for the updater.
 // Usage: npm run release -- <patch|minor|major|x.y.z> [--notes "text" | --notes-file path] [--publish] [--skip-build]
-// Order: preflight (signing key, clean tree for --publish) -> bump -> build (bump is rolled back if the build fails)
-// -> latest.json -> with --publish: commit bump, tag, push, then `gh release create --verify-tag`.
+// Order: preflight (signing key, clean tree for --publish) -> with --publish: push HEAD and start the macOS build on
+// GitHub (it stamps the new version itself, so it runs while Windows builds here) -> bump -> build (bump is rolled
+// back and the macOS run cancelled if the build fails) -> latest.json -> with --publish: commit bump, tag, push,
+// `gh release create --verify-tag`, then wait for the macOS run and add it to the release.
 // See docs/UPDATES.md.
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
@@ -49,17 +51,11 @@ function withMac(manifest, signature, url) {
   return { ...manifest, platforms: { ...manifest.platforms, "darwin-aarch64": entry, "darwin-x86_64": { ...entry } } };
 }
 
-async function releaseMac(macTag) {
-  const ver = macTag.slice(1);
+/** Start the macOS workflow with these inputs and return its run id (gh workflow run doesn't print it). */
+async function dispatchMac(inputs) {
   const run = (c) => { console.log(`> ${c}`); execSync(c, { cwd: root, stdio: "inherit" }); };
-  const dir = p("release", macTag, "mac");
-  mkdirSync(dir, { recursive: true });
-  if (!existsSync(keyPath)) throw new Error(`Signing key not found at ${keyPath}`);
-  sh(`gh release view ${macTag} --repo ${REPO} --json tagName`); // throws if the release doesn't exist
-
-  // 1. Dispatch and find the run (gh workflow run doesn't print its id).
   const since = Date.now() - 60_000;
-  run(`gh workflow run macos.yml -f tag=${macTag} --repo ${REPO}`);
+  run(`gh workflow run macos.yml ${Object.entries(inputs).map(([k, v]) => `-f ${k}=${v}`).join(" ")} --repo ${REPO}`);
   let runId;
   for (let i = 0; i < 30 && !runId; i++) {
     await sleep(5000);
@@ -68,6 +64,20 @@ async function releaseMac(macTag) {
   }
   if (!runId) throw new Error("Could not find the macOS workflow run that was just started.");
   console.log(`macOS build: https://github.com/${REPO}/actions/runs/${runId}`);
+  return runId;
+}
+
+/** Wait for (or start, for --mac-only) the macOS build, sign its updater tarball here and add it to the release. */
+async function releaseMac(macTag, startedRunId) {
+  const ver = macTag.slice(1);
+  const run = (c) => { console.log(`> ${c}`); execSync(c, { cwd: root, stdio: "inherit" }); };
+  const dir = p("release", macTag, "mac");
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(keyPath)) throw new Error(`Signing key not found at ${keyPath}`);
+  sh(`gh release view ${macTag} --repo ${REPO} --json tagName`); // throws if the release doesn't exist
+
+  // 1. The run started before the Windows build, or a new one from the tag.
+  const runId = startedRunId ?? await dispatchMac({ tag: macTag });
 
   // 2. Wait, then download.
   run(`gh run watch ${runId} --exit-status --interval 30 --repo ${REPO}`);
@@ -105,9 +115,9 @@ async function releaseMac(macTag) {
   console.log(`\nmacOS added to ${macTag}.`);
 }
 
-async function releaseMacOrExplain(macTag) {
+async function releaseMacOrExplain(macTag, startedRunId) {
   try {
-    await releaseMac(macTag);
+    await releaseMac(macTag, startedRunId);
   } catch (e) {
     fail(`macOS step failed: ${e.message}
 The Windows release ${macTag} is complete and unaffected. Retry only the macOS part with:
@@ -147,6 +157,22 @@ if (flag("--publish")) {
 }
 console.log(`Releasing ${current} -> ${version}`);
 
+// ---- macOS, started early ----------------------------------------------------
+// The macOS build takes longer than Windows, so start it now from the current commit: the workflow stamps
+// the new version itself, which gives the same app as building the release commit (that commit only bumps
+// the version). HEAD must be on GitHub for the runner to check it out; --publish pushes it later anyway.
+let macRunId;
+const cancelMac = () => { if (macRunId) try { execSync(`gh run cancel ${macRunId} --repo ${REPO}`, { cwd: root, stdio: "ignore" }); } catch { /* already done */ } };
+if (flag("--publish") && !flag("--no-mac")) {
+  try {
+    execSync("git push origin HEAD", { cwd: root, stdio: "inherit" });
+    macRunId = await dispatchMac({ ref: sh("git rev-parse HEAD"), version });
+  } catch (e) {
+    console.warn(`\nCould not start the macOS build early (${e.message}); it will start after the Windows release instead.`);
+    macRunId = undefined;
+  }
+}
+
 function replaceFirst(file, re, replacement) {
   const src = readFileSync(file, "utf8");
   if (!re.test(src)) throw new Error(`version field not found in ${file}`);
@@ -159,6 +185,7 @@ const versionFiles = [confPath, cargoPath, pkgPath, lockPath, cargoLockPath].fil
 const originals = new Map(versionFiles.map((f) => [f, readFileSync(f, "utf8")]));
 const rollback = (why) => {
   for (const [f, src] of originals) writeFileSync(f, src);
+  cancelMac();
   fail(`${why}\nVersion bump rolled back (still ${current}); fix the problem and re-run the same command.`);
 };
 if (version !== current) try {
@@ -241,7 +268,7 @@ Installers are built in ${outDir}. Finish by hand from where it stopped:
   ${ghCmd(" --verify-tag")}
 Then add macOS with: npm run release -- --mac-only ${tag}`);
   }
-  if (!flag("--no-mac")) await releaseMacOrExplain(tag);
+  if (!flag("--no-mac")) await releaseMacOrExplain(tag, macRunId);
 } else {
   console.log("Next steps:\n  1. Commit the version bump, tag that commit and push both (the release must point at it):");
   console.log(`     git commit -m "Release ${tag}" -- ${relFiles}`);

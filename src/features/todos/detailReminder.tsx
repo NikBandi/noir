@@ -98,7 +98,7 @@ export function DetailReminder({ task, today }: { task: Todo; today: string }) {
       <div className={s.reminderHead}>
         <BellToggle checked={on} onChange={(v) => void toggle(v)} label={on ? "Turn reminder off" : "Turn reminder on"} size={20} />
         <span className={s.reminderText}>
-          {on ? <>Rings {whenText(date, today)} at <span className="mono">{to12(time)}</span></> : <span className={s.muted}>No reminder</span>}
+          {on ? <>Rings {whenText(date, today)} at <span className="num">{to12(time)}</span></> : <span className={s.muted}>No reminder</span>}
         </span>
       </div>
       <AnimatePresence initial={false}>

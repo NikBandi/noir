@@ -38,6 +38,8 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
 
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  // Pixel width of one day, for pointer and wheel maths only. Layout uses percentages of the strip instead, so when
+  // the strip resizes (a sidebar toggling) the days move in the same layout pass, not a frame later via this state.
   const [dayW, setDayW] = useState(120);
   useLayoutEffect(() => {
     const el = viewportRef.current;
@@ -49,9 +51,8 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
 
   // Position in days (left edge). Starts on the selected day's week.
   const pos = useMotionValue(weekStartOf(selIdx));
-  const width = useMotionValue(dayW);
-  useLayoutEffect(() => { width.set(dayW); }, [dayW, width]);
-  const x = useTransform(() => -pos.get() * width.get());
+  // The track is as wide as the strip, so a percentage translate is pos days of strip width.
+  const x = useTransform(() => `${-pos.get() * (100 / VISIBLE)}%`);
   const [base, setBase] = useState(() => Math.floor(pos.get()));
   useMotionValueEvent(pos, "change", (v) => {
     const b = Math.floor(v);
@@ -205,7 +206,7 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
   };
 
   return (
-    <nav className={cx(s.strip, s.enter)} style={{ ["--i" as string]: 1 }} aria-label="Days">
+    <nav className={s.strip} aria-label="Days">
       <div className={s.stripBar}>
         <div className={s.stripMonth} aria-live="polite">
           <AnimatePresence mode="popLayout" initial={false}>
@@ -247,11 +248,11 @@ export function DayStrip({ now, tasks, selected, onSelect }: {
             const label = `${format(d, "EEEE, MMMM d")}: ${open} open ${open === 1 ? "task" : "tasks"}, ${evs} ${evs === 1 ? "event" : "events"}`;
             return (
               <button key={i} type="button" data-day={key} aria-pressed={isSel} aria-label={label} title={label}
-                tabIndex={isSel ? 0 : -1} style={{ left: i * dayW, width: dayW }}
+                tabIndex={isSel ? 0 : -1} style={{ left: `${(i * 100) / VISIBLE}%`, width: `${100 / VISIBLE}%` }}
                 className={cx(s.sDay, key === today && s.sToday, isSel && s.sSel, key < today && s.sPast, d.getDate() === 1 && s.sFirst)}
                 onClick={() => onSelect(key)}>
                 <span className={s.sName}>{format(d, "EEE")}</span>
-                <span className={cx(s.sNum, "mono")}>{format(d, "d")}</span>
+                <span className={s.sNum}>{format(d, "d")}</span>
                 <span className={s.sDots} aria-hidden>
                   {Array.from({ length: Math.min(open, 3) }, (_, j) => <i key={`t${j}`} className={s.dotTask} />)}
                   {Array.from({ length: Math.min(evs, 3) }, (_, j) => <i key={`e${j}`} className={s.dotEvent} />)}

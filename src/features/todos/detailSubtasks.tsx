@@ -39,7 +39,7 @@ export function DetailSubtasks({ task, subtasks }: { task: Todo; subtasks: Todo[
   return (
     <section className={s.section}>
       <h3 className={s.sectionTitle}>
-        Subtasks {subtasks.length > 0 && <span className={cx(s.count, "mono")}>{done}/{subtasks.length}</span>}
+        Subtasks {subtasks.length > 0 && <span className={cx(s.count, "num")}>{done}/{subtasks.length}</span>}
       </h3>
       <ul className={s.subList}>
         <AnimatePresence initial={false}>
@@ -85,7 +85,7 @@ function SubtaskRow({ t, onToggle }: { t: Todo; onToggle: (t: Todo, done: boolea
       <input ref={ref} className={cx(s.subTitle, t.done && s.subDone)} value={title} aria-label="Subtask title"
         onChange={(e) => setTitle(e.target.value)} onBlur={save}
         onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); ref.current?.blur(); }
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); ref.current?.blur(); }
           else if (e.key === "Escape") { e.preventDefault(); cancelled.current = true; setTitle(t.title); ref.current?.blur(); }
         }} />
         {/* An input can't draw its own strike-through, so a transparent copy of the text carries it. */}

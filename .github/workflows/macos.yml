@@ -1,15 +1,29 @@
 # Builds the unsigned (ad-hoc signed) universal macOS app.
-# Run by scripts/release.mjs: `gh workflow run macos.yml -f tag=vX.Y.Z`.
-# The updater key never comes to GitHub: this job tars Noir.app itself and
+# Run by scripts/release.mjs, which starts it before building Windows so the two overlap:
+#   gh workflow run macos.yml -f ref=<sha> -f version=X.Y.Z   (new release: the tag doesn't exist yet)
+#   gh workflow run macos.yml -f tag=vX.Y.Z                    (retry for an existing release: --mac-only)
+# The updater key never comes to GitHub: this workflow tars Noir.app itself and
 # release.mjs signs that tarball locally with the same key as the Windows build.
+#
+# Speed: each architecture compiles on its own runner in parallel (the app and the blocker helper in one
+# cargo build), then one short job lipos the two into a universal binary and runs `tauri bundle`, which
+# produces the same Noir.app and .dmg a `tauri build --target universal-apple-darwin` would.
 name: macOS build
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build, e.g. v0.1.8"
-        required: true
+        description: "Existing release tag to build, e.g. v0.1.8"
+        required: false
+        type: string
+      ref:
+        description: "Commit to build when the release isn't tagged yet (used with version)"
+        required: false
+        type: string
+      version:
+        description: "Version to stamp into a build from ref, e.g. 0.1.12"
+        required: false
         type: string
   push:
     branches: [main, "mac-*"]
@@ -21,18 +35,29 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-${{ github.event.inputs.tag || github.ref }}
+  group: macos-${{ inputs.tag || inputs.version || github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  BUILD_REF: ${{ inputs.ref || inputs.tag || github.sha }}
+  VERSION: ${{ inputs.version }}
+
 jobs:
-  build:
-    name: Build universal app
+  compile:
+    # A release commit only bumps the version and release.mjs already builds it, so skip the duplicate push build.
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release v')
+    name: Compile ${{ matrix.target }}
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.sha }}
+          ref: ${{ env.BUILD_REF }}
 
       - uses: actions/setup-node@v4
         with:
@@ -41,46 +66,110 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          key: ${{ matrix.target }}
 
       - run: npm ci
 
-      - name: Build the blocker helper (universal)
-        # Tauri bundles every [[bin]] into Contents/MacOS, but for a universal build it expects the combined
-        # binary already at target/universal-apple-darwin/release/<bin>; it only lipos the main app itself.
+      - name: Stamp version
+        if: env.VERSION != ''
+        run: node scripts/stamp-version.mjs "$VERSION"
+
+      - name: Compile app and blocker helper
+        # One cargo build makes both binaries with the same features, so nothing compiles twice.
+        # createUpdaterArtifacts=false: without the private key Tauri would refuse.
+        run: >-
+          npx tauri build --ci --no-bundle --target ${{ matrix.target }}
+          --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Collect binaries
         run: |
           set -euo pipefail
-          cd src-tauri
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build --release --bin noir-blocker --target "$t"; done
-          mkdir -p target/universal-apple-darwin/release
-          lipo -create -output target/universal-apple-darwin/release/noir-blocker \
-            target/aarch64-apple-darwin/release/noir-blocker target/x86_64-apple-darwin/release/noir-blocker
-          file target/universal-apple-darwin/release/noir-blocker
+          d=src-tauri/target/${{ matrix.target }}/release
+          test -x "$d/noir" && test -x "$d/noir-blocker"
+          mkdir -p bin && cp "$d/noir" "$d/noir-blocker" bin/
+          file bin/*
 
-      - name: Build (unsigned updater, ad-hoc code signature)
-        # createUpdaterArtifacts=false: without the private key Tauri would refuse to bundle.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.target }}
+          path: bin/*
+          if-no-files-found: error
+          retention-days: 1
+
+  bundle:
+    name: Bundle universal app
+    needs: compile
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: npm ci
+
+      - name: Stamp version
+        if: env.VERSION != ''
+        run: node scripts/stamp-version.mjs "$VERSION"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-aarch64-apple-darwin
+          path: arm64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-x86_64-apple-darwin
+          path: x86_64
+
+      - name: Make universal binaries
+        # Where `tauri build --target universal-apple-darwin` leaves them; `tauri bundle` packages from here.
+        run: |
+          set -euo pipefail
+          d=src-tauri/target/universal-apple-darwin/release
+          mkdir -p "$d"
+          for b in noir noir-blocker; do
+            lipo -create -output "$d/$b" "arm64/$b" "x86_64/$b"
+            chmod +x "$d/$b"
+            echo "$b: $(lipo -archs "$d/$b")"
+          done
+
+      - name: Bundle (unsigned updater, ad-hoc code signature)
         # signingIdentity "-" = ad-hoc signature, required for Apple Silicon to launch the app at all.
         run: >-
-          npx tauri build --target universal-apple-darwin --bundles app,dmg
+          npx tauri bundle --ci --target universal-apple-darwin --bundles app,dmg
           --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
 
       - name: Collect artifacts
-        id: collect
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
           bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          app="$bundle/macos/Noir.app"
+          test -x "$app/Contents/MacOS/noir-blocker" || { echo "blocker helper missing from Noir.app"; exit 1; }
+          for f in "$app"/Contents/MacOS/*; do
+            archs=$(lipo -archs "$f")
+            echo "$(basename "$f"): $archs"
+            [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || { echo "$f is not universal"; exit 1; }
+          done
+          codesign --verify --verbose "$app"
           mkdir -p out
           # Same layout the Tauri updater produces: a gzip tar holding Noir.app at the root.
           tar -czf "out/Noir_${version}_universal.app.tar.gz" -C "$bundle/macos" Noir.app
           cp "$bundle"/dmg/*.dmg out/
-          test -x "$bundle/macos/Noir.app/Contents/MacOS/noir-blocker" || { echo "blocker helper missing from Noir.app"; exit 1; }
           ls -l out
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:

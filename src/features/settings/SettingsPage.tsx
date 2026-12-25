@@ -156,7 +156,7 @@ export function SettingsPage() {
     about: (
       <SettingBlock id="about">
         <div className={s.about}>
-          <span className={s.wordmark}>NOIR</span>
+          <span className={s.wordmark}>noir</span>
           <span className={s.version}>Noir{sum.version ? ` v${sum.version}` : ""}</span>
         </div>
       </SettingBlock>

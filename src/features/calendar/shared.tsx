@@ -64,12 +64,12 @@ export function AllDayEventChip({ ev, color, selected, onClick, onDoubleClick, c
   onClick: () => void; onDoubleClick?: () => void;
 }) {
   return (
-    <button type="button" className={cx(s.adChip, selected && s.selected, compact && s.compact)} data-source={ev.source}
+    <button type="button" className={cx(s.adChip, color && s.tinted, selected && s.selected, compact && s.compact)} data-source={ev.source}
+      style={color ? chipStyle(color) : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e: ReactMouseEvent) => { e.stopPropagation(); onClick(); }}
       onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick?.(); }}
       title={ev.title || "(No title)"}>
-      <span className={s.evBar} style={chipStyle(color)} data-none={!color || undefined} />
       <span className={s.ellipsis}>{ev.title || "(No title)"}</span>
     </button>
   );

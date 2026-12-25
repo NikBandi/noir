@@ -1,5 +1,6 @@
 //! Native title bar colouring (Windows 11 DWM): pure black caption in dark mode, white in light,
-//! while keeping the real OS title bar (snap layouts, drag, double-click maximise).
+//! while keeping the real OS title bar (snap layouts, drag, double-click maximise). The caption draws
+//! no icon and no title text; the title still names the window in the taskbar and Alt+Tab.
 use tauri::WebviewWindow;
 
 #[cfg(windows)]
@@ -32,11 +33,27 @@ fn apply_colors(window: &WebviewWindow, dark: bool, caption: u32, text: u32, bor
     let Ok(h) = window.hwnd() else { return };
     let hwnd = h.0 as _;
     let immersive: i32 = dark as i32;
+    hide_caption(hwnd);
     unsafe {
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, &immersive as *const _ as _, 4);
         DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR as u32, &caption as *const _ as _, 4);
         DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR as u32, &text as *const _ as _, 4);
         DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR as u32, &border as *const _ as _, 4);
+    }
+}
+
+/// Stop the title bar drawing the window icon and title. The system menu (Alt+Space) keeps working.
+#[cfg(windows)]
+fn hide_caption(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::UI::Controls::{
+        SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON,
+    };
+    let flags = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
+    let opts = WTA_OPTIONS { dwFlags: flags, dwMask: flags };
+    // SAFETY: `opts` is a live, correctly sized WTA_OPTIONS for the duration of the call; a bad HWND
+    // only makes the call fail (ignored: the caption then just keeps its icon and title).
+    unsafe {
+        SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, &opts as *const WTA_OPTIONS as _, std::mem::size_of::<WTA_OPTIONS>() as u32);
     }
 }
 

@@ -3,7 +3,6 @@
  * native file pickers, and smart embed URL parsing (YouTube, Vimeo, Loom, Figma, Spotify, CodePen, https).
  */
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
 import type { Editor } from "@tiptap/react";
 
 export interface SavedMedia {
@@ -22,6 +21,8 @@ export type ParsedEmbed =
 
 const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
 const VIDEO_EXTS = ["mp4", "m4v", "webm", "mov", "ogv", "ogg"];
+/** Same limits as note_media.rs: checked here first so a huge file is never read into memory. */
+const MAX_BYTES = { image: 50 * 1024 * 1024, video: 250 * 1024 * 1024 };
 
 /** Resolve a stored media `src`: remote/data/blob URLs pass through; local paths go through Tauri's asset protocol. */
 export function resolveMediaSrc(src: string): string {
@@ -36,11 +37,14 @@ export function resolveMediaSrc(src: string): string {
 
 /** Save raw pasted or dropped image/video bytes to `<app_data_dir>/note-media/`. */
 export async function saveMediaFile(file: File): Promise<SavedMedia> {
-  const buf = new Uint8Array(await file.arrayBuffer());
-  return invoke<SavedMedia>("note_media_save_bytes", {
-    bytes: Array.from(buf),
-    mime: file.type || null,
-    filename: file.name || null,
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const kind = file.type.startsWith("video/") || VIDEO_EXTS.includes(ext) ? "video" : "image";
+  if (file.size > MAX_BYTES[kind]) {
+    throw new Error(`That ${kind} is ${Math.ceil(file.size / 1048576)} MB. ${kind}s can be at most ${MAX_BYTES[kind] / 1048576} MB.`);
+  }
+  // Raw body: the bytes cross as-is (a JSON number array would be several times the file's size).
+  return invoke<SavedMedia>("note_media_save_bytes", new Uint8Array(await file.arrayBuffer()), {
+    headers: { "x-noir-mime": encodeURIComponent(file.type), "x-noir-name": encodeURIComponent(file.name) },
   });
 }
 
@@ -51,20 +55,9 @@ export function isMediaFile(file: File): boolean {
   return IMAGE_EXTS.includes(ext) || VIDEO_EXTS.includes(ext);
 }
 
-/** Open the system file picker for images or videos, copy into note-media, and return the saved record. */
-export async function pickAndImportMedia(kind: "image" | "video"): Promise<SavedMedia | null> {
-  const picked = await open({
-    multiple: false,
-    directory: false,
-    title: kind === "image" ? "Insert image" : "Insert video",
-    filters: [
-      kind === "image"
-        ? { name: "Images", extensions: IMAGE_EXTS }
-        : { name: "Videos", extensions: VIDEO_EXTS },
-    ],
-  });
-  if (!picked || Array.isArray(picked)) return null;
-  return invoke<SavedMedia>("note_media_import_file", { srcPath: picked });
+/** Open the system file picker for images or videos (opened by Rust), copy into note-media, and return the saved record. */
+export function pickAndImportMedia(kind: "image" | "video"): Promise<SavedMedia | null> {
+  return invoke<SavedMedia | null>("note_media_pick_import", { kind });
 }
 
 /** Open an external URL in the user's default browser. */

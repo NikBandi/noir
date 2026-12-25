@@ -2,8 +2,7 @@
 
 .hint { font-size: 11px; color: var(--muted); opacity: 0.7; }
 .count {
-  margin-left: auto;
-  font-family: var(--font-mono);
+  margin-left: auto; font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 500;
   color: var(--muted);
@@ -45,7 +44,7 @@
 
 .colName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stageIcon { flex: none; color: var(--muted); }
-.stageSub { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--muted); }
+.stageSub { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 400; color: var(--muted); }
 
 /* Inset list: cards stack, and wrap into 2+ tracks once the panel is wide enough (never < 260px each). */
 .panelBody {
@@ -126,10 +125,10 @@
 .chev { flex: none; color: var(--muted); transition: transform var(--dur) var(--ease-out); }
 .chevOpen { transform: rotate(90deg); }
 .laneName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.progress { flex: none; margin-left: var(--space-1); font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.progress { flex: none; margin-left: var(--space-1); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .progressBar { flex: none; width: 64px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .progressBar > span { display: block; height: 100%; background: var(--fg); transition: width var(--dur) var(--ease-out); }
-.laneCounts { display: flex; gap: var(--space-3); margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.laneCounts { display: flex; gap: var(--space-3); margin-left: auto; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
 .laneCounts > span { display: inline-flex; align-items: center; gap: 4px; }
 
 .laneBodyClip { overflow: hidden; contain: layout paint; }

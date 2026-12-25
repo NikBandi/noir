@@ -277,7 +277,7 @@ pub fn run() {
             spell::spell_suggest,
             spell::spell_add_word,
             note_media::note_media_save_bytes,
-            note_media::note_media_import_file,
+            note_media::note_media_pick_import,
             note_media::note_media_prune,
             oauth::oauth_connect,
             oauth::oauth_cancel,

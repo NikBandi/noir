@@ -17,11 +17,10 @@
 :global(html[data-input="keyboard"]) .row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
 
 .time {
-  flex: none; min-width: 7ch;
-  font-family: var(--font-mono); font-size: 32px; font-weight: 500; letter-spacing: -0.04em; line-height: 1;
+  flex: none; min-width: 7ch; font-size: 32px; font-weight: 500; letter-spacing: -0.02em; line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.meridiem { font-family: var(--font-mono); font-size: var(--text-xs); margin-left: var(--space-1); letter-spacing: 0; color: var(--strong-muted); }
+.meridiem { font-variant-numeric: tabular-nums; font-size: var(--text-xs); margin-left: var(--space-1); letter-spacing: 0.02em; font-weight: 500; color: var(--strong-muted); }
 
 .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .label { font-size: var(--text-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

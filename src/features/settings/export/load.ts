@@ -57,7 +57,7 @@ export async function everythingFiles(): Promise<ExportFile[]> {
   ]);
   const repeatLabels = repeats.map((r) => ({ id: r.id, label: describeRule(r) }));
   return [
-    ...notesToMarkdown(notes, folders).map((f) => ({ ...f, path: `notes/${f.path}` })),
+    ...notesToMarkdown(notes, folders, { under: "notes" }).map((f) => ({ ...f, path: `notes/${f.path}` })),
     { path: "tasks.csv", contents: tasksToCsv(todos, { subjects, tags, repeats: repeatLabels }) },
     { path: "calendar.ics", contents: eventsToIcs(events) },
     { path: "noir.json", contents: toJson({ notes, folders, todos, tags, subjects, repeats, events, calendars }) },

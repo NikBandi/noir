@@ -72,7 +72,7 @@ function ColorField({ label, value, onChange, big }: { label: string; value: str
         <input className={s.hex} value={text} spellCheck={false} maxLength={7} aria-label={`${label} hex`}
           onChange={(e) => { setText(e.target.value); if (HEX.test(e.target.value)) onChange(e.target.value.toLowerCase()); }}
           onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") commit((e.target as HTMLInputElement).value); }} />
+          onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === "Enter") commit((e.target as HTMLInputElement).value); }} />
       </div>
     </div>
   );
@@ -130,7 +130,7 @@ function Editor({ draft, setDraft, onSave, onCancel, onDelete }: {
       <div className={s.editorFoot}>
         <Input value={draft.name} aria-label="Theme name" placeholder="Theme name" maxLength={40}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          onKeyDown={(e) => { if (e.key === "Enter" && name) onSave(); }} />
+          onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === "Enter" && name) onSave(); }} />
         <Button size="sm" onClick={onSave} disabled={!name}>{draft.editingId ? "Save" : "Save theme"}</Button>
         <Button size="sm" variant="ghost" onClick={() => setDraft({ ...draft, colors: { ...draft.base.colors }, locked: [] })}>Reset</Button>
         {onDelete && <Button size="sm" variant="ghost" onClick={onDelete}>Delete</Button>}
@@ -316,7 +316,7 @@ export function ThemeSettings() {
           <div className={s.importRow}>
             <Input value={code} placeholder="Paste a theme code (noir1:…)" aria-label="Theme code" autoFocus
               onChange={(e) => { setCode(e.target.value); setMsg(null); }}
-              onKeyDown={(e) => { if (e.key === "Enter" && code.trim()) doImport(); if (e.key === "Escape") setImporting(false); }} />
+              onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === "Enter" && code.trim()) doImport(); if (e.key === "Escape") setImporting(false); }} />
             <Button size="sm" onClick={doImport} disabled={!code.trim()}>Import</Button>
             <Button size="sm" variant="ghost" onClick={() => { setImporting(false); setCode(""); }}>Cancel</Button>
           </div>

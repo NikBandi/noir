@@ -10,7 +10,9 @@
 
 export type FlipSnapshot = Map<Element, number>;
 
-const MAX_DEPTH = 6;
+// Deep enough for spread rows inside a page (Today's day strip sits 8 levels below <main>): each item moves by its
+// own amount when the row widens. Measured: 10 levels is at most ~190 elements and ~1 ms on the heaviest screen.
+const MAX_DEPTH = 10;
 const MIN_WIDTH = 24;
 
 /** Record the left edge of `root` and its sizeable descendants. Call before the layout changes. */
