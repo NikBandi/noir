@@ -166,7 +166,13 @@ const cancelMac = () => { if (macRunId) try { execSync(`gh run cancel ${macRunId
 if (flag("--publish") && !flag("--no-mac")) {
   try {
     execSync("git push origin HEAD", { cwd: root, stdio: "inherit" });
-    macRunId = await dispatchMac({ ref: sh("git rev-parse HEAD"), version });
+    const head = sh("git rev-parse HEAD");
+    macRunId = await dispatchMac({ ref: head, version });
+    // That push also starts the compile-check build for the same commit; the release run already covers it.
+    try {
+      const dupes = JSON.parse(sh(`gh run list --workflow macos.yml --event push --commit ${head} --repo ${REPO} --json databaseId,status`));
+      for (const d of dupes) if (d.status !== "completed") execSync(`gh run cancel ${d.databaseId} --repo ${REPO}`, { cwd: root, stdio: "ignore" });
+    } catch { /* only saves runner time */ }
   } catch (e) {
     console.warn(`\nCould not start the macOS build early (${e.message}); it will start after the Windows release instead.`);
     macRunId = undefined;
